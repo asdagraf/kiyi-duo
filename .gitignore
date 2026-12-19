@@ -1,3 +1,9 @@
 .DS_Store
 .env*
 __pycache__/
+
+# Godot (.NET / C#)
+.godot/
+.mono/
+godot/bin/
+godot/obj/

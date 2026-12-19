@@ -1,0 +1,6 @@
+{
+  "codex": "game/rules.js içinde kuraklık kuralını uygula. Her üçüncü turda (3 ve 6) farm eylemi 7 yerine 4 erzak üretsin. Tüketim 3 olarak kalsın. Mesajda gerçekleşen hasadı göster. Mevcut ekonomi, bitiş ve geçersiz eylem kurallarını koru. Girdi durumunu değiştirme.",
+  "claude": "game/view.js içinde oyuncu karar vermeden önce mevcut turun hasat tahminini göster. Kuraklık turlarında belirgin bir «Kuraklık! Hasat 3 erzak azalacak.» uyarısı ekle. Hasat düğmesindeki miktarı tahminle eşleştir. Oyun sona erdiğinde tahmini ve uyarıyı gizle. Mevcut kontrolleri koru.",
+  "contract": "window.start() başlangıç durumunu, window.step(state,action) yeni durum nesnesini döndürür. window.render(state,dispatch) #app öğesini günceller. Durum alanları değişmez: turn, food, gold, walls sayısal; message metin; end boolean. Komutlar dispatch('farm'), dispatch('trade'), dispatch('build'). Her iki dosyada da mevcut tur için kuraklık koşulu state.turn % 3 === 0, brüt hasat tahmini state.turn % 3 === 0 ? 4 : 7. Tur başına tüketim 3, net hasat kazancı kuraklıkta 1, diğer turlarda 4. Yeni durum alanı, global fonksiyon veya komut eklenmez. index.html değişmez.",
+  "base": "0e9b57d2ebfd4479c6fb8d97a7ec4c676fa4f145"
+}

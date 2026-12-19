@@ -48,7 +48,7 @@ def fake(role,job,c):
 def publish(path,obj,branch,extra=None):
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n')
-    git('add','--',str(path),*([extra] if extra else []))
+    git('add','--',path.as_posix(),*([extra] if extra else []))
     git('commit','-m',f'{branch} {path.stem}')
     git('push','origin','HEAD:refs/heads/'+branch)
     print(path.name,obj.get('note',obj.get('contract','')),flush=True)
@@ -63,8 +63,8 @@ def wait(ref,path):
     print('Bekleniyor',ref,path,flush=True)
     while True:
         fetch()
-        if exists(ref) and git('ls-tree','--name-only',ref,'--',str(path)):
-            return json.loads(git('show',ref+':'+str(path)))
+        if exists(ref) and git('ls-tree','--name-only',ref,'--',path.as_posix()):
+            return json.loads(git('show',ref+':'+path.as_posix()))
         time.sleep(0.1 if os.getenv('DUO_TEST')=='local' else 10)
 
 def require(obj,*keys):

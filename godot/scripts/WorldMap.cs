@@ -1,0 +1,122 @@
+using System.Collections.Generic;
+using Godot;
+using static AshesOfOrder.IsoMath;
+
+namespace AshesOfOrder;
+
+/// <summary>
+/// Izgara, geçilemeyen bloklar ve AStarGrid2D yol bulma. Çizim içermez.
+/// </summary>
+public sealed class WorldMap
+{
+    public static readonly Color Stone = new(0.55f, 0.52f, 0.46f);
+    public static readonly Color Brick = new(0.52f, 0.42f, 0.36f);
+    public static readonly Color Concrete = new(0.47f, 0.47f, 0.43f);
+
+    // Engeller: karo cinsinden (x, y, genişlik, derinlik), yükseklik, renk, pencereli mi
+    private static readonly (int X, int Y, int W, int D, float Height, Color Color, bool Windows)[] Obstacles =
+    {
+        (4, 4, 3, 3, 84f, Stone, true),
+        (14, 3, 4, 2, 64f, Brick, true),
+        (9, 10, 1, 7, 36f, Concrete, false),    // dikey duvar
+        (10, 16, 6, 1, 36f, Concrete, false),   // yatay duvar
+        (17, 11, 3, 4, 100f, Stone, true),
+        (3, 15, 4, 3, 58f, Brick, true),
+        (13, 7, 1, 1, 28f, Concrete, false),
+        (20, 19, 2, 2, 70f, Brick, true),
+    };
+
+    private readonly AStarGrid2D _astar = new();
+    private readonly float[,] _height = new float[N, N];
+    private readonly Color[,] _color = new Color[N, N];
+    private readonly bool[,] _windows = new bool[N, N];
+
+    /// <summary>Haritanın kenarındaki yürünebilir karolar (zombi doğma noktaları).</summary>
+    public IReadOnlyList<Vector2I> EdgeCells { get; }
+
+    public WorldMap()
+    {
+        _astar.Region = new Rect2I(0, 0, N, N);
+        _astar.CellSize = Vector2.One;
+        _astar.DiagonalMode = AStarGrid2D.DiagonalModeEnum.OnlyIfNoObstacles;
+        _astar.Update();
+
+        foreach (var o in Obstacles)
+        {
+            for (int x = o.X; x < o.X + o.W; x++)
+            for (int y = o.Y; y < o.Y + o.D; y++)
+            {
+                _height[x, y] = o.Height;
+                _color[x, y] = o.Color;
+                _windows[x, y] = o.Windows;
+                _astar.SetPointSolid(new Vector2I(x, y), true);
+            }
+        }
+
+        var edges = new List<Vector2I>();
+        for (int x = 0; x < N; x++)
+        for (int y = 0; y < N; y++)
+        {
+            bool edge = x == 0 || y == 0 || x == N - 1 || y == N - 1;
+            if (edge && _height[x, y] <= 0) edges.Add(new Vector2I(x, y));
+        }
+        EdgeCells = edges;
+    }
+
+    public static bool InMap(Vector2I c) => c.X >= 0 && c.Y >= 0 && c.X < N && c.Y < N;
+    public static bool InsideMap(Vector2 w) => w.X >= 0 && w.Y >= 0 && w.X < MapSize && w.Y < MapSize;
+    public static Vector2 ClampToMap(Vector2 w) =>
+        new(Mathf.Clamp(w.X, 0.01f, MapSize - 0.01f), Mathf.Clamp(w.Y, 0.01f, MapSize - 0.01f));
+
+    public bool Solid(int x, int y) => InMap(new Vector2I(x, y)) && _height[x, y] > 0;
+    public bool Walkable(Vector2I c) => InMap(c) && _height[c.X, c.Y] <= 0;
+    public bool Walkable(Vector2 w) => Walkable(WorldToCell(w));
+
+    public float Height(int x, int y) => _height[x, y];
+    public Color BlockColor(int x, int y) => _color[x, y];
+    public bool HasWindows(int x, int y) => _windows[x, y];
+
+    public bool TryNearestWalkable(Vector2 w, out Vector2I best)
+    {
+        best = new Vector2I(-1, -1);
+        float bestD = float.MaxValue;
+        for (int x = 0; x < N; x++)
+        for (int y = 0; y < N; y++)
+        {
+            if (_height[x, y] > 0) continue;
+            float d = CellCenter(new Vector2I(x, y)).DistanceSquaredTo(w);
+            if (d < bestD) { bestD = d; best = new Vector2I(x, y); }
+        }
+        return best.X >= 0;
+    }
+
+    /// <summary>Konumun karosu engelliyse en yakın yürünebilir karoyu verir.</summary>
+    public Vector2I WalkableCellOf(Vector2 w)
+    {
+        Vector2I c = WorldToCell(w);
+        if (Walkable(c)) return c;
+        return TryNearestWalkable(w, out Vector2I n) ? n : c;
+    }
+
+    /// <summary>A* karo yolu (başlangıç dahil). Yol yoksa boş liste.</summary>
+    public List<Vector2I> FindPath(Vector2I from, Vector2I to)
+    {
+        var result = new List<Vector2I>();
+        if (!Walkable(from) || !Walkable(to)) return result;
+        foreach (Vector2I c in _astar.GetIdPath(from, to)) result.Add(c);
+        return result;
+    }
+
+    /// <summary>İki dünya noktası arasında engel var mı (karo örneklemesiyle).</summary>
+    public bool LineOfSight(Vector2 a, Vector2 b)
+    {
+        float dist = a.DistanceTo(b);
+        int steps = Mathf.Max(1, Mathf.CeilToInt(dist / 8f));
+        for (int i = 1; i < steps; i++)
+        {
+            Vector2I c = WorldToCell(a.Lerp(b, (float)i / steps));
+            if (!Walkable(c)) return false;
+        }
+        return true;
+    }
+}

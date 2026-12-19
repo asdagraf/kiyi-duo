@@ -1,0 +1,82 @@
+using System.Collections.Generic;
+using Godot;
+
+namespace AshesOfOrder;
+
+/// <summary>Askerler ve zombiler için ortak birim: konum, can ve yol noktası izleme.</summary>
+public abstract class Unit
+{
+    public Vector2 Position;
+    public float Hp;
+    public readonly float MaxHp;
+    public float Facing;                         // dünya açısı (radyan)
+    public readonly List<Vector2> Waypoints = new();
+
+    protected Unit(Vector2 position, float maxHp)
+    {
+        Position = position;
+        MaxHp = maxHp;
+        Hp = maxHp;
+    }
+
+    public bool Alive => Hp > 0f;
+
+    /// <summary>Yol noktalarını sırayla izler; kalan yol noktası yoksa false.</summary>
+    public bool FollowWaypoints(float speed, float dt)
+    {
+        float remaining = speed * dt;
+        while (remaining > 0f && Waypoints.Count > 0)
+        {
+            Vector2 t = Waypoints[0];
+            float d = Position.DistanceTo(t);
+            if (d > 0.001f) Facing = Mathf.Atan2(t.Y - Position.Y, t.X - Position.X);
+            if (d <= remaining) { Position = t; remaining -= d; Waypoints.RemoveAt(0); }
+            else { Position += (t - Position) / d * remaining; remaining = 0f; }
+        }
+        return Waypoints.Count > 0;
+    }
+
+    /// <summary>Hedefe doğrudan yürür, 'stopAt' mesafede durur.</summary>
+    public void MoveToward(Vector2 target, float stopAt, float speed, float dt)
+    {
+        Vector2 delta = target - Position;
+        float d = delta.Length();
+        if (d <= stopAt || d < 0.001f) return;
+        Facing = Mathf.Atan2(delta.Y, delta.X);
+        Position += delta / d * Mathf.Min(speed * dt, d - stopAt);
+    }
+}
+
+public sealed class Soldier : Unit
+{
+    /// <summary>2×2 dizilimde bu askere atanmış slot ofseti; her yeni hedefte yeniden atanır.</summary>
+    public Vector2 SlotOffset;
+    public float FireCooldown;
+    public float HitFlash;
+
+    public Soldier(Vector2 position, Vector2 slotOffset, float maxHp) : base(position, maxHp)
+    {
+        SlotOffset = slotOffset;
+    }
+}
+
+public sealed class Zombie : Unit
+{
+    public float RepathTimer;
+    public float HitFlash;
+    public Soldier? Target;
+    public readonly float Lean;                  // görsel çeşitlilik
+
+    public Zombie(Vector2 position, float maxHp, float lean) : base(position, maxHp)
+    {
+        Lean = lean;
+    }
+}
+
+/// <summary>Kısa ömürlü mermi izi.</summary>
+public struct Tracer
+{
+    public Vector2 From;
+    public Vector2 To;
+    public float Age;
+}

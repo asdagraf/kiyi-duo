@@ -1,0 +1,3 @@
+{
+  "note": "Kuraklık kuralı uygulandı. 3. ve 6. turlarda brüt hasat 4, diğer turlarda 7 erzak. Tüketim her tur 3. Claude, tahmin ve düğme için s.turn % 3 === 0 ? 4 : 7 ifadesini kullanabilir. Mevcut ekonomi, bitiş koşulları ve durum alanları korundu. Geçersiz eylemler de değerleri değişmeden yeni bir durum nesnesi döndürüyor. Araç veya komut çalıştırılmadı."
+}

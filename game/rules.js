@@ -1,8 +1,8 @@
 window.start=()=>({turn:1,food:8,gold:4,walls:0,message:"Konsey kararını bekliyor.",end:false});
 window.step=(s,a)=>{
-  if(s.end || !["farm","trade","build"].includes(a) || (a==="build" && (s.gold<3 || s.walls>=3))) return s;
   const n={...s};
-  const harvest=a==="farm"?7:0;
+  if(s.end || !["farm","trade","build"].includes(a) || (a==="build" && (s.gold<3 || s.walls>=3))) return n;
+  const harvest=a==="farm"?(s.turn%3===0?4:7):0;
   n.food+=harvest-3;
   if(a==="trade") n.gold+=3;
   if(a==="build"){n.gold-=3;n.walls++}
@@ -13,3 +13,4 @@ window.step=(s,a)=>{
   }else n.turn++;
   return n;
 };
+

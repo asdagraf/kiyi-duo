@@ -6,7 +6,8 @@
  * Sözleşme:
  *   start([seed])        -> yeni oyun durumu
  *   step(state, action)  -> durumu yerinde günceller, state döndürür
- *     {type:'move', x, y} | {type:'tick', dt} | {type:'fire'} | {type:'pause'}
+ *     {type:'move', x, y, target} | {type:'tick', dt} | {type:'fire'} | {type:'pause'}
+ *     target: 'squad' (varsayılan) | 'ambulance'
  */
 
 var CONFIG = {
@@ -57,6 +58,15 @@ var CONFIG = {
   CARAVAN_X: 110,
   CARAVAN_Y: 400,
   CARAVAN_RADIUS: 80,         // dönüş bölgesi
+
+  // Mobil hastane (ambulans)
+  AMBULANCE_X: 115,           // başlangıç: karavanın yanında
+  AMBULANCE_Y: 475,
+  AMBULANCE_SPEED: 78,        // askerlerden biraz hızlı
+  HEAL_RANGE: 70,             // tüm yaşayan askerler bu mesafede olmalı
+  HEAL_TIME: 3,               // kesintisiz sn
+  HEAL_AMOUNT: 40,            // yaşayan her askere (en fazla SOLDIER_HP'ye kadar)
+  MED_STOCK: 1,               // başlangıç tıbbi stok
 
   // Geri bildirim efektleri (sn)
   SHOT_FX_LIFE: 0.12,
@@ -117,7 +127,10 @@ var Rules = (function () {
       fireEnabled: true, ammo: C.AMMO, shotsFired: 0, kills: 0,
       soldiers: [], zombies: [], crates: [], fx: [],
       caravan: { x: C.CARAVAN_X, y: C.CARAVAN_Y, r: C.CARAVAN_RADIUS },
-      cratesCollected: 0, spawnTimer: C.SPAWN_INTERVAL, moveTarget: null, nextId: 1
+      cratesCollected: 0, spawnTimer: C.SPAWN_INTERVAL, moveTarget: null, nextId: 1,
+      medStock: C.MED_STOCK,
+      ambulance: { x: C.AMBULANCE_X, y: C.AMBULANCE_Y, tx: C.AMBULANCE_X, ty: C.AMBULANCE_Y,
+        facing: 0, healTimer: 0, healing: false }
     };
     var hx = C.CARAVAN_X + 45, hy = C.CARAVAN_Y;
     for (var i = 0; i < C.SOLDIER_COUNT; i++) {
@@ -150,8 +163,15 @@ var Rules = (function () {
     return s;
   }
 
-  function doMove(s, x, y) {
+  function doMove(s, x, y, target) {
     if (s.over || typeof x !== 'number' || typeof y !== 'number' || x !== x || y !== y) return;
+    if (target === 'ambulance') {
+      var am = s.ambulance, mm = 20;
+      am.tx = clamp(x, mm, C.MAP_WIDTH - mm); am.ty = clamp(y, mm, C.MAP_HEIGHT - mm);
+      s.moveTarget = { x: am.tx, y: am.ty, target: 'ambulance' };
+      s.started = true;
+      return;
+    }
     var r = C.SOLDIER_RADIUS;
     x = clamp(x, r + C.FORMATION_GAP / 2, C.MAP_WIDTH - r - C.FORMATION_GAP / 2);
     y = clamp(y, r + C.FORMATION_GAP / 2, C.MAP_HEIGHT - r - C.FORMATION_GAP / 2);
@@ -160,7 +180,7 @@ var Rules = (function () {
       var o = formationOffset(i);
       alive[i].tx = x + o.x; alive[i].ty = y + o.y;
     }
-    s.moveTarget = { x: x, y: y };
+    s.moveTarget = { x: x, y: y, target: 'squad' };
     s.started = true;
   }
 
@@ -345,6 +365,36 @@ var Rules = (function () {
     }
   }
 
+  function updateAmbulance(s, dt) {
+    var am = s.ambulance;
+    if (am.x !== am.tx || am.y !== am.ty) {
+      am.facing = Math.atan2(am.ty - am.y, am.tx - am.x);
+      moveToward(am, am.tx, am.ty, C.AMBULANCE_SPEED * dt);
+    }
+  }
+
+  // Tedavi: yaralı yaşayan asker varken tüm yaşayan manga menzilde
+  // kesintisiz HEAL_TIME kalırsa 1 stok harcanır. Koşul bozulursa sayaç sıfırlanır.
+  function updateHeal(s, dt) {
+    var am = s.ambulance, alive = aliveSoldiers(s);
+    var wounded = alive.some(function (u) { return u.hp < u.maxHp; });
+    var inRange = alive.length > 0 && alive.every(function (u) {
+      return dist(u.x, u.y, am.x, am.y) <= C.HEAL_RANGE;
+    });
+    am.healing = s.medStock > 0 && wounded && inRange;
+    if (!am.healing) { am.healTimer = 0; return; }
+    am.healTimer += dt;
+    if (am.healTimer < C.HEAL_TIME) return;
+    s.medStock--;
+    am.healTimer = 0; am.healing = false;
+    alive.forEach(function (u) {
+      var before = u.hp;
+      u.hp = Math.min(u.maxHp, u.hp + C.HEAL_AMOUNT);
+      fx(s, 'healed', { x: u.x, y: u.y, amount: u.hp - before, life: 1.2 });
+    });
+    fx(s, 'heal', { x: am.x, y: am.y, r: C.HEAL_RANGE, life: 0.9 });
+  }
+
   function doTick(s, dt) {
     if (!s.started || s.paused || s.over) return;
     dt = +dt;
@@ -353,9 +403,11 @@ var Rules = (function () {
     s.time += dt;
     updateFx(s, dt);
     updateSoldiers(s, dt);
+    updateAmbulance(s, dt);
     updateCrates(s, dt);
     updateFire(s, dt);
     updateZombies(s, dt);
+    updateHeal(s, dt);
     updateSpawns(s, dt);
     checkEnd(s);
   }
@@ -363,7 +415,7 @@ var Rules = (function () {
   function step(s, action) {
     if (!s || !action) return s;
     switch (action.type) {
-      case 'move': doMove(s, action.x, action.y); break;
+      case 'move': doMove(s, action.x, action.y, action.target); break;
       case 'tick': doTick(s, action.dt); break;
       case 'fire': if (!s.over) s.fireEnabled = !s.fireEnabled; break;
       case 'pause': if (s.started && !s.over) s.paused = !s.paused; break;

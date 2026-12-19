@@ -54,7 +54,12 @@
     blood: 'rgba(130, 52, 40, ',
     fireOn: '#a7b98a',
     fireOff: '#c08566',
-    accent: '#c9b47c'
+    accent: '#c9b47c',
+    ambBody: '#c8c2b3',
+    ambRed: '#9e4b40',
+    ambGlass: '#384046',
+    heal: 'rgba(196, 128, 112, ',
+    select: 'rgba(238, 228, 192, '
   };
 
   var canvas = document.getElementById('game');
@@ -62,6 +67,8 @@
   var state = start();
   var view = { w: 0, h: 0, dpr: 1, scale: 1, ox: 0, oy: 0 };
   var marker = null;   // hareket hedefi göstergesi
+  var selected = 'squad'; // 'squad' | 'ambulance'
+  var clock = 0;
   var decor = makeDecor(1337);
   var last = performance.now();
 
@@ -126,20 +133,48 @@
   canvas.addEventListener('mousedown', function (e) {
     if (e.button !== 0) return;
     var r = canvas.getBoundingClientRect();
-    var p = screenToWorld(e.clientX - r.left, e.clientY - r.top);
-    if (p.x < 0 || p.y < 0 || p.x > C.MAP_WIDTH || p.y > C.MAP_HEIGHT) return;
+    var sx = e.clientX - r.left, sy = e.clientY - r.top;
     if (state.over) return;
-    step(state, { type: 'move', x: p.x, y: p.y });
-    if (state.moveTarget) marker = { x: state.moveTarget.x, y: state.moveTarget.y, t: 0 };
+    // Önce birim seçimi: ambulansa ya da bir askere tıklandı mı?
+    var hit = hitTest(sx, sy);
+    if (hit) { selected = hit; return; }
+    var p = screenToWorld(sx, sy);
+    if (p.x < 0 || p.y < 0 || p.x > C.MAP_WIDTH || p.y > C.MAP_HEIGHT) return;
+    step(state, { type: 'move', x: p.x, y: p.y, target: selected });
+    if (state.moveTarget) marker = { x: state.moveTarget.x, y: state.moveTarget.y, t: 0, target: selected };
   });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   window.addEventListener('keydown', function (e) {
     if (e.code === 'KeyF') { step(state, { type: 'fire' }); }
     else if (e.code === 'Space') { e.preventDefault(); step(state, { type: 'pause' }); }
-    else if (e.code === 'KeyR') { state = start(); marker = null; }
+    else if (e.code === 'KeyR') { state = start(); marker = null; selected = 'squad'; }
+    else if (e.code === 'Digit1' || e.code === 'Numpad1') { selected = 'squad'; }
+    else if (e.code === 'Digit2' || e.code === 'Numpad2') { selected = 'ambulance'; }
   });
   window.addEventListener('resize', resize);
+
+  var AMB_L = 46, AMB_W = 24, AMB_H = 22;
+
+  function hitTest(sx, sy) {
+    var k = view.scale * FIG;
+    var am = state.ambulance, ap = P(am.x, am.y);
+    var reach = Math.max(16, (AMB_L / 2 + 4) * view.scale * 1.2);
+    if (Math.abs(sx - ap.x) < reach && sy < ap.y + reach * 0.6 && sy > ap.y - AMB_H * view.scale - reach * 0.6) return 'ambulance';
+    for (var i = 0; i < state.soldiers.length; i++) {
+      var u = state.soldiers[i];
+      if (u.hp <= 0) continue;
+      var p = P(u.x, u.y);
+      if (Math.abs(sx - p.x) < Math.max(7, 8 * k) && sy < p.y + 5 * k && sy > p.y - 30 * k) return 'squad';
+    }
+    return null;
+  }
+
+  function squadCenter(s) {
+    var n = 0, x = 0, y = 0;
+    s.soldiers.forEach(function (u) { if (u.hp > 0) { n++; x += u.x; y += u.y; } });
+    return n ? { x: x / n, y: y / n } : null;
+  }
 
   // ---------- Çizim yardımcıları ----------
   function circle(x, y, r, fill, stroke, lw) {
@@ -190,6 +225,44 @@
       topCenter: up(P(cx, cy), H),
       H: H
     };
+  }
+
+  function shade(hex, f) {
+    var n = parseInt(hex.slice(1), 16);
+    var r = Math.min(255, Math.round((n >> 16 & 255) * f)), g = Math.min(255, Math.round((n >> 8 & 255) * f)),
+      b = Math.min(255, Math.round((n & 255) * f));
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
+
+  // Yönlü izometrik kutu (dünya açısıyla döndürülmüş). Yüz 0 = ön (bakış yönü), 1 = sağ, 2 = arka, 3 = sol.
+  // Yalnızca izleyiciye dönük yüzler çizilir; her görünür yüz için onFace(i, ...) çağrılır.
+  function orientedBox(cx, cy, len, wid, h, angle, base, edge, onFace, onTop) {
+    var ca = Math.cos(angle), sa = Math.sin(angle), l = len / 2, w = wid / 2;
+    function W(u, v) { return { x: cx + u * ca - v * sa, y: cy + u * sa + v * ca }; }
+    var loc = [[l, -w], [l, w], [-l, w], [-l, -w]];
+    var wc = loc.map(function (q) { return W(q[0], q[1]); });
+    var H = h * view.scale;
+    var shadow = wc.map(function (q) { return P(q.x + 4, q.y + 6); });
+    poly(shadow, 'rgba(0,0,0,0.25)');
+    var api = {
+      face: function (i, t, hz) {
+        var a = wc[i], b = wc[(i + 1) % 4];
+        return up(P(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), H * hz);
+      },
+      top: function (u, v) { var q = W(u * l, v * w); return up(P(q.x, q.y), H); },
+      H: H
+    };
+    var normals = [[ca, sa], [-sa, ca], [-ca, -sa], [sa, -ca]];
+    var faces = [];
+    for (var i = 0; i < 4; i++) if (normals[i][0] + normals[i][1] > 0) faces.push(i);
+    faces.forEach(function (i) {
+      var n = normals[i], f = 0.8 + 0.12 * (n[1] - n[0]) / 1.414;
+      poly([api.face(i, 0, 0), api.face(i, 1, 0), api.face(i, 1, 1), api.face(i, 0, 1)], shade(base, f), edge, 1);
+      if (onFace) onFace(i, api);
+    });
+    poly([api.top(1, -1), api.top(1, 1), api.top(-1, 1), api.top(-1, -1)], shade(base, 1.05), edge, 1);
+    if (onTop) onTop(api);
+    return api;
   }
 
   // ---------- Zemin katmanı (izometrik dönüşümle) ----------
@@ -252,6 +325,29 @@
       circle(u.x + 8, u.y + 5, 3.5, PAL.skin);
     });
 
+    // Ambulans tedavi menzili
+    var am = s.ambulance;
+    ctx.setLineDash(am.healing ? [] : [lw(5), lw(5)]);
+    circle(am.x, am.y, C.HEAL_RANGE, am.healing ? PAL.heal + '0.16)' : PAL.heal + '0.06)',
+      s.medStock > 0 ? PAL.heal + (am.healing ? '0.85)' : '0.45)') : 'rgba(140,135,120,0.3)', lw(am.healing ? 2 : 1.3));
+    ctx.setLineDash([]);
+    s.fx.forEach(function (e) {
+      if (e.kind !== 'heal') return;
+      var k = e.age / e.life;
+      circle(e.x, e.y, e.r * (0.3 + 0.9 * k), null, PAL.heal + (0.9 * (1 - k)).toFixed(3) + ')', lw(2.5));
+    });
+
+    // Seçim halkası
+    if (!s.over) {
+      var pulse = 0.75 + 0.25 * Math.sin(clock * 5);
+      var sel = selected === 'ambulance' ? { x: am.x, y: am.y, r: 32 } : squadCenter(s);
+      if (sel) {
+        var sr = selected === 'ambulance' ? 32 : 26;
+        circle(sel.x, sel.y, sr, PAL.select + '0.10)', PAL.select + (0.9 * pulse).toFixed(3) + ')', lw(2.2));
+        circle(sel.x, sel.y, sr + 5, null, PAL.select + (0.35 * pulse).toFixed(3) + ')', lw(1));
+      }
+    }
+
     // Ateş menzili (soluk, zemine yatık)
     if (s.fireEnabled && s.ammo > 0 && !s.over) {
       ctx.setLineDash([lw(3), lw(7)]);
@@ -282,7 +378,8 @@
       if (mk >= 1) marker = null;
       else {
         var ma = (1 - mk).toFixed(3);
-        circle(marker.x, marker.y, 18 - 12 * mk, null, 'rgba(217,211,194,' + ma + ')', lw(1.5));
+        var mc = marker.target === 'ambulance' ? 'rgba(214,150,130,' : 'rgba(217,211,194,';
+        circle(marker.x, marker.y, 18 - 12 * mk, null, mc + ma + ')', lw(1.5));
         circle(marker.x, marker.y, 2.5, 'rgba(217,211,194,' + ma + ')');
       }
     }
@@ -351,6 +448,65 @@
     } else if (c.progress > 0) {
       bar(top.x - 20, top.y - 16, 40, 5, c.progress / C.CRATE_TIME, PAL.accent);
     }
+  }
+
+  function drawAmbulance(am) {
+    var edge = 'rgba(30,28,24,0.55)';
+    var k = view.scale;
+    orientedBox(am.x, am.y, AMB_L, AMB_W, AMB_H, am.facing, PAL.ambBody, edge, function (i, b) {
+      if (i === 1 || i === 3) {
+        // Yan: kırmızı şerit, haç, arka/ön pencere, tekerlekler
+        poly([b.face(i, 0, 0.42), b.face(i, 1, 0.42), b.face(i, 1, 0.56), b.face(i, 0, 0.56)], PAL.ambRed);
+        var front = i === 1 ? 0 : 1; // yüz 1 önden arkaya, yüz 3 arkadan öne gider
+        var g0 = Math.abs(front - 0.06), g1 = Math.abs(front - 0.26);
+        poly([b.face(i, g0, 0.62), b.face(i, g1, 0.62), b.face(i, g1, 0.88), b.face(i, g0, 0.88)], PAL.ambGlass);
+        var cc = front === 0 ? 0.6 : 0.4, cw = 0.07, ch = 0.16;
+        poly([b.face(i, cc - cw / 2, 0.62), b.face(i, cc + cw / 2, 0.62), b.face(i, cc + cw / 2, 0.92), b.face(i, cc - cw / 2, 0.92)], PAL.ambRed);
+        poly([b.face(i, cc - ch / 2, 0.72), b.face(i, cc + ch / 2, 0.72), b.face(i, cc + ch / 2, 0.82), b.face(i, cc - ch / 2, 0.82)], PAL.ambRed);
+        [0.2, 0.8].forEach(function (t) {
+          var wp = b.face(i, t, 0);
+          ellipse(wp.x, wp.y, 4.6 * k * FIG, 4.6 * k * FIG, '#26241f');
+          ellipse(wp.x, wp.y, 2 * k * FIG, 2 * k * FIG, '#5d594f');
+        });
+      } else if (i === 0) {
+        // Ön: ön cam ve farlar
+        poly([b.face(0, 0.12, 0.55), b.face(0, 0.88, 0.55), b.face(0, 0.88, 0.88), b.face(0, 0.12, 0.88)], PAL.ambGlass);
+        [0.15, 0.85].forEach(function (t) { var hp = b.face(0, t, 0.25); circle(hp.x, hp.y, 1.8 * k * FIG, '#e3dcc2'); });
+        poly([b.face(0, 0, 0.42), b.face(0, 1, 0.42), b.face(0, 1, 0.5), b.face(0, 0, 0.5)], PAL.ambRed);
+      } else {
+        // Arka: çift kapı çizgisi
+        poly([b.face(2, 0, 0.42), b.face(2, 1, 0.42), b.face(2, 1, 0.56), b.face(2, 0, 0.56)], PAL.ambRed);
+        var d0 = b.face(2, 0.5, 0.05), d1 = b.face(2, 0.5, 0.9);
+        ctx.strokeStyle = 'rgba(40,38,34,0.6)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(d0.x, d0.y); ctx.lineTo(d1.x, d1.y); ctx.stroke();
+      }
+    }, function (b) {
+      // Tavan: büyük kırmızı haç ve öne yakın ışık
+      poly([b.top(-0.05, -0.6), b.top(-0.05, 0.6), b.top(-0.35, 0.6), b.top(-0.35, -0.6)], PAL.ambRed);
+      poly([b.top(0.25, -0.18), b.top(0.25, 0.18), b.top(-0.65, 0.18), b.top(-0.65, -0.18)], PAL.ambRed);
+      var on = am.healing && Math.sin(clock * 10) > 0;
+      poly([b.top(0.75, -0.5), b.top(0.75, 0.5), b.top(0.6, 0.5), b.top(0.6, -0.5)], on ? '#e0705c' : '#7a3a32');
+    });
+  }
+
+  // Ambulansın üstünde: stok, durum ve tedavi sayacı
+  function drawAmbulanceLabel(s) {
+    var am = s.ambulance, p = P(am.x, am.y);
+    // Ambulansın soluna yerleştir: manga genelde arkasında (sağ üstte) durur
+    var y = p.y - AMB_H * view.scale * 0.5 - 6;
+    var status, color;
+    if (s.medStock <= 0) { status = 'Stok yok'; color = PAL.dim; }
+    else if (am.healing) { status = 'Tedavi ediliyor ' + Math.max(0, C.HEAL_TIME - am.healTimer).toFixed(1) + ' sn'; color = '#e0a48f'; }
+    else { status = 'Hazır'; color = PAL.fireOn; }
+    ctx.font = '700 11px system-ui, "Segoe UI", sans-serif';
+    var line1 = 'AMBULANS · STOK ' + s.medStock;
+    var wdt = Math.max(ctx.measureText(line1).width, ctx.measureText(status).width) + 16;
+    var lx = p.x - AMB_L * 0.8 * view.scale - 8 - wdt / 2;
+    ctx.fillStyle = 'rgba(24,26,22,0.78)'; ctx.fillRect(lx - wdt / 2, y - 14, wdt, am.healing ? 38 : 30);
+    ctx.fillStyle = s.medStock > 0 ? PAL.ambRed : '#4a4740'; ctx.fillRect(lx - wdt / 2, y - 14, 3, am.healing ? 38 : 30);
+    text(line1, lx, y - 5, 10, PAL.dim, 'center', '700');
+    text(status, lx, y + 8, 11, color, 'center', '700');
+    if (am.healing) bar(lx - wdt / 2 + 8, y + 18, wdt - 16, 3, am.healTimer / C.HEAL_TIME, '#c98a74');
   }
 
   function chestOf(x, y) { var p = P(x, y); return { x: p.x, y: p.y - 15 * view.scale * FIG }; }
@@ -426,11 +582,13 @@
     var list = [];
     list.push({ d: s.caravan.x + s.caravan.y, f: function () { drawCaravan(s); } });
     s.crates.forEach(function (c) { list.push({ d: c.x + c.y, f: function () { drawCrate(c); } }); });
+    list.push({ d: s.ambulance.x + s.ambulance.y, f: function () { drawAmbulance(s.ambulance); } });
     s.soldiers.forEach(function (u) { if (u.hp > 0) list.push({ d: u.x + u.y, f: function () { drawSoldier(u); } }); });
     s.zombies.forEach(function (z) { list.push({ d: z.x + z.y, f: function () { drawZombie(z, s); } }); });
     list.sort(function (a, b) { return a.d - b.d; });
     setScreen();
     list.forEach(function (o) { o.f(); });
+    drawAmbulanceLabel(s);
   }
 
   function drawFxOver(s) {
@@ -448,6 +606,10 @@
           var ang = i * 1.7 + e.x * 0.01;
           circle(c.x + Math.cos(ang) * 10 * k, c.y + Math.sin(ang) * 6 * k, 2.2, PAL.blood + (0.85 * (1 - k)).toFixed(3) + ')');
         }
+      } else if (e.kind === 'healed') {
+        var hp2 = P(e.x, e.y);
+        text('+' + e.amount, hp2.x, hp2.y - 36 * view.scale * FIG - 14 * k, 12,
+          'rgba(224,170,150,' + (1 - k).toFixed(3) + ')', 'center', '800');
       } else if (e.kind === 'pickup') {
         var p = P(e.x, e.y);
         text('+1 SANDIK', p.x, p.y - 40 - 16 * k, 12, 'rgba(230,214,160,' + (1 - k).toFixed(3) + ')', 'center', '700');
@@ -498,12 +660,18 @@
     text(fmtTime(s.time), x, y, 15, PAL.text, 'left', '600');
     x += 54;
 
+    text('SEÇİLİ', x, y, 11, PAL.dim, 'left', '700'); x += 48;
+    text(selected === 'ambulance' ? 'AMBULANS [2]' : 'MANGA [1]', x, y, 13, PAL.text, 'left', '800');
+    x += 110;
+    text('TIBBİ STOK', x, y, 11, PAL.dim, 'left', '700'); x += 74;
+    text(String(s.medStock), x, y, 15, s.medStock > 0 ? '#e0a48f' : PAL.dim, 'left', '700');
+    x += 28;
+
     if (s.cratesCollected >= C.CRATES_TO_WIN && !s.over) {
       text('KARAVANA DÖN', x, y, 13, PAL.accent, 'left', '800');
     }
-    if (view.w > 1180) {
-      text('Sol tık: hareket · F: ateş izni · Boşluk: duraklat · R: yeniden', view.w - 18, y, 12, PAL.dim, 'right');
-    }
+    text('Sol tık: hareket / birime tıkla: seç · 1: manga · 2: ambulans · F: ateş izni · Boşluk: duraklat · R: yeniden',
+      18, view.h - 14, 12, PAL.dim, 'left');
   }
 
   function overlay(title, lines, color) {
@@ -545,6 +713,7 @@
       overlay('SON İKMAL', [
         'En az ' + C.CRATES_TO_WIN + ' sandığı topla, askerleri karavana geri getir.',
         'Mermi ortak ve az: ' + C.AMMO + '. Atış sesi zombileri çeker.',
+        'Ambulans (2) yaralı mangayı ' + C.HEAL_TIME + ' sn yanında tutunca bir kez iyileştirir.',
         'Başlamak için haritaya sol tıkla'
       ], PAL.accent);
     }
@@ -564,7 +733,7 @@
 
   function frame(now) {
     var dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-    last = now;
+    last = now; clock += dt;
     step(state, { type: 'tick', dt: dt });
     draw(dt);
     requestAnimationFrame(frame);

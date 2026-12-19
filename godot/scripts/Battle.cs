@@ -18,6 +18,15 @@ public sealed class Battle
     public const float FormationGap = 22f;         // 2×2 dizilimde askerler arası
     // Silah değerleri role göre: bkz. RoleStats
 
+    // El bombası
+    public const float GrenadeRange = 320f;
+    public const float GrenadeRadius = 95f;
+    public const float GrenadeDamage = 110f;       // merkezde; kenarda %40'a düşer
+    public const float GrenadeCooldown = 10f;
+    private const float GrenadeKnockback = 240f;
+    public const float FriendlyFireFactor = 0.4f;  // dışarıdaki askerler zombi hasarının %40'ını alır
+    private const float FriendlyPush = 14f;        // askerlere anlık hafif itme (merkezde)
+
     // İkmal sandıkları
     public const int MaxCrates = 2;
     public const float CratePickupRadius = 1.2f * T;
@@ -63,6 +72,10 @@ public sealed class Battle
     public readonly List<Zombie> Zombies = new();
     public readonly List<Tracer> Tracers = new();
     public readonly List<SupplyCrate> Crates = new();
+    public readonly List<Grenade> Grenades = new();
+    /// <summary>El bombası bekleme süresi; 0 ise hazır.</summary>
+    public float GrenadeCooldownLeft { get; private set; }
+    public bool GrenadeReady => GrenadeCooldownLeft <= 0f && !SquadDown && Soldiers.Count > 0;
     /// <summary>Overdrive (mühimmat sandığı) kalan süresi; 0 ise etkin değil.</summary>
     public float OverdriveLeft { get; private set; }
     public readonly WaveDirector Waves = new();
@@ -391,6 +404,7 @@ public sealed class Battle
         UpdateZombies(dt);
         Separate(dt);
         UpdateFire(dt);
+        UpdateGrenades(dt);
         RemoveDeadZombies();
         Heal.UpdateHealing(dt, Soldiers);
         bool wasBreather = Waves.InBreather;
@@ -672,6 +686,87 @@ public sealed class Battle
             z.Waypoints.Clear();
             Events.Add(new BattleEvent(BattleEventKind.Ram, Heal.Position + side * HealStation.BodyRadius, dir, power));
         }
+    }
+
+    // ---------- El bombası ----------
+
+    /// <summary>
+    /// Dışarıdaki askerlerden hedefe en yakın olanı, hedefe (en fazla GrenadeRange uzağa) el bombası atar.
+    /// Bekleme süresindeyse ya da dışarıda asker yoksa false.
+    /// </summary>
+    public bool ThrowGrenade(Vector2 target)
+    {
+        if (!GrenadeReady) return false;
+        target = WorldMap.ClampToMap(target);
+        Soldier? thrower = null;
+        float best = float.MaxValue;
+        foreach (var s in Soldiers)
+        {
+            float d = s.Position.DistanceSquaredTo(target);
+            if (s.Alive && d < best) { best = d; thrower = s; }
+        }
+        if (thrower == null) return false;
+        Vector2 delta = target - thrower.Position;
+        if (delta.Length() > GrenadeRange) target = thrower.Position + delta.Normalized() * GrenadeRange;
+        if (delta.LengthSquared() > 0.01f) thrower.Facing = Mathf.Atan2(delta.Y, delta.X);
+        Grenades.Add(new Grenade(thrower.Position, target));
+        GrenadeCooldownLeft = GrenadeCooldown;
+        Events.Add(new BattleEvent(BattleEventKind.GrenadeThrown, thrower.Position, delta.Normalized(), 0f));
+        return true;
+    }
+
+    private void UpdateGrenades(float dt)
+    {
+        if (GrenadeCooldownLeft > 0f) GrenadeCooldownLeft = Mathf.Max(0f, GrenadeCooldownLeft - dt);
+        for (int i = Grenades.Count - 1; i >= 0; i--)
+        {
+            Grenade g = Grenades[i];
+            g.Age += dt;
+            if (!g.Landed) continue;
+            Grenades.RemoveAt(i);
+            Explode(g.To);
+        }
+    }
+
+    /// <summary>
+    /// Alan hasarı (kenara doğru azalan) ve dışa doğru fırlatma. Dost ateşi: yarıçaptaki dışarıdaki askerler
+    /// aynı mesafe hasarının %40'ını alır ve hafifçe itilir; ambulanstaki sürücü (Soldiers'ta değil) korunur.
+    /// </summary>
+    private void Explode(Vector2 at)
+    {
+        bool friendlyHit = false;
+        foreach (var s in Soldiers)
+        {
+            if (!s.Alive) continue;
+            Vector2 delta = s.Position - at;
+            float d = delta.Length();
+            if (d > GrenadeRadius) continue;
+            float k = d / GrenadeRadius;
+            s.Hp -= GrenadeDamage * Mathf.Lerp(1f, 0.4f, k) * FriendlyFireFactor;
+            s.HitFlash = HitFlashTime;
+            s.FlashGap = 0.35f;
+            Vector2 dir = d > 0.001f ? delta / d : Vector2.Right.Rotated((float)_rng.NextDouble() * Mathf.Tau);
+            SoftMove(s, dir * FriendlyPush * (1f - 0.5f * k));
+            friendlyHit = true;
+        }
+        if (friendlyHit) Events.Add(new BattleEvent(BattleEventKind.SoldierHit, at, Vector2.Zero, 1f));
+
+        int hits = 0;
+        foreach (var z in Zombies)
+        {
+            if (!z.Alive) continue;
+            Vector2 delta = z.Position - at;
+            float d = delta.Length();
+            if (d > GrenadeRadius) continue;
+            float k = d / GrenadeRadius;
+            z.Hp -= GrenadeDamage * Mathf.Lerp(1f, 0.4f, k);
+            z.HitFlash = HitFlashTime;
+            Vector2 dir = d > 0.001f ? delta / d : Vector2.Right.Rotated((float)_rng.NextDouble() * Mathf.Tau);
+            z.Knockback = dir * GrenadeKnockback * (1f - 0.5f * k) / Mathf.Sqrt(z.Stats.Size);
+            z.Waypoints.Clear();
+            hits++;
+        }
+        Events.Add(new BattleEvent(BattleEventKind.GrenadeExploded, at, Vector2.Zero, hits));
     }
 
     // ---------- İkmal sandıkları ----------

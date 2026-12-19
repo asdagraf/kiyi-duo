@@ -10,7 +10,7 @@ namespace AshesOfOrder;
 /// </summary>
 public partial class SynthAudio : Node
 {
-    public enum Sfx { Shot, Hit, Ram, Death, SoldierHit, Shotgun, Sniper, Pickup }
+    public enum Sfx { Shot, Hit, Ram, Death, SoldierHit, Shotgun, Sniper, Pickup, Explosion, Throw }
 
     private const float MixRate = 22050f;
     private const int MaxVoices = 16;
@@ -62,6 +62,8 @@ public partial class SynthAudio : Node
             Sfx.Shotgun => (0.16f, 0.24f),
             Sfx.Sniper => (0.22f, 0.22f),
             Sfx.Pickup => (0.30f, 0.11f),
+            Sfx.Explosion => (0.75f, 0.42f),
+            Sfx.Throw => (0.16f, 0.05f),
             _ => (0.10f, 0.09f),
         };
         _voices.Add(new Voice { Kind = kind, Duration = dur, Gain = gain, Pitch = pitch });
@@ -85,6 +87,8 @@ public partial class SynthAudio : Node
                     });
                     break;
                 case BattleEventKind.CratePicked: Play(Sfx.Pickup); break;
+                case BattleEventKind.GrenadeThrown: Play(Sfx.Throw); break;
+                case BattleEventKind.GrenadeExploded: Play(Sfx.Explosion); break;
                 case BattleEventKind.BulletHit: if (hits++ < 2) Play(Sfx.Hit); break;
                 case BattleEventKind.Ram: Play(Sfx.Ram, e.Strength); break;
                 case BattleEventKind.ZombieDied: Play(Sfx.Death); break;
@@ -164,6 +168,19 @@ public partial class SynthAudio : Node
                 float f = (t < v.Duration * 0.4f ? 660f : 990f) * v.Pitch;
                 float env = Mathf.Sin(Mathf.Pi * Mathf.Min(1f, t / v.Duration)) * Mathf.Exp(-t * 4f);
                 return Osc(ref v, f) * env;
+            }
+            case Sfx.Explosion:
+            {
+                // Tok, yumuşak patlama: alçak gümleme + koyu gürültü, sert tepe yok
+                v.Noise += (white - v.Noise) * 0.07f;
+                float boom = Osc(ref v, Mathf.Lerp(58f, 30f, t / v.Duration) * v.Pitch);
+                float attack = Mathf.Min(1f, t / 0.008f);
+                return attack * (1.1f * boom * Mathf.Exp(-t * 5f) + 2.2f * v.Noise * Mathf.Exp(-t * 6.5f));
+            }
+            case Sfx.Throw:
+            {
+                v.Noise += (white - v.Noise) * 0.3f;
+                return v.Noise * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, t / v.Duration));
             }
             case Sfx.Death:
             {

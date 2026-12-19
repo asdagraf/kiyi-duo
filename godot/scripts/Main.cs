@@ -5,12 +5,12 @@ using static AshesOfOrder.IsoMath;
 namespace AshesOfOrder;
 
 /// <summary>
-/// v0.8 · Asker rolleri ve ikmal sandıkları: girdi, derinlik sıralı çizim, efektler ve HUD.
+/// v0.9 · Taktik minimap ve el bombası: girdi, derinlik sıralı çizim, efektler ve HUD.
 /// Oyun mantığı Battle / WaveDirector / HealStation'da, efekt durumu Effects'te, ses SynthAudio'da.
 /// </summary>
 public partial class Main : Node2D
 {
-    private const string Hint = "Sol tık: Yürü · E: Ambulansa Bin/İn · Sağ tık: Ambulansı Sür · WASD/Orta tık: Kamera · Tekerlek: Zoom · M: Ses · Esc/P: Duraklat · R: Yeniden başlat";
+    private const string Hint = "Sol tık: Yürü · E: Ambulansa Bin/İn · Sağ tık: Ambulansı Sür · Q/Space: El Bombası · WASD/Orta tık: Kamera · Tekerlek: Zoom · M: Ses · Esc/P: Duraklat · R: Yeniden başlat";
 
     private static readonly Color Background = new(0.098f, 0.106f, 0.094f);
     private static readonly Color GroundA = new(0.349f, 0.376f, 0.290f);
@@ -65,6 +65,7 @@ public partial class Main : Node2D
     private Control _pausePanel = null!;
     private Label _waveBanner = null!;
     private SynthAudio _audio = null!;
+    private Minimap _minimap = null!;
     private readonly Effects _fx = new();
     private bool _paused;
     private float _clock;
@@ -82,10 +83,12 @@ public partial class Main : Node2D
         _gameOverStats = GetNode<Label>("HUD/GameOverCard/Box/Stats");
         _pausePanel = GetNode<Control>("HUD/PausePanel");
         _audio = GetNode<SynthAudio>("Audio");
+        _minimap = GetNode<Minimap>("HUD/Minimap");
         _waveBanner = GetNode<Label>("HUD/WaveBanner");
 
         // R sahneyi yeniden yükler: harita, dalga, tedavi stoğu ve birimler sıfırdan kurulur
         _battle = new Battle(_map, StartCell, HealCell, (int)Time.GetTicksUsec());
+        _minimap.Setup(_battle, _map, this);
         _camera.Position = Iso(CellCenter(StartCell));
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
         _infoHeader = $"OS: {OS.GetName()}  ·  Godot {Engine.GetVersionInfo()["string"].AsString()}  ·  .NET {System.Environment.Version}";
@@ -112,6 +115,12 @@ public partial class Main : Node2D
             return;
         }
         if (_paused) return;   // duraklatılmışken oyun emirleri alınmaz (kamera serbest)
+        if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Q or Key.Space })
+        {
+            _battle.ThrowGrenade(CanvasToWorld(GetGlobalMousePosition()));
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.E })
         {
             _battle.ToggleBoard();
@@ -145,6 +154,7 @@ public partial class Main : Node2D
         if (!_paused) Simulate(dt);
         UpdateHud();
         QueueRedraw();
+        _minimap.QueueRedraw();
     }
 
     private void Simulate(float dt)
@@ -181,7 +191,7 @@ public partial class Main : Node2D
             : $"Dalga {waves.Wave}   ·   Kalan zombi {_battle.ZombiesRemaining}";
         _info.Text = $"{_infoHeader}\n" +
                      $"{waveInfo}   ·   Tedavi stoğu {_battle.Heal.Stock:0} HP   ·   Asker {_battle.SoldierCount}/4   ·   {AmbulanceStatus()}   ·   " +
-                     $"Öldürülen {_battle.Kills}   ·   {OverdriveInfo()}Ses {(_audio.Muted ? "kapalı" : "açık")}   ·   Zoom {_camera.Zoom.X:0.00}x\n" +
+                     $"Öldürülen {_battle.Kills}   ·   {GrenadeInfo()}   ·   {OverdriveInfo()}Ses {(_audio.Muted ? "kapalı" : "açık")}   ·   Zoom {_camera.Zoom.X:0.00}x\n" +
                      Hint;
         _pausePanel.Visible = _paused;
         _gameOverCard.Visible = _battle.SquadDown;
@@ -199,6 +209,9 @@ public partial class Main : Node2D
             _waveBanner.Text = $"{head}Dalga {waves.Wave} geliyor: {Mathf.CeilToInt(waves.BreatherLeft)}";
         }
     }
+
+    private string GrenadeInfo() =>
+        _battle.GrenadeCooldownLeft > 0f ? $"Bomba: {Mathf.CeilToInt(_battle.GrenadeCooldownLeft)} sn" : "Bomba: Hazır (Q)";
 
     private string OverdriveInfo() =>
         _battle.OverdriveLeft > 0f ? $"OVERDRIVE +%35 ateş hızı: {_battle.OverdriveLeft:0.0} sn   ·   " : "";
@@ -238,6 +251,7 @@ public partial class Main : Node2D
         DrawDecals();
         DrawHealArea(px);
         DrawRings(px);
+        DrawGrenadeTargets(px);
         DrawSquadPath(px);
 
         // Derinlik sıralaması: blok = gridX + gridY + 1 (karo merkezi), birim = (x + y) / T
@@ -263,8 +277,39 @@ public partial class Main : Node2D
         }
 
         DrawTracers(px);
+        DrawGrenades();
         DrawSparks(px);
         DrawCrateIndicators(px);
+    }
+
+    // ---------- El bombası ----------
+    private static readonly Color GrenadeWarn = new(0.95f, 0.42f, 0.24f);
+
+    /// <summary>Zeminde patlama alanı önizlemesi: bomba yaklaştıkça dolan kırmızı/turuncu çember.</summary>
+    private void DrawGrenadeTargets(float px)
+    {
+        foreach (Grenade g in _battle.Grenades)
+        {
+            float t = g.Progress;
+            Vector2 c = Iso(g.To);
+            float blink = 0.5f + 0.5f * Mathf.Sin(_clock * 30f);
+            DrawIsoEllipse(c, Battle.GrenadeRadius, GrenadeWarn with { A = 0.08f + 0.17f * t }, true, 1f);
+            DrawIsoEllipse(c, Battle.GrenadeRadius * t, GrenadeWarn with { A = 0.18f }, true, 1f);
+            DrawIsoEllipse(c, Battle.GrenadeRadius, GrenadeWarn with { A = 0.55f + 0.35f * blink }, false, 2f * px);
+            DrawIsoEllipse(c, 6f, GrenadeWarn with { A = 0.9f }, false, 1.5f * px);
+        }
+    }
+
+    private void DrawGrenades()
+    {
+        foreach (Grenade g in _battle.Grenades)
+        {
+            Vector2 ground = Iso(g.GroundPosition);
+            DrawIsoEllipse(ground, 3.5f * (1f - 0.4f * g.Height / Grenade.ArcHeight), Shadow, true, 1f);
+            Vector2 p = ground - new Vector2(0, 14f + g.Height);
+            DrawCircle(p, 3.6f, new Color(0.22f, 0.26f, 0.18f));
+            DrawCircle(p + new Vector2(-1f, -1.2f), 1.2f, new Color(0.55f, 0.6f, 0.45f));
+        }
     }
 
     // ---------- İkmal sandıkları ----------

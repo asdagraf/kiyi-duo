@@ -62,6 +62,7 @@ public sealed class Effects
                 case BattleEventKind.Ram: RamImpact(e.Position, e.Direction, e.Strength); break;
                 case BattleEventKind.ZombieDied: AddDecal(e.Position, e.Direction, e.Strength); break;
                 case BattleEventKind.CratePicked: PickupSparkle(e.Position, (CrateKind)(int)e.Strength); break;
+                case BattleEventKind.GrenadeExploded: Explosion(e.Position); break;
             }
         }
     }
@@ -92,6 +93,25 @@ public sealed class Effects
                 Life = R(0.18f, 0.32f), Color = i % 3 == 0 ? SparkHot : Dust, Size = R(1.4f, 2.6f)
             });
         }
+    }
+
+    /// <summary>El bombası patlaması: şok dalgası, parlama halkası, kıvılcım/toz ve yanık izi.</summary>
+    public void Explosion(Vector2 at)
+    {
+        Rings.Add(new Ring { Position = at, Life = 0.5f, Radius = Battle.GrenadeRadius, Color = new Color(1f, 0.55f, 0.25f) });
+        Rings.Add(new Ring { Position = at, Life = 0.22f, Radius = 42f, Color = new Color(1f, 0.92f, 0.65f) });
+        Rings.Add(new Ring { Position = at, Life = 0.7f, Radius = Battle.GrenadeRadius * 0.8f, Color = Dust });
+        for (int i = 0; i < 28; i++)
+        {
+            Vector2 v = Vector2.Right.Rotated(R(0f, Mathf.Tau)) * R(80f, 240f);
+            Color c = (i % 3) switch { 0 => SparkHot, 1 => new Color(1f, 0.55f, 0.22f), _ => Dust };
+            Sparks.Add(new Spark
+            {
+                Position = at, Velocity = v, Z = R(4f, 14f), Vz = R(60f, 200f),
+                Life = R(0.3f, 0.6f), Color = c, Size = R(1.6f, 3f)
+            });
+        }
+        AddDecal(at, Vector2.Right.Rotated(R(0f, Mathf.Tau)), 3f);
     }
 
     /// <summary>Sandık toplama parıltısı: renkli halka + yukarı saçılan kıvılcımlar.</summary>

@@ -6,7 +6,8 @@ using static AshesOfOrder.IsoMath;
 namespace AshesOfOrder;
 
 /// <summary>
-/// Çatışma simülasyonu: 4 kişilik manga, zombi doğması/takibi, otomatik ateş ve hasar. Çizim içermez.
+/// Çatışma simülasyonu: 4 kişilik manga, dalgalarla gelen zombiler, otomatik ateş, hasar ve
+/// sürülebilir ambulans (binme/inme, A* sürüş, mobil tedavi). Çizim içermez.
 /// </summary>
 public sealed class Battle
 {
@@ -17,20 +18,13 @@ public sealed class Battle
     public const float FireRange = 230f;
     public const float FireInterval = 0.9f;        // asker başına sn
     public const float BulletDamage = 25f;
-    public const float ZombieHp = 60f;
-    public const float ZombieSpeed = 72f;
-    public const float ZombieDps = 14f;            // menzildeyken saniyede hasar
-    public const float ZombieReach = 24f;
-    public const int InitialZombies = 6;
-    public const float SpawnInterval = 4f;
-    public const int ZombiesPerWave = 2;
-    public const int ZombieCap = 40;
+    public const int ZombieCap = 40;               // aynı anda haritada en fazla
     public const float SpawnSafeDistance = 6 * T;  // askerlere en yakın doğma mesafesi
     public const float TracerLife = 0.09f;
 
     private const float SoldierSeparationRadius = 15f;   // yalnızca tam üst üste binmeyi önler
     private const float SoldierSeparationSpeed = 45f;    // yumuşak ayrışma hızı (dünya birimi / sn)
-    private const float ZombieSpacing = 17f;
+    private const float ZombieSpacing = 17f;             // boyut 1.0 için
     private const float PathSkipDistance = 0.4f * T;     // yolun ilk noktası bu kadar yakınsa atlanır
     private const float DragMinMove = 0.5f * T;          // sürüklerken hedef bu kadar kayınca güncellenir
     private const float DragInterval = 0.1f;             // ya da en az bu aralıkla (küçük hareketlerde)
@@ -47,40 +41,62 @@ public sealed class Battle
     public readonly List<Soldier> Soldiers = new();
     public readonly List<Zombie> Zombies = new();
     public readonly List<Tracer> Tracers = new();
+    public readonly WaveDirector Waves = new();
+    public readonly HealStation Heal;
     public int Kills { get; private set; }
-    public bool SquadDown => Soldiers.Count == 0;
+    /// <summary>Ambulansa binmek için yürüyen asker (manga emirlerine katılmaz).</summary>
+    public Soldier? Boarding { get; private set; }
+    /// <summary>Yaşayan toplam asker (ambulanstaki sürücü dahil).</summary>
+    public int SoldierCount => Soldiers.Count + (Heal.HasDriver ? 1 : 0);
+    /// <summary>Aktif dalgada kalan zombi (doğmamış + haritadaki).</summary>
+    public int ZombiesRemaining => Waves.ToSpawn + Zombies.Count;
+    public bool SquadDown => Soldiers.Count == 0 && !Heal.HasDriver;
+
+    public const float BoardInstantDistance = 3f * T;   // bu mesafedeki asker anında biner
+    private const float BoardReach = 1.2f * T;           // yürüyen asker bu mesafede biner
 
     private readonly Random _rng;
-    private float _spawnTimer = SpawnInterval;
     private Vector2 _destPoint;
     private float _time;
     private bool _dragging;
     private bool _formationSet = true;
     private Vector2 _lastDragTarget = new(-9999, -9999);
     private float _lastDragTime = -1f;
+    private readonly List<Soldier> _members = new();     // manga emirlerine uyan askerler (biniş yürüyüşü hariç)
+    private float _boardRepath;
+    private Vector2 _lastDriveTarget = new(-9999, -9999);
+    private float _lastDriveTime = -1f;
 
-    public Battle(WorldMap map, Vector2I startCell, int seed)
+    public Battle(WorldMap map, Vector2I startCell, Vector2I healCell, int seed)
     {
         Map = map;
         _rng = new Random(seed);
+        Heal = new HealStation(CellCenter(healCell));
         Vector2 c = CellCenter(startCell);
         foreach (Vector2 o in Slots) Soldiers.Add(new Soldier(c + o, o, SoldierHp));
-        for (int i = 0; i < InitialZombies; i++) SpawnZombie();
+    }
+
+    private void RefreshMembers()
+    {
+        _members.Clear();
+        foreach (var s in Soldiers) if (s != Boarding) _members.Add(s);
     }
 
     public Vector2 SquadCenter()
     {
-        if (Soldiers.Count == 0) return Vector2.Zero;
+        RefreshMembers();
+        if (_members.Count == 0) return Vector2.Zero;
         Vector2 sum = Vector2.Zero;
-        foreach (var s in Soldiers) sum += s.Position;
-        return sum / Soldiers.Count;
+        foreach (var s in _members) sum += s.Position;
+        return sum / _members.Count;
     }
 
     /// <summary>Lider askerin (ilk yaşayan) kalan ara yolu ve mangının hedef merkezi (çizim için).</summary>
     public IEnumerable<Vector2> SquadPath()
     {
-        if (Soldiers.Count == 0) yield break;
-        List<Vector2> wps = Soldiers[0].Waypoints;
+        RefreshMembers();
+        if (_members.Count == 0) yield break;
+        List<Vector2> wps = _members[0].Waypoints;
         if (wps.Count == 0) yield break;
         for (int i = 0; i < wps.Count - 1; i++) yield return wps[i];
         yield return _destPoint;
@@ -105,10 +121,11 @@ public sealed class Battle
     /// <summary>Tek tık: engel üstüne tıklanırsa en yakın yürünebilir karo; yol yoksa mevcut yol korunur.</summary>
     public bool CommandMove(Vector2 w)
     {
-        if (SquadDown || !ResolveTarget(w, out Vector2I cell, out Vector2 final)) return false;
+        RefreshMembers();
+        if (_members.Count == 0 || !ResolveTarget(w, out Vector2I cell, out Vector2 final)) return false;
         AssignSlots(final);
         bool any = false;
-        foreach (var s in Soldiers) any |= RouteSoldier(s, cell, SlotTarget(final, s.SlotOffset));
+        foreach (var s in _members) any |= RouteSoldier(s, cell, SlotTarget(final, s.SlotOffset));
         if (!any) return false;
         _dragging = false;
         _formationSet = true;
@@ -121,7 +138,8 @@ public sealed class Battle
     /// <summary>Fare basılıyken her karede çağrılır; hedef yalnızca fare yeterince hareket ettiyse güncellenir.</summary>
     public void DragTo(Vector2 w)
     {
-        if (SquadDown) return;
+        RefreshMembers();
+        if (_members.Count == 0) return;
         float moved = w.DistanceTo(_lastDragTarget);
         bool due = moved >= DragMinMove || (_time - _lastDragTime >= DragInterval && moved >= DragMinMoveSlow);
         if (!due || !ResolveTarget(w, out Vector2I cell, out Vector2 final)) return;
@@ -129,7 +147,7 @@ public sealed class Battle
         _lastDragTarget = w;
         _lastDragTime = _time;
         bool any = false;
-        foreach (var s in Soldiers) any |= RouteSoldier(s, cell, final);
+        foreach (var s in _members) any |= RouteSoldier(s, cell, final);
         if (!any) return;
         _dragging = true;
         _formationSet = false;
@@ -139,11 +157,12 @@ public sealed class Battle
     /// <summary>Fare bırakıldı: son konumu uygula ve 2×2 dizilimi en yakın eşleşmeyle oturt.</summary>
     public void EndDrag(Vector2 w)
     {
+        RefreshMembers();
         if (!_dragging) return;
         if (w.DistanceTo(_lastDragTarget) > 1f && ResolveTarget(w, out Vector2I cell, out Vector2 final))
         {
             bool any = false;
-            foreach (var s in Soldiers) any |= RouteSoldier(s, cell, final);
+            foreach (var s in _members) any |= RouteSoldier(s, cell, final);
             if (any) { _destPoint = final; _formationSet = false; }
         }
         _dragging = false;
@@ -152,9 +171,10 @@ public sealed class Battle
 
     private void SettleFormation()
     {
-        if (_formationSet || SquadDown) return;
+        RefreshMembers();
+        if (_formationSet || _members.Count == 0) return;
         AssignSlots(_destPoint);
-        foreach (var s in Soldiers)
+        foreach (var s in _members)
         {
             Vector2 target = SlotTarget(_destPoint, s.SlotOffset);
             if (s.Waypoints.Count > 0) s.Waypoints[^1] = target;
@@ -191,7 +211,7 @@ public sealed class Battle
     /// </summary>
     private void AssignSlots(Vector2 final)
     {
-        int n = Soldiers.Count;
+        int n = _members.Count;
         var targets = new Vector2[Slots.Length];
         for (int i = 0; i < Slots.Length; i++) targets[i] = SlotTarget(final, Slots[i]);
 
@@ -208,13 +228,13 @@ public sealed class Battle
             {
                 if (used[slot]) continue;
                 used[slot] = true; current[i] = slot;
-                Search(i + 1, cost + Soldiers[i].Position.DistanceTo(targets[slot]));
+                Search(i + 1, cost + _members[i].Position.DistanceTo(targets[slot]));
                 used[slot] = false;
             }
         }
         Search(0, 0f);
 
-        for (int i = 0; i < n; i++) Soldiers[i].SlotOffset = Slots[best[i]];
+        for (int i = 0; i < n; i++) _members[i].SlotOffset = Slots[best[i]];
     }
 
     /// <summary>Yolun ilk noktası birime çok yakınsa atlanır: yön değiştirirken geri dönme/titreme olmaz.</summary>
@@ -224,12 +244,108 @@ public sealed class Battle
             u.Waypoints.RemoveAt(0);
     }
 
+    // ---------- Ambulans: binme / inme / sürüş ----------
+
+    /// <summary>
+    /// E tuşu. Sürücü varsa ambulansın yanındaki yürünebilir karoya iner. Yoksa en yakın yaşayan asker
+    /// yakınsa anında biner, uzaksa ambulansa yürür (yeniden basmak yürüyüşü iptal eder).
+    /// </summary>
+    public void ToggleBoard()
+    {
+        if (Heal.Driver is Soldier driver) { Disembark(driver); return; }
+        if (Boarding != null) { Boarding.Waypoints.Clear(); Boarding = null; return; }
+
+        Soldier? nearest = null;
+        float best = float.MaxValue;
+        foreach (var s in Soldiers)
+        {
+            float d = s.Position.DistanceTo(Heal.Position);
+            if (s.Alive && d < best) { best = d; nearest = s; }
+        }
+        if (nearest == null) return;
+        if (best <= BoardInstantDistance) { Embark(nearest); return; }
+        Boarding = nearest;
+        RouteBoarding();
+    }
+
+    private void Embark(Soldier s)
+    {
+        Soldiers.Remove(s);
+        s.Waypoints.Clear();
+        Heal.Driver = s;
+        if (Boarding == s) Boarding = null;
+    }
+
+    private void Disembark(Soldier s)
+    {
+        Heal.Driver = null;
+        Heal.Stop();
+        // Ambulansın yanında (yan kapı tarafında) yürünebilir en uygun karo
+        Vector2 side = Heal.Position + new Vector2(-Mathf.Sin(Heal.Facing), Mathf.Cos(Heal.Facing)) * (HealStation.BodyRadius + 14f);
+        Vector2I own = WorldToCell(Heal.Position);
+        Vector2 spot = Heal.Position;
+        float bestD = float.MaxValue;
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            var c = new Vector2I(own.X + dx, own.Y + dy);
+            if (!Map.Walkable(c)) continue;
+            Vector2 p = CellCenter(c);
+            if (p.DistanceTo(Heal.Position) < HealStation.BodyRadius) continue;
+            float d = p.DistanceTo(side);
+            if (d < bestD) { bestD = d; spot = p; }
+        }
+        if (bestD == float.MaxValue && Map.Walkable(side)) spot = side;
+        s.Position = spot;
+        s.Waypoints.Clear();
+        Soldiers.Add(s);
+    }
+
+    private void RouteBoarding()
+    {
+        if (Boarding == null) return;
+        Vector2I cell = Map.WalkableCellOf(Heal.Position);
+        if (!RouteSoldier(Boarding, cell, Heal.Position)) { Boarding = null; return; }
+        _boardRepath = 0.5f;
+    }
+
+    /// <summary>Sağ tık (tık veya basılı tutma): sürücü varsa ambulansı A* ile hedefe sürer.</summary>
+    public bool DriveAmbulance(Vector2 w, bool force)
+    {
+        if (!Heal.HasDriver) return false;
+        float moved = w.DistanceTo(_lastDriveTarget);
+        bool due = force || moved >= DragMinMove || (_time - _lastDriveTime >= DragInterval && moved >= DragMinMoveSlow);
+        if (!due || !ResolveTarget(w, out Vector2I cell, out Vector2 final)) return false;
+        List<Vector2I> path = Map.FindPath(Map.WalkableCellOf(Heal.Position), cell);
+        if (path.Count == 0) return false;
+        _lastDriveTarget = w;
+        _lastDriveTime = _time;
+        Heal.Waypoints.Clear();
+        for (int k = 1; k < path.Count - 1; k++) Heal.Waypoints.Add(CellCenter(path[k]));
+        Heal.Waypoints.Add(final);
+        while (Heal.Waypoints.Count > 1 && Heal.Position.DistanceTo(Heal.Waypoints[0]) < PathSkipDistance)
+            Heal.Waypoints.RemoveAt(0);
+        return true;
+    }
+
+    private void UpdateBoarding(float dt)
+    {
+        if (Boarding == null) return;
+        if (!Boarding.Alive || !Soldiers.Contains(Boarding)) { Boarding = null; return; }
+        if (Boarding.Position.DistanceTo(Heal.Position) <= BoardReach && !Heal.HasDriver) { Embark(Boarding); return; }
+        _boardRepath -= dt;
+        if (_boardRepath <= 0f || Boarding.Waypoints.Count == 0) RouteBoarding();
+    }
+
     // ---------- Simülasyon ----------
 
     public void Update(float dt)
     {
         _time += dt;
         if (SquadDown) { AgeTracers(dt); return; }
+        RefreshMembers();
+        Heal.UpdateMovement(dt);
+        UpdateBoarding(dt);
 
         foreach (var s in Soldiers)
         {
@@ -241,10 +357,12 @@ public sealed class Battle
         UpdateZombies(dt);
         Separate(dt);
         UpdateFire(dt);
-        UpdateSpawns(dt);
+        Heal.UpdateHealing(dt, Soldiers);
+        if (Waves.Update(dt, Zombies.Count, TrySpawnZombie)) Heal.Refill();
         AgeTracers(dt);
 
         Soldiers.RemoveAll(s => !s.Alive);
+        if (Boarding != null && !Boarding.Alive) Boarding = null;
     }
 
     private void UpdateZombies(float dt)
@@ -267,9 +385,10 @@ public sealed class Battle
             z.Target = target;
             float dist = Mathf.Sqrt(best);
 
-            if (dist <= ZombieReach)
+            float reach = z.Stats.Reach;
+            if (dist <= reach)
             {
-                target.Hp -= ZombieDps * dt;
+                target.Hp -= z.Stats.Dps * dt;
                 target.HitFlash = 0.15f;
                 z.Waypoints.Clear();
                 continue;
@@ -279,7 +398,7 @@ public sealed class Battle
             if (dist < 2.5f * T && Map.LineOfSight(z.Position, target.Position))
             {
                 z.Waypoints.Clear();
-                z.MoveToward(target.Position, ZombieReach - 2f, ZombieSpeed, dt);
+                z.MoveToward(target.Position, reach - 2f, z.Stats.Speed, dt);
             }
             else
             {
@@ -289,7 +408,7 @@ public sealed class Battle
                     z.RepathTimer = 0.5f + (float)_rng.NextDouble() * 0.4f;
                     RepathZombie(z, target);
                 }
-                z.FollowWaypoints(ZombieSpeed, dt);
+                z.FollowWaypoints(z.Stats.Speed, dt);
             }
             if (!Map.Walkable(z.Position)) z.Position = before;
         }
@@ -311,10 +430,15 @@ public sealed class Battle
     {
         for (int i = 0; i < Zombies.Count; i++)
         {
+            float si = Zombies[i].Stats.Size;
             for (int j = i + 1; j < Zombies.Count; j++)
-                Push(Zombies[i], Zombies[j], ZombieSpacing, 0.5f);
-            foreach (var s in Soldiers) Push(s, Zombies[i], ZombieSpacing, 0f);
+                Push(Zombies[i], Zombies[j], ZombieSpacing * (si + Zombies[j].Stats.Size) / 2f, 0.5f);
+            foreach (var s in Soldiers) Push(s, Zombies[i], ZombieSpacing * (1f + si) / 2f, 0f);
         }
+
+        // Ambulansın gövdesine kimse giremez (yalnızca birim itilir, araç değil)
+        foreach (var s in Soldiers) PushOutOfAmbulance(s);
+        foreach (var z in Zombies) PushOutOfAmbulance(z);
 
         int n = Soldiers.Count;
         if (n < 2) return;
@@ -337,6 +461,15 @@ public sealed class Battle
             Vector2 step = push[i].LimitLength(1f) * SoldierSeparationSpeed * dt;
             SoftMove(Soldiers[i], step);
         }
+    }
+
+    private void PushOutOfAmbulance(Unit u)
+    {
+        Vector2 delta = u.Position - Heal.Position;
+        float d = delta.Length();
+        if (d >= HealStation.BodyRadius) return;
+        Vector2 n = d > 0.001f ? delta / d : new Vector2(0, 1);
+        SoftMove(u, n * (HealStation.BodyRadius - d));
     }
 
     /// <summary>İtmeyi uygular; solid engele sokacaksa eksenlerden birini dener, olmazsa vazgeçer.</summary>
@@ -390,32 +523,25 @@ public sealed class Battle
         Kills += before - Zombies.Count;
     }
 
-    private void UpdateSpawns(float dt)
+    /// <summary>Dalga için kenardaki yürünebilir bir karoda zombi doğurur; yer yoksa false.</summary>
+    private bool TrySpawnZombie()
     {
-        _spawnTimer -= dt;
-        while (_spawnTimer <= 0f)
-        {
-            _spawnTimer += SpawnInterval;
-            for (int i = 0; i < ZombiesPerWave; i++) SpawnZombie();
-        }
-    }
-
-    private void SpawnZombie()
-    {
-        if (Zombies.Count >= ZombieCap || Map.EdgeCells.Count == 0) return;
+        if (Zombies.Count >= ZombieCap || Map.EdgeCells.Count == 0) return false;
         for (int tries = 0; tries < 20; tries++)
         {
             Vector2I cell = Map.EdgeCells[_rng.Next(Map.EdgeCells.Count)];
             Vector2 p = CellCenter(cell) + new Vector2(
                 ((float)_rng.NextDouble() - 0.5f) * T * 0.6f, ((float)_rng.NextDouble() - 0.5f) * T * 0.6f);
             if (Soldiers.Exists(s => s.Position.DistanceTo(p) < SpawnSafeDistance)) continue;
-            var z = new Zombie(p, ZombieHp, ((float)_rng.NextDouble() - 0.5f) * 2f)
+            ZombieKind kind = Waves.PickKind(_rng);
+            var z = new Zombie(p, kind, Waves.StatsFor(kind), ((float)_rng.NextDouble() - 0.5f) * 2f)
             {
                 RepathTimer = (float)_rng.NextDouble() * 0.5f
             };
             Zombies.Add(z);
-            return;
+            return true;
         }
+        return false;
     }
 
     private void AgeTracers(float dt)

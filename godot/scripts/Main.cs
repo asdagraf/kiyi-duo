@@ -5,12 +5,12 @@ using static AshesOfOrder.IsoMath;
 namespace AshesOfOrder;
 
 /// <summary>
-/// v0.5 · Manga ve zombi çatışması: girdi, derinlik sıralı çizim ve HUD.
-/// Oyun mantığı Battle'da, harita ve yol bulma WorldMap'te.
+/// v0.6 · Dalga sistemi ve tedavi noktası: girdi, derinlik sıralı çizim ve HUD.
+/// Oyun mantığı Battle / WaveDirector / HealStation'da, harita ve yol bulma WorldMap'te.
 /// </summary>
 public partial class Main : Node2D
 {
-    private const string Hint = "Sol tık: Yürü · WASD/Orta tık: Kamera · Tekerlek: Zoom · R: Yeniden başlat";
+    private const string Hint = "Sol tık: Yürü · E: Ambulansa Bin/İn · Sağ tık: Ambulansı Sür · WASD/Orta tık: Kamera · Tekerlek: Zoom · R: Yeniden başlat";
 
     private static readonly Color Background = new(0.098f, 0.106f, 0.094f);
     private static readonly Color GroundA = new(0.349f, 0.376f, 0.290f);
@@ -24,9 +24,17 @@ public partial class Main : Node2D
     private static readonly Color BodyDark = new(0.184f, 0.259f, 0.204f);
     private static readonly Color BodyEdge = new(0.702f, 0.749f, 0.635f);
     private static readonly Color Skin = new(0.710f, 0.612f, 0.502f);
-    private static readonly Color ZombieBody = new(0.44f, 0.42f, 0.36f);
-    private static readonly Color ZombieDark = new(0.30f, 0.28f, 0.24f);
-    private static readonly Color ZombieSkin = new(0.56f, 0.58f, 0.47f);
+    // Zombi tipleri: gövde, koyu ton, ten
+    private static readonly (Color Body, Color Dark, Color Skin) NormalLook =
+        (new(0.44f, 0.42f, 0.36f), new(0.30f, 0.28f, 0.24f), new(0.56f, 0.58f, 0.47f));
+    private static readonly (Color Body, Color Dark, Color Skin) RunnerLook =
+        (new(0.62f, 0.44f, 0.34f), new(0.42f, 0.29f, 0.22f), new(0.72f, 0.70f, 0.56f));
+    private static readonly (Color Body, Color Dark, Color Skin) TankLook =
+        (new(0.32f, 0.30f, 0.38f), new(0.20f, 0.19f, 0.25f), new(0.47f, 0.50f, 0.44f));
+    private static readonly Color HealColor = new(0.55f, 0.82f, 0.55f);
+    private static readonly Color AmbBody = new(0.80f, 0.78f, 0.72f);
+    private static readonly Color AmbRed = new(0.62f, 0.29f, 0.25f);
+    private static readonly Color AmbGlass = new(0.22f, 0.25f, 0.28f);
     private static readonly Color PathColor = new(0.851f, 0.827f, 0.761f, 0.75f);
     private static readonly Color Shadow = new(0f, 0f, 0f, 0.32f);
     private static readonly Color HpGood = new(0.56f, 0.64f, 0.48f);
@@ -34,6 +42,7 @@ public partial class Main : Node2D
     private static readonly Color TracerColor = new(0.93f, 0.87f, 0.67f);
 
     private static readonly Vector2I StartCell = new(11, 12);
+    private static readonly Vector2I HealCell = new(12, 14);   // başlangıca yakın, açık alan
 
     private readonly WorldMap _map = new();
     private Battle _battle = null!;
@@ -42,8 +51,11 @@ public partial class Main : Node2D
     private CameraController _camera = null!;
     private Label _info = null!;
     private Label _gameOver = null!;
+    private Label _waveBanner = null!;
+    private float _clock;
     private string _infoHeader = "";
-    private bool _following;
+    private bool _following;   // sol tık basılı: manga sürükleme
+    private bool _driving;     // sağ tık basılı: ambulans sürüşü
     private float _markerTime = 1f;
 
     public override void _Ready()
@@ -52,8 +64,10 @@ public partial class Main : Node2D
         _camera = GetNode<CameraController>("Camera");
         _info = GetNode<Label>("HUD/Info");
         _gameOver = GetNode<Label>("HUD/GameOver");
+        _waveBanner = GetNode<Label>("HUD/WaveBanner");
 
-        _battle = new Battle(_map, StartCell, (int)Time.GetTicksUsec());
+        // R sahneyi yeniden yükler: harita, dalga, tedavi stoğu ve birimler sıfırdan kurulur
+        _battle = new Battle(_map, StartCell, HealCell, (int)Time.GetTicksUsec());
         _camera.Position = Iso(CellCenter(StartCell));
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
         _infoHeader = $"OS: {OS.GetName()}  ·  Godot {Engine.GetVersionInfo()["string"].AsString()}  ·  .NET {System.Environment.Version}";
@@ -65,6 +79,23 @@ public partial class Main : Node2D
         if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.R })
         {
             GetTree().ReloadCurrentScene();   // sahneyi her zaman tamamen sıfırlar
+            return;
+        }
+        if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.E })
+        {
+            _battle.ToggleBoard();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+        {
+            Vector2 w = CanvasToWorld(GetGlobalMousePosition());
+            if (WorldMap.InsideMap(w))
+            {
+                _battle.DriveAmbulance(w, force: true);
+                _driving = true;
+            }
+            GetViewport().SetInputAsHandled();
             return;
         }
         if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
@@ -89,15 +120,42 @@ public partial class Main : Node2D
             if (Input.IsMouseButtonPressed(MouseButton.Left)) _battle.DragTo(w);
             else { _battle.EndDrag(w); _following = false; }
         }
+        // Sağ tık basılıyken ambulans hedefi (kısıtlı aralıkla) fareyi izler; sol tık bundan bağımsızdır
+        if (_driving)
+        {
+            Vector2 w = WorldMap.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
+            if (Input.IsMouseButtonPressed(MouseButton.Right)) _battle.DriveAmbulance(w, force: false);
+            else _driving = false;
+        }
 
         _battle.Update(dt);
+        _clock += dt;
         if (_markerTime < 1f) _markerTime += dt;
 
+        WaveDirector waves = _battle.Waves;
+        string waveInfo = waves.InBreather
+            ? $"Dalga {waves.Wave} · {waves.BreatherLeft:0.0} sn sonra"
+            : $"Dalga {waves.Wave}   ·   Kalan zombi {_battle.ZombiesRemaining}";
         _info.Text = $"{_infoHeader}\n" +
-                     $"Asker {_battle.Soldiers.Count}/4   ·   Öldürülen zombi {_battle.Kills}   ·   Haritada {_battle.Zombies.Count}   ·   Zoom {_camera.Zoom.X:0.00}x\n" +
+                     $"{waveInfo}   ·   Tedavi stoğu {_battle.Heal.Stock:0} HP   ·   Asker {_battle.SoldierCount}/4   ·   {AmbulanceStatus()}   ·   " +
+                     $"Öldürülen {_battle.Kills}   ·   Zoom {_camera.Zoom.X:0.00}x\n" +
                      Hint;
         _gameOver.Visible = _battle.SquadDown;
+        _waveBanner.Visible = waves.InBreather && !_battle.SquadDown;
+        if (_waveBanner.Visible)
+        {
+            string head = waves.Wave == 1 ? "" : $"Dalga {waves.Wave - 1} temizlendi  ·  +{HealStation.RefillPerWave:0} tedavi stoğu\n";
+            _waveBanner.Text = $"{head}Dalga {waves.Wave} geliyor: {Mathf.CeilToInt(waves.BreatherLeft)}";
+        }
         QueueRedraw();
+    }
+
+    private string AmbulanceStatus()
+    {
+        HealStation h = _battle.Heal;
+        if (h.HasDriver) return h.Moving ? "Ambulans: sürücü var · seyirde" : "Ambulans: sürücü var";
+        if (_battle.Boarding != null) return "Ambulans: asker biniyor";
+        return "Ambulans: boş";
     }
 
     // ---------- Çizim ----------
@@ -124,6 +182,7 @@ public partial class Main : Node2D
             DrawLine(Iso(0, k * T), Iso(MapSize, k * T), GridLine, -1f);
         }
 
+        DrawHealArea(px);
         DrawSquadPath(px);
 
         // Derinlik sıralaması: blok = gridX + gridY + 1 (karo merkezi), birim = (x + y) / T
@@ -133,6 +192,7 @@ public partial class Main : Node2D
             if (_map.Height(x, y) > 0) _drawList.Add((x + y + 1f, 0, x * N + y));
         for (int i = 0; i < _battle.Soldiers.Count; i++) _drawList.Add((Depth(_battle.Soldiers[i].Position), 1, i));
         for (int i = 0; i < _battle.Zombies.Count; i++) _drawList.Add((Depth(_battle.Zombies[i].Position), 2, i));
+        _drawList.Add((Depth(_battle.Heal.Position), 3, 0));
         _drawList.Sort((a, b) => a.Depth.CompareTo(b.Depth));
         foreach (var item in _drawList)
         {
@@ -141,6 +201,7 @@ public partial class Main : Node2D
                 case 0: DrawBlock(item.Index / N, item.Index % N); break;
                 case 1: DrawSoldier(_battle.Soldiers[item.Index]); break;
                 case 2: DrawZombie(_battle.Zombies[item.Index]); break;
+                case 3: DrawAmbulance(); break;
             }
         }
 
@@ -167,6 +228,127 @@ public partial class Main : Node2D
             float k = Mathf.Min(1f, _markerTime / 0.6f);
             DrawIsoEllipse(Iso(end), 16f + 10f * (1f - k), PathColor, false, 2f * px);
         }
+    }
+
+    private void DrawHealArea(float px)
+    {
+        HealStation heal = _battle.Heal;
+        bool stocked = heal.Stock > 0f;
+        float pulse = heal.Active ? 0.5f + 0.5f * Mathf.Sin(_clock * 6f) : 0f;
+        Color c = stocked ? HealColor : new Color(0.5f, 0.5f, 0.46f);
+        Vector2 center = Iso(heal.Center);
+        DrawIsoEllipse(center, HealStation.Radius, c with { A = 0.10f + 0.08f * pulse }, true, 1f);
+        DrawIsoEllipse(center, HealStation.Radius, c with { A = 0.55f + 0.3f * pulse }, false, 2f * px);
+        DrawIsoEllipse(center, HealStation.Radius - 6f, c with { A = 0.2f }, false, 1f * px);
+
+        // Ambulans rotası (soluk kırmızı kesikli)
+        if (heal.Waypoints.Count > 0)
+        {
+            Color rc = AmbRed with { A = 0.7f };
+            Vector2 prev = center;
+            foreach (Vector2 wp in heal.Waypoints)
+            {
+                Vector2 cur = Iso(wp);
+                DrawDashedLine(prev, cur, rc, 2f * px, 8f * px);
+                prev = cur;
+            }
+            DrawIsoEllipse(prev, 14f, rc, false, 2f * px);
+        }
+    }
+
+    // Ambulans: gittiği yöne dönen izometrik kutu (yalnızca izleyiciye dönük yüzler çizilir).
+    // Yüz 0 = ön, 1 = sağ yan, 2 = arka, 3 = sol yan.
+    private const float MinPolygonArea = 1f;   // px² — bunun altındaki poligonlar çizilmez
+
+    /// <summary>
+    /// DrawColoredPolygon'un güvenli sürümü: ardışık çakışık noktaları ayıklar, imzalı alanı (shoelace)
+    /// hesaplar; yandan görülen yüz gibi dejenere/çok ince poligonlarda çizimi atlar
+    /// (Godot'nun "triangulation failed" hatasını önler).
+    /// </summary>
+    private void SafeDrawPolygon(Vector2[] pts, Color color)
+    {
+        if (pts.Length < 3) return;
+        var clean = new System.Collections.Generic.List<Vector2>(pts.Length);
+        foreach (Vector2 p in pts)
+        {
+            if (!float.IsFinite(p.X) || !float.IsFinite(p.Y)) return;
+            if (clean.Count == 0 || clean[^1].DistanceSquaredTo(p) > 1e-4f) clean.Add(p);
+        }
+        if (clean.Count > 1 && clean[0].DistanceSquaredTo(clean[^1]) <= 1e-4f) clean.RemoveAt(clean.Count - 1);
+        if (clean.Count < 3) return;
+
+        float twiceArea = 0f;
+        for (int i = 0; i < clean.Count; i++)
+            twiceArea += clean[i].Cross(clean[(i + 1) % clean.Count]);
+        if (Mathf.Abs(twiceArea) * 0.5f < MinPolygonArea) return;
+
+        DrawColoredPolygon(clean.ToArray(), color);
+    }
+
+    private void DrawAmbulance()
+    {
+        HealStation heal = _battle.Heal;
+        Vector2 ctr = heal.Position;
+        float l = HealStation.HalfLength, w = HealStation.HalfWidth, h = 24f;
+        float ca = Mathf.Cos(heal.Facing), sa = Mathf.Sin(heal.Facing);
+        Vector2 W(float u, float v) => new(ctr.X + u * ca - v * sa, ctr.Y + u * sa + v * ca);
+        Vector2[] wc = { W(l, -w), W(l, w), W(-l, w), W(-l, -w) };
+        var up = new Vector2(0, h);
+        Vector2 Face(int i, float t, float hz) => Iso(wc[i].Lerp(wc[(i + 1) % 4], t)) - up * hz;
+        Vector2[] FaceQ(int i, float t0, float t1, float h0, float h1) =>
+            new[] { Face(i, t0, h0), Face(i, t1, h0), Face(i, t1, h1), Face(i, t0, h1) };
+        Vector2 Top(float u, float v) => Iso(W(u * l, v * w)) - up;
+
+        var shadow = new Vector2[4];
+        for (int i = 0; i < 4; i++) shadow[i] = Iso(wc[i] + new Vector2(5f, 6f));
+        SafeDrawPolygon(shadow, new Color(0, 0, 0, 0.22f));
+
+        Vector2[] normals = { new(ca, sa), new(-sa, ca), new(-ca, -sa), new(sa, -ca) };
+        for (int i = 0; i < 4; i++)
+        {
+            if (normals[i].X + normals[i].Y <= 0f) continue;   // arkaya bakan yüz görünmez
+            float shade = 0.18f - 0.10f * (normals[i].Y - normals[i].X) / 1.414f;
+            SafeDrawPolygon(FaceQ(i, 0f, 1f, 0f, 1f), AmbBody.Darkened(shade));
+            SafeDrawPolygon(FaceQ(i, 0f, 1f, 0.38f, 0.52f), AmbRed);                    // şerit
+            if (i == 0)
+            {
+                SafeDrawPolygon(FaceQ(0, 0.12f, 0.88f, 0.58f, 0.88f), AmbGlass);       // ön cam
+                Color lamp = heal.HasDriver ? new Color(1f, 0.95f, 0.75f) : new Color(0.55f, 0.53f, 0.46f);
+                DrawCircle(Face(0, 0.18f, 0.22f), 2.2f, lamp);                             // farlar
+                DrawCircle(Face(0, 0.82f, 0.22f), 2.2f, lamp);
+            }
+            else if (i == 2)
+            {
+                DrawLine(Face(2, 0.5f, 0.05f), Face(2, 0.5f, 0.9f), new Color(0.2f, 0.2f, 0.18f, 0.6f), 1f);
+            }
+            else
+            {
+                bool frontAtStart = i == 1;   // yüz 1 önden arkaya, yüz 3 arkadan öne gider
+                float g0 = frontAtStart ? 0.06f : 0.74f, g1 = frontAtStart ? 0.26f : 0.94f;
+                SafeDrawPolygon(FaceQ(i, g0, g1, 0.58f, 0.88f), AmbGlass);             // kabin camı
+                float cc = frontAtStart ? 0.6f : 0.4f;
+                SafeDrawPolygon(FaceQ(i, cc - 0.035f, cc + 0.035f, 0.56f, 0.94f), AmbRed); // yan haç
+                SafeDrawPolygon(FaceQ(i, cc - 0.08f, cc + 0.08f, 0.70f, 0.80f), AmbRed);
+                foreach (float t in new[] { 0.2f, 0.8f }) DrawCircle(Face(i, t, 0f), 4.5f, new Color(0.15f, 0.14f, 0.12f));
+            }
+        }
+
+        SafeDrawPolygon(new[] { Top(1, -1), Top(1, 1), Top(-1, 1), Top(-1, -1) }, AmbBody.Lightened(0.05f));
+        SafeDrawPolygon(new[] { Top(-0.05f, -0.22f), Top(-0.05f, 0.22f), Top(-0.75f, 0.22f), Top(-0.75f, -0.22f) }, AmbRed);
+        SafeDrawPolygon(new[] { Top(-0.22f, -0.65f), Top(-0.22f, 0.65f), Top(-0.58f, 0.65f), Top(-0.58f, -0.65f) }, AmbRed);
+
+        // Tepe lambası: sürücü varken yanıp söner (kırmızı/mavi), tedavi sırasında daha hızlı
+        Color lampColor = new(0.40f, 0.22f, 0.20f);
+        if (heal.HasDriver)
+        {
+            bool phase = Mathf.Sin(_clock * (heal.Active ? 14f : 7f)) > 0f;
+            lampColor = phase ? new Color(0.92f, 0.38f, 0.32f) : new Color(0.40f, 0.55f, 0.85f);
+        }
+        SafeDrawPolygon(new[] { Top(0.62f, -0.5f), Top(0.62f, 0.5f), Top(0.42f, 0.5f), Top(0.42f, -0.5f) }, lampColor);
+        if (heal.HasDriver) DrawCircle(Top(0.52f, 0f), 7f, lampColor with { A = 0.25f });
+
+        Vector2[] topOutline = { Top(1, -1), Top(1, 1), Top(-1, 1), Top(-1, -1), Top(1, -1) };
+        DrawPolyline(topOutline, Edge, -1f);
     }
 
     private void DrawTracers(float px)
@@ -239,6 +421,16 @@ public partial class Main : Node2D
             new Vector2(p.X + 4f, p.Y - 35f), new Vector2(p.X + 6f, p.Y - 30f)
         }, BodyDark);
         if (s.HitFlash > 0f) DrawRect(new Rect2(p.X - 6f, p.Y - 35f, 12f, 35f), new Color(0.69f, 0.31f, 0.24f, 0.5f));
+        if (s.HealGlow > 0f)
+        {
+            float g = s.HealGlow / 0.35f;
+            float rise = (_clock * 18f + s.SlotOffset.X + 11f) % 12f;
+            DrawCircle(new Vector2(p.X, p.Y - 20f), 13f, HealColor with { A = 0.18f * g });
+            Vector2 plus = new(p.X + 8f, p.Y - 40f - rise);
+            Color pc = HealColor with { A = 0.9f * g * (1f - rise / 12f) };
+            DrawRect(new Rect2(plus.X - 1.2f, plus.Y - 4f, 2.4f, 8f), pc);
+            DrawRect(new Rect2(plus.X - 4f, plus.Y - 1.2f, 8f, 2.4f), pc);
+        }
 
         float f = s.Hp / s.MaxHp;
         DrawRect(new Rect2(p.X - 11f, p.Y - 44f, 22f, 4f), new Color(0.08f, 0.08f, 0.06f, 0.8f));
@@ -247,28 +439,33 @@ public partial class Main : Node2D
 
     private void DrawZombie(Zombie z)
     {
+        var look = z.Kind switch { ZombieKind.Runner => RunnerLook, ZombieKind.Tank => TankLook, _ => NormalLook };
+        float k = z.Stats.Size;
         Vector2 p = Iso(z.Position);
         Vector2 dir = IsoDir(z.Facing);
-        float lean = 3f + z.Lean;
-        DrawIsoEllipse(p, 8f, Shadow, true, 1f);
-        DrawRect(new Rect2(p.X - 4.5f, p.Y - 8f, 3.2f, 8f), ZombieDark);
-        DrawRect(new Rect2(p.X + 1.3f, p.Y - 8f, 3.2f, 8f), ZombieDark);
-        Vector2 top = new(p.X + dir.X * lean, p.Y - 22f + dir.Y * lean * 0.5f);
+        float lean = (z.Kind == ZombieKind.Runner ? 5f : 3f) + z.Lean;
+        float halfW = (z.Kind == ZombieKind.Tank ? 7.5f : 6f) * k;
+        DrawIsoEllipse(p, 8f * k, Shadow, true, 1f);
+        DrawRect(new Rect2(p.X - 4.5f * k, p.Y - 8f * k, 3.2f * k, 8f * k), look.Dark);
+        DrawRect(new Rect2(p.X + 1.3f * k, p.Y - 8f * k, 3.2f * k, 8f * k), look.Dark);
+        Vector2 top = new(p.X + dir.X * lean * k, p.Y - 22f * k + dir.Y * lean * 0.5f * k);
         DrawColoredPolygon(new[]
         {
-            new Vector2(p.X - 6f, p.Y - 8f), new Vector2(p.X + 6f, p.Y - 8f),
-            new Vector2(top.X + 5f, top.Y), new Vector2(top.X - 5f, top.Y)
-        }, ZombieBody);
-        DrawLine(top + new Vector2(-3f, 3f), top + new Vector2(-3f, 4f) + dir * 11f, ZombieSkin, 2f);
-        DrawLine(top + new Vector2(3f, 3f), top + new Vector2(3f, 4f) + dir * 11f, ZombieSkin, 2f);
-        DrawCircle(top + new Vector2(dir.X * 1.5f, -4f), 4.6f, ZombieSkin);
-        if (z.HitFlash > 0f) DrawCircle(top + new Vector2(0, 4f), 9f, new Color(1f, 0.96f, 0.86f, 0.7f));
+            new Vector2(p.X - halfW, p.Y - 8f * k), new Vector2(p.X + halfW, p.Y - 8f * k),
+            new Vector2(top.X + halfW - 1f * k, top.Y), new Vector2(top.X - halfW + 1f * k, top.Y)
+        }, look.Body);
+        float arm = Mathf.Max(1.6f, 2f * k);
+        DrawLine(top + new Vector2(-3f, 3f) * k, top + new Vector2(-3f, 4f) * k + dir * 11f * k, look.Skin, arm);
+        DrawLine(top + new Vector2(3f, 3f) * k, top + new Vector2(3f, 4f) * k + dir * 11f * k, look.Skin, arm);
+        DrawCircle(top + new Vector2(dir.X * 1.5f, -4f) * k, 4.6f * k, look.Skin);
+        if (z.HitFlash > 0f) DrawCircle(top + new Vector2(0, 4f) * k, 9f * k, new Color(1f, 0.96f, 0.86f, 0.7f));
 
         if (z.Hp < z.MaxHp)
         {
-            float f = z.Hp / z.MaxHp;
-            DrawRect(new Rect2(p.X - 9f, p.Y - 36f, 18f, 3f), new Color(0.08f, 0.08f, 0.06f, 0.8f));
-            DrawRect(new Rect2(p.X - 9f, p.Y - 36f, 18f * Mathf.Clamp(f, 0f, 1f), 3f), HpLow);
+            float f = z.Hp / z.MaxHp, w = 18f * Mathf.Max(1f, k);
+            float y = p.Y - 36f * k - 2f;
+            DrawRect(new Rect2(p.X - w / 2, y, w, 3f), new Color(0.08f, 0.08f, 0.06f, 0.8f));
+            DrawRect(new Rect2(p.X - w / 2, y, w * Mathf.Clamp(f, 0f, 1f), 3f), HpLow);
         }
     }
 

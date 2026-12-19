@@ -53,6 +53,7 @@ public sealed class Soldier : Unit
     public Vector2 SlotOffset;
     public float FireCooldown;
     public float HitFlash;
+    public float HealGlow;                       // tedavi efekti (sn)
 
     public Soldier(Vector2 position, Vector2 slotOffset, float maxHp) : base(position, maxHp)
     {
@@ -62,13 +63,17 @@ public sealed class Soldier : Unit
 
 public sealed class Zombie : Unit
 {
+    public readonly ZombieKind Kind;
+    public readonly ZombieStats Stats;
     public float RepathTimer;
     public float HitFlash;
     public Soldier? Target;
     public readonly float Lean;                  // görsel çeşitlilik
 
-    public Zombie(Vector2 position, float maxHp, float lean) : base(position, maxHp)
+    public Zombie(Vector2 position, ZombieKind kind, ZombieStats stats, float lean) : base(position, stats.Hp)
     {
+        Kind = kind;
+        Stats = stats;
         Lean = lean;
     }
 }

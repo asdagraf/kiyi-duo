@@ -1,0 +1,20 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kıyı Konseyi</title>
+<style>
+*{box-sizing:border-box}body{background:#10292a;color:#f4eed9;font:17px/1.55 system-ui;margin:0}
+main{max-width:680px;margin:7vh auto;padding:24px}header,section{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header{font:12px monospace;letter-spacing:3px;color:#9ad6ca}h1{font:clamp(38px,7vw,68px) Georgia;margin:24px 0 10px}
+article{background:#1c4140;border-radius:14px;padding:22px;margin:22px 0;border:1px solid #41605b}
+button{background:#efc580;color:#183330;padding:14px;border:0;border-radius:8px;cursor:pointer;font:bold 15px system-ui}
+button:hover{background:#ffe1aa}button:disabled{opacity:.4;cursor:default}header button{background:transparent;color:#9ad6ca;border:1px solid #41605b;padding:8px}header button:hover{color:#183330}
+b{font:32px Georgia;display:block}small{color:#acd1c7}p{min-height:3em}
+</style>
+<main><header>KIYI KONSEYİ <button onclick="restart()">Baştan başla</button></header><h1>Limanı kurtar</h1>
+8 tur boyunca halkı doyur ve 3 set inşa et. <div id="app"></div></main>
+<script src="game/rules.js"></script><script src="game/view.js"></script>
+<script>
+let state;
+function dispatch(a){state=step(state,a);render(state,dispatch)}
+function restart(){state=start();render(state,dispatch)}
+restart()
+</script></html>

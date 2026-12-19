@@ -42,6 +42,8 @@ public sealed class HealStation
 
     public void Refill() => Stock += RefillPerWave;
 
+    public void AddStock(float amount) => Stock += amount;
+
     public bool Contains(Vector2 w) => w.DistanceTo(Position) <= Radius;
 
     public void Stop() => Waypoints.Clear();

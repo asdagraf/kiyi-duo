@@ -1,0 +1,26 @@
+namespace AshesOfOrder;
+
+public enum SoldierRole { Rifleman, Shotgunner, Sniper }
+
+/// <summary>Bir rolün silah profili. Pellets &gt; 1 ise atış Spread genişliğinde bir koniye saçılır.</summary>
+public readonly record struct RoleStats(
+    float Range, float Interval, float Damage, int Pellets, float Spread, float TracerLife)
+{
+    public static RoleStats For(SoldierRole role) => role switch
+    {
+        // Dengeli: v0.7'deki tek tip asker profili
+        SoldierRole.Rifleman => new RoleStats(Range: 230f, Interval: 0.9f, Damage: 25f, Pellets: 1, Spread: 0f, TracerLife: 0.09f),
+        // Kısa menzil, yavaş; tek atışta 5 saçma (koni ±0.26 rad ≈ ±15°)
+        SoldierRole.Shotgunner => new RoleStats(Range: 135f, Interval: 1.35f, Damage: 15f, Pellets: 5, Spread: 0.52f, TracerLife: 0.07f),
+        // Uzun menzil, yavaş, yüksek tekil hasar; belirgin parlak iz
+        SoldierRole.Sniper => new RoleStats(Range: 420f, Interval: 2.1f, Damage: 95f, Pellets: 1, Spread: 0f, TracerLife: 0.28f),
+        _ => For(SoldierRole.Rifleman),
+    };
+
+    public static string Name(SoldierRole role) => role switch
+    {
+        SoldierRole.Shotgunner => "Pompalı",
+        SoldierRole.Sniper => "Keskin Nişancı",
+        _ => "Piyade",
+    };
+}

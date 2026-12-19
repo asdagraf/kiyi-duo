@@ -5,7 +5,7 @@ using static AshesOfOrder.IsoMath;
 namespace AshesOfOrder;
 
 /// <summary>
-/// v0.7 · Çatışma hissi, ambulans çarpması ve duraklatma: girdi, derinlik sıralı çizim, efektler ve HUD.
+/// v0.8 · Asker rolleri ve ikmal sandıkları: girdi, derinlik sıralı çizim, efektler ve HUD.
 /// Oyun mantığı Battle / WaveDirector / HealStation'da, efekt durumu Effects'te, ses SynthAudio'da.
 /// </summary>
 public partial class Main : Node2D
@@ -42,6 +42,14 @@ public partial class Main : Node2D
     private static readonly Color TracerColor = new(0.93f, 0.87f, 0.67f);
     private static readonly Color FlashColor = new(1f, 0.98f, 0.92f);
     private static readonly Color DecalColor = new(0.13f, 0.11f, 0.08f);
+    private static readonly Color GunColor = new(0.14f, 0.15f, 0.12f);
+    private static readonly Color ShotgunStripe = new(0.86f, 0.52f, 0.24f);   // turuncu miğfer şeridi
+    private static readonly Color SniperStripe = new(0.86f, 0.80f, 0.56f);    // kum rengi şerit
+    private static readonly Color SniperTracer = new(0.80f, 0.95f, 1f);
+    private static readonly Color MedCrate = new(0.88f, 0.90f, 0.86f);
+    private static readonly Color MedGreen = new(0.36f, 0.70f, 0.40f);
+    private static readonly Color AmmoCrate = new(0.86f, 0.60f, 0.22f);
+    private static readonly Color AmmoGold = new(0.98f, 0.82f, 0.36f);
 
     private static readonly Vector2I StartCell = new(11, 12);
     private static readonly Vector2I HealCell = new(12, 14);   // başlangıca yakın, açık alan
@@ -173,7 +181,7 @@ public partial class Main : Node2D
             : $"Dalga {waves.Wave}   ·   Kalan zombi {_battle.ZombiesRemaining}";
         _info.Text = $"{_infoHeader}\n" +
                      $"{waveInfo}   ·   Tedavi stoğu {_battle.Heal.Stock:0} HP   ·   Asker {_battle.SoldierCount}/4   ·   {AmbulanceStatus()}   ·   " +
-                     $"Öldürülen {_battle.Kills}   ·   Ses {(_audio.Muted ? "kapalı" : "açık")}   ·   Zoom {_camera.Zoom.X:0.00}x\n" +
+                     $"Öldürülen {_battle.Kills}   ·   {OverdriveInfo()}Ses {(_audio.Muted ? "kapalı" : "açık")}   ·   Zoom {_camera.Zoom.X:0.00}x\n" +
                      Hint;
         _pausePanel.Visible = _paused;
         _gameOverCard.Visible = _battle.SquadDown;
@@ -191,6 +199,9 @@ public partial class Main : Node2D
             _waveBanner.Text = $"{head}Dalga {waves.Wave} geliyor: {Mathf.CeilToInt(waves.BreatherLeft)}";
         }
     }
+
+    private string OverdriveInfo() =>
+        _battle.OverdriveLeft > 0f ? $"OVERDRIVE +%35 ateş hızı: {_battle.OverdriveLeft:0.0} sn   ·   " : "";
 
     private string AmbulanceStatus()
     {
@@ -237,6 +248,7 @@ public partial class Main : Node2D
         for (int i = 0; i < _battle.Soldiers.Count; i++) _drawList.Add((Depth(_battle.Soldiers[i].Position), 1, i));
         for (int i = 0; i < _battle.Zombies.Count; i++) _drawList.Add((Depth(_battle.Zombies[i].Position), 2, i));
         _drawList.Add((Depth(_battle.Heal.Position), 3, 0));
+        for (int i = 0; i < _battle.Crates.Count; i++) _drawList.Add((Depth(_battle.Crates[i].Position), 4, i));
         _drawList.Sort((a, b) => a.Depth.CompareTo(b.Depth));
         foreach (var item in _drawList)
         {
@@ -246,11 +258,93 @@ public partial class Main : Node2D
                 case 1: DrawSoldier(_battle.Soldiers[item.Index]); break;
                 case 2: DrawZombie(_battle.Zombies[item.Index]); break;
                 case 3: DrawAmbulance(); break;
+                case 4: DrawCrate(_battle.Crates[item.Index], px); break;
             }
         }
 
         DrawTracers(px);
         DrawSparks(px);
+        DrawCrateIndicators(px);
+    }
+
+    // ---------- İkmal sandıkları ----------
+    private static (Color Body, Color Accent) CrateColors(CrateKind k) =>
+        k == CrateKind.Medical ? (MedCrate, MedGreen) : (AmmoCrate, AmmoGold);
+
+    private void DrawCrate(SupplyCrate c, float px)
+    {
+        var (bodyColor, accent) = CrateColors(c.Kind);
+        float land = Mathf.Clamp(c.Age / 0.5f, 0f, 1f);
+        float drop = (1f - land * land) * 140f;                       // gökten düşüş
+        Vector2 g = Iso(c.Position);
+        float pulse = 0.5f + 0.5f * Mathf.Sin(_clock * 4f + c.Position.X);
+        DrawIsoEllipse(g, 15f + 3f * pulse, accent with { A = 0.18f + 0.12f * pulse }, true, 1f);
+        DrawIsoEllipse(g, 15f + 3f * pulse, accent with { A = 0.6f }, false, 1.5f * px);
+        DrawIsoEllipse(g, 9f * (0.4f + 0.6f * land), Shadow, true, 1f);
+
+        float hs = 8f, h = 12f;
+        var up = new Vector2(0, h + drop);
+        var lift = new Vector2(0, drop);
+        Vector2 a = Iso(c.Position.X - hs, c.Position.Y - hs), b = Iso(c.Position.X + hs, c.Position.Y - hs);
+        Vector2 cc = Iso(c.Position.X + hs, c.Position.Y + hs), d = Iso(c.Position.X - hs, c.Position.Y + hs);
+        SafeDrawPolygon(new[] { d - lift, cc - lift, cc - up, d - up }, bodyColor.Darkened(0.12f));
+        SafeDrawPolygon(new[] { b - lift, cc - lift, cc - up, b - up }, bodyColor.Darkened(0.30f));
+        SafeDrawPolygon(new[] { a - up, b - up, cc - up, d - up }, bodyColor.Lightened(0.06f));
+        // Yan şerit
+        SafeDrawPolygon(FaceQuad(d - lift, cc - lift, 0f, 1f, 4.5f, 7.5f), accent);
+        SafeDrawPolygon(FaceQuad(b - lift, cc - lift, 0f, 1f, 4.5f, 7.5f), accent);
+        Vector2 top = Iso(c.Position) - up;
+        if (c.Kind == CrateKind.Medical)
+        {
+            // Üstte yeşil haç
+            DrawSetTransform(top, 0f, new Vector2(1f, 0.5f));
+            DrawRect(new Rect2(-2.2f, -7f, 4.4f, 14f), accent);
+            DrawRect(new Rect2(-7f, -2.2f, 14f, 4.4f), accent);
+            DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        }
+        else
+        {
+            // Üstte şimşek
+            DrawColoredPolygon(new[]
+            {
+                top + new Vector2(1.5f, -5f), top + new Vector2(-3f, 0.5f), top + new Vector2(0f, 0.5f),
+                top + new Vector2(-1.5f, 5f), top + new Vector2(3f, -0.5f), top + new Vector2(0f, -0.5f)
+            }, new Color(0.35f, 0.22f, 0.08f));
+        }
+        DrawPolyline(new[] { a - up, b - up, cc - up, d - up, a - up }, Edge, -1f);
+    }
+
+    /// <summary>Ekran dışındaki sandıklar için ekran kenarında, sandık yönünü gösteren küçük ok.</summary>
+    private void DrawCrateIndicators(float px)
+    {
+        if (_battle.Crates.Count == 0) return;
+        Transform2D toScreen = GetCanvasTransform();
+        Transform2D toCanvas = toScreen.AffineInverse();
+        Rect2 view = GetViewportRect();
+        const float margin = 30f;
+        Vector2 center = view.Size / 2f;
+        foreach (SupplyCrate c in _battle.Crates)
+        {
+            Vector2 screen = toScreen * (Iso(c.Position) - new Vector2(0, 8f));
+            if (view.Grow(-margin * 0.5f).HasPoint(screen)) continue;
+            Vector2 dir = screen - center;
+            if (dir.LengthSquared() < 1f) continue;
+            float tx = Mathf.Abs(dir.X) > 0.001f ? (center.X - margin) / Mathf.Abs(dir.X) : float.MaxValue;
+            float ty = Mathf.Abs(dir.Y) > 0.001f ? (center.Y - margin) / Mathf.Abs(dir.Y) : float.MaxValue;
+            Vector2 edge = center + dir * Mathf.Min(tx, ty);
+            Vector2 n = dir.Normalized();
+
+            var (bodyColor, accent) = CrateColors(c.Kind);
+            float pulse = 0.75f + 0.25f * Mathf.Sin(_clock * 6f);
+            Vector2 tip = toCanvas * (edge + n * 12f);
+            Vector2 l = toCanvas * (edge - n * 4f + n.Orthogonal() * 8f);
+            Vector2 r = toCanvas * (edge - n * 4f - n.Orthogonal() * 8f);
+            DrawColoredPolygon(new[] { tip, l, r }, accent with { A = 0.95f * pulse });
+            Vector2 box = toCanvas * (edge - n * 14f);
+            float s = 6f * px;
+            DrawRect(new Rect2(box.X - s, box.Y - s, 2 * s, 2 * s), bodyColor);
+            DrawRect(new Rect2(box.X - s, box.Y - s, 2 * s, 2 * s), new Color(0.08f, 0.08f, 0.07f, 0.8f), false, 1.2f * px);
+        }
     }
 
     // ---------- Efektler ----------
@@ -440,10 +534,25 @@ public partial class Main : Node2D
     {
         foreach (Tracer t in _battle.Tracers)
         {
-            float a = 1f - t.Age / Battle.TracerLife;
+            float a = 1f - t.Age / t.Life;
             Vector2 from = Iso(t.From) + new Vector2(0, -24f), to = Iso(t.To) + new Vector2(0, -20f);
-            DrawLine(from, to, TracerColor with { A = 0.9f * a }, 1.6f * px);
-            DrawCircle(from, 3f + 3f * a, TracerColor with { A = a });
+            switch (t.Role)
+            {
+                case SoldierRole.Sniper:
+                    DrawLine(from, to, SniperTracer with { A = 0.25f * a }, 6f * px);   // parlak hale
+                    DrawLine(from, to, SniperTracer with { A = a }, 2.4f * px);
+                    DrawCircle(from, 4f + 4f * a, SniperTracer with { A = a });
+                    DrawCircle(to, 3f * a + 1f, SniperTracer with { A = a });
+                    break;
+                case SoldierRole.Shotgunner:
+                    DrawLine(from, to, TracerColor with { A = 0.7f * a }, 1.1f * px);
+                    DrawCircle(from, 4f + 3f * a, TracerColor with { A = 0.8f * a });
+                    break;
+                default:
+                    DrawLine(from, to, TracerColor with { A = 0.9f * a }, 1.6f * px);
+                    DrawCircle(from, 3f + 3f * a, TracerColor with { A = a });
+                    break;
+            }
         }
     }
 
@@ -497,8 +606,16 @@ public partial class Main : Node2D
         DrawRect(body, Flash(Body, fl));
         DrawRect(body, Flash(BodyEdge, fl), false, 1.2f);
 
+        // Rol: namlu uzunluğu/kalınlığı (piyade 13, pompalı kısa-kalın, keskin nişancı uzun-ince + dürbün)
         Vector2 dir = IsoDir(s.Facing), chest = new(p.X, p.Y - 19f);
-        DrawLine(chest - dir * 3f, chest + dir * 13f, new Color(0.14f, 0.15f, 0.12f), 2.2f);
+        (float barrel, float width) = s.Role switch
+        {
+            SoldierRole.Shotgunner => (9f, 3.4f),
+            SoldierRole.Sniper => (20f, 1.6f),
+            _ => (13f, 2.2f),
+        };
+        DrawLine(chest - dir * 3f, chest + dir * barrel, GunColor, width);
+        if (s.Role == SoldierRole.Sniper) DrawCircle(chest + dir * 5f + new Vector2(0, -1.8f), 1.6f, GunColor);
 
         DrawCircle(new Vector2(p.X, p.Y - 29f), 5f, Flash(Skin, fl));
         DrawColoredPolygon(new[]
@@ -506,6 +623,14 @@ public partial class Main : Node2D
             new Vector2(p.X - 6f, p.Y - 30f), new Vector2(p.X - 4f, p.Y - 35f),
             new Vector2(p.X + 4f, p.Y - 35f), new Vector2(p.X + 6f, p.Y - 30f)
         }, Flash(BodyDark, fl));
+        // Rol şeridi (miğfer bandı)
+        Color? stripe = s.Role switch
+        {
+            SoldierRole.Shotgunner => ShotgunStripe,
+            SoldierRole.Sniper => SniperStripe,
+            _ => null,
+        };
+        if (stripe is Color sc) DrawRect(new Rect2(p.X - 5.6f, p.Y - 32.6f, 11.2f, 2.2f), Flash(sc, fl));
         if (s.HealGlow > 0f)
         {
             float g = s.HealGlow / 0.35f;

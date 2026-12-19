@@ -61,6 +61,7 @@ public sealed class Effects
                 case BattleEventKind.BulletHit: BulletImpact(e.Position, e.Direction); break;
                 case BattleEventKind.Ram: RamImpact(e.Position, e.Direction, e.Strength); break;
                 case BattleEventKind.ZombieDied: AddDecal(e.Position, e.Direction, e.Strength); break;
+                case BattleEventKind.CratePicked: PickupSparkle(e.Position, (CrateKind)(int)e.Strength); break;
             }
         }
     }
@@ -89,6 +90,22 @@ public sealed class Effects
             {
                 Position = at, Velocity = v, Z = R(6f, 16f), Vz = R(40f, 110f),
                 Life = R(0.18f, 0.32f), Color = i % 3 == 0 ? SparkHot : Dust, Size = R(1.4f, 2.6f)
+            });
+        }
+    }
+
+    /// <summary>Sandık toplama parıltısı: renkli halka + yukarı saçılan kıvılcımlar.</summary>
+    public void PickupSparkle(Vector2 at, CrateKind kind)
+    {
+        Color c = kind == CrateKind.Medical ? new Color(0.55f, 0.90f, 0.58f) : new Color(1f, 0.82f, 0.38f);
+        Rings.Add(new Ring { Position = at, Life = 0.45f, Radius = 30f, Color = c });
+        for (int i = 0; i < 14; i++)
+        {
+            Vector2 v = Vector2.Right.Rotated(R(0f, Mathf.Tau)) * R(20f, 60f);
+            Sparks.Add(new Spark
+            {
+                Position = at, Velocity = v, Z = R(8f, 16f), Vz = R(90f, 170f),
+                Life = R(0.35f, 0.6f), Color = i % 2 == 0 ? c : new Color(1f, 1f, 0.92f), Size = R(1.3f, 2.2f)
             });
         }
     }

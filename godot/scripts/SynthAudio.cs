@@ -10,7 +10,7 @@ namespace AshesOfOrder;
 /// </summary>
 public partial class SynthAudio : Node
 {
-    public enum Sfx { Shot, Hit, Ram, Death, SoldierHit }
+    public enum Sfx { Shot, Hit, Ram, Death, SoldierHit, Shotgun, Sniper, Pickup }
 
     private const float MixRate = 22050f;
     private const int MaxVoices = 16;
@@ -59,6 +59,9 @@ public partial class SynthAudio : Node
             Sfx.Hit => (0.08f, 0.13f),
             Sfx.Ram => (0.28f, 0.30f + 0.15f * strength),
             Sfx.Death => (0.14f, 0.12f),
+            Sfx.Shotgun => (0.16f, 0.24f),
+            Sfx.Sniper => (0.22f, 0.22f),
+            Sfx.Pickup => (0.30f, 0.11f),
             _ => (0.10f, 0.09f),
         };
         _voices.Add(new Voice { Kind = kind, Duration = dur, Gain = gain, Pitch = pitch });
@@ -72,7 +75,16 @@ public partial class SynthAudio : Node
         {
             switch (e.Kind)
             {
-                case BattleEventKind.Shot: if (shots++ < 2) Play(Sfx.Shot); break;
+                case BattleEventKind.Shot:
+                    if (shots++ >= 3) break;
+                    Play((SoldierRole)(int)e.Strength switch
+                    {
+                        SoldierRole.Shotgunner => Sfx.Shotgun,
+                        SoldierRole.Sniper => Sfx.Sniper,
+                        _ => Sfx.Shot,
+                    });
+                    break;
+                case BattleEventKind.CratePicked: Play(Sfx.Pickup); break;
                 case BattleEventKind.BulletHit: if (hits++ < 2) Play(Sfx.Hit); break;
                 case BattleEventKind.Ram: Play(Sfx.Ram, e.Strength); break;
                 case BattleEventKind.ZombieDied: Play(Sfx.Death); break;
@@ -131,6 +143,27 @@ public partial class SynthAudio : Node
                 v.Noise += (white - v.Noise) * 0.12f;
                 float boom = Osc(ref v, Mathf.Lerp(85f, 45f, t / v.Duration) * v.Pitch);
                 return 1.4f * v.Noise * Mathf.Exp(-t * 13f) + boom * Mathf.Exp(-t * 10f);
+            }
+            case Sfx.Shotgun:
+            {
+                // Kalın, kısa gümbürtü
+                v.Noise += (white - v.Noise) * 0.22f;
+                float thump = Osc(ref v, 95f * v.Pitch * (1f - 2f * t));
+                return 1.2f * v.Noise * Mathf.Exp(-t * 28f) + 0.7f * thump * Mathf.Exp(-t * 30f);
+            }
+            case Sfx.Sniper:
+            {
+                // Keskin çatırtı + uzun, alçak kuyruk
+                v.Noise += (white - v.Noise) * 0.6f;
+                float tail = Osc(ref v, 70f * v.Pitch);
+                return v.Noise * Mathf.Exp(-t * 80f) + 0.5f * tail * Mathf.Exp(-t * 12f);
+            }
+            case Sfx.Pickup:
+            {
+                // Yumuşak iki notalı yükselen çan
+                float f = (t < v.Duration * 0.4f ? 660f : 990f) * v.Pitch;
+                float env = Mathf.Sin(Mathf.Pi * Mathf.Min(1f, t / v.Duration)) * Mathf.Exp(-t * 4f);
+                return Osc(ref v, f) * env;
             }
             case Sfx.Death:
             {

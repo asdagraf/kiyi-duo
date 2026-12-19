@@ -49,6 +49,9 @@ public abstract class Unit
 
 public sealed class Soldier : Unit
 {
+    /// <summary>Rol ve silah profili; ambulansa binip inerken aynı nesne taşındığı için korunur.</summary>
+    public readonly SoldierRole Role;
+    public readonly RoleStats Weapon;
     /// <summary>2×2 dizilimde bu askere atanmış slot ofseti; her yeni hedefte yeniden atanır.</summary>
     public Vector2 SlotOffset;
     public float FireCooldown;
@@ -56,9 +59,11 @@ public sealed class Soldier : Unit
     public float FlashGap;                       // sürekli ısırılırken parlamayı nabız gibi tekrarlar
     public float HealGlow;                       // tedavi efekti (sn)
 
-    public Soldier(Vector2 position, Vector2 slotOffset, float maxHp) : base(position, maxHp)
+    public Soldier(Vector2 position, Vector2 slotOffset, float maxHp, SoldierRole role) : base(position, maxHp)
     {
         SlotOffset = slotOffset;
+        Role = role;
+        Weapon = RoleStats.For(role);
     }
 }
 
@@ -87,4 +92,6 @@ public struct Tracer
     public Vector2 From;
     public Vector2 To;
     public float Age;
+    public float Life;
+    public SoldierRole Role;
 }

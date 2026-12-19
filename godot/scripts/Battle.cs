@@ -16,12 +16,18 @@ public sealed class Battle
     public const float SoldierHp = 100f;
     public const float SoldierSpeed = 120f;        // dünya birimi / sn
     public const float FormationGap = 22f;         // 2×2 dizilimde askerler arası
-    public const float FireRange = 230f;
-    public const float FireInterval = 0.9f;        // asker başına sn
-    public const float BulletDamage = 25f;
+    // Silah değerleri role göre: bkz. RoleStats
+
+    // İkmal sandıkları
+    public const int MaxCrates = 2;
+    public const float CratePickupRadius = 1.2f * T;
+    public const float MedicalCrateStock = 100f;
+    public const float OverdriveTime = 12f;
+    public const float OverdriveFireRate = 1.35f;  // +%35 ateş hızı
+    private const float CrateMinDistance = 5f * T; // mangadan uzaklık aralığı
+    private const float CrateMaxDistance = 10f * T;
     public const int ZombieCap = 40;               // aynı anda haritada en fazla
     public const float SpawnSafeDistance = 6 * T;  // askerlere en yakın doğma mesafesi
-    public const float TracerLife = 0.09f;
     public const float HitFlashTime = 0.1f;
 
     // Ambulans çarpması
@@ -42,6 +48,10 @@ public sealed class Battle
     private const float DragMinMoveSlow = 0.1f * T;
     private const float SettleDistance = 1.5f * T;       // sürüklerken hedefe bu kadar yaklaşınca 2×2 oturur
 
+    /// <summary>Manga: 2 piyade, 1 pompalı, 1 keskin nişancı.</summary>
+    public static readonly SoldierRole[] SquadRoles =
+        { SoldierRole.Rifleman, SoldierRole.Rifleman, SoldierRole.Shotgunner, SoldierRole.Sniper };
+
     private static readonly Vector2[] Slots =
     {
         new(-FormationGap / 2, -FormationGap / 2), new(FormationGap / 2, -FormationGap / 2),
@@ -52,6 +62,9 @@ public sealed class Battle
     public readonly List<Soldier> Soldiers = new();
     public readonly List<Zombie> Zombies = new();
     public readonly List<Tracer> Tracers = new();
+    public readonly List<SupplyCrate> Crates = new();
+    /// <summary>Overdrive (mühimmat sandığı) kalan süresi; 0 ise etkin değil.</summary>
+    public float OverdriveLeft { get; private set; }
     public readonly WaveDirector Waves = new();
     public readonly HealStation Heal;
     public int Kills { get; private set; }
@@ -89,7 +102,8 @@ public sealed class Battle
         _rng = new Random(seed);
         Heal = new HealStation(CellCenter(healCell));
         Vector2 c = CellCenter(startCell);
-        foreach (Vector2 o in Slots) Soldiers.Add(new Soldier(c + o, o, SoldierHp));
+        for (int i = 0; i < Slots.Length; i++)
+            Soldiers.Add(new Soldier(c + Slots[i], Slots[i], SoldierHp, SquadRoles[i]));
     }
 
     private void RefreshMembers()
@@ -379,7 +393,11 @@ public sealed class Battle
         UpdateFire(dt);
         RemoveDeadZombies();
         Heal.UpdateHealing(dt, Soldiers);
+        bool wasBreather = Waves.InBreather;
         if (Waves.Update(dt, Zombies.Count, TrySpawnZombie)) Heal.Refill();
+        if (wasBreather && !Waves.InBreather) TryDropCrate();   // her dalganın başında
+        UpdateCrates(dt);
+        if (OverdriveLeft > 0f) OverdriveLeft = Mathf.Max(0f, OverdriveLeft - dt);
         AgeTracers(dt);
 
         Soldiers.RemoveAll(s => !s.Alive);
@@ -535,30 +553,95 @@ public sealed class Battle
 
     private void UpdateFire(float dt)
     {
+        float rate = OverdriveLeft > 0f ? OverdriveFireRate : 1f;
         foreach (var s in Soldiers)
         {
-            s.FireCooldown = Mathf.Max(0f, s.FireCooldown - dt);
+            s.FireCooldown = Mathf.Max(0f, s.FireCooldown - dt * rate);
             if (!s.Alive || s.FireCooldown > 0f) continue;
-
-            Zombie? target = null;
-            float best = FireRange * FireRange;
-            foreach (var z in Zombies)
-            {
-                if (!z.Alive) continue;
-                float d = s.Position.DistanceSquaredTo(z.Position);
-                if (d <= best && Map.LineOfSight(s.Position, z.Position)) { best = d; target = z; }
-            }
+            RoleStats w = s.Weapon;
+            Zombie? target = PickTarget(s, w);
             if (target == null) continue;
 
-            s.FireCooldown = FireInterval;
-            s.Facing = Mathf.Atan2(target.Position.Y - s.Position.Y, target.Position.X - s.Position.X);
-            target.Hp -= BulletDamage;
-            target.HitFlash = HitFlashTime;
-            Tracers.Add(new Tracer { From = s.Position, To = target.Position, Age = 0f });
-            Vector2 shotDir = (target.Position - s.Position).Normalized();
-            Events.Add(new BattleEvent(BattleEventKind.Shot, s.Position, shotDir, 1f));
-            Events.Add(new BattleEvent(BattleEventKind.BulletHit, target.Position, shotDir, 1f));
+            s.FireCooldown = w.Interval;
+            Vector2 aim = (target.Position - s.Position).Normalized();
+            s.Facing = Mathf.Atan2(aim.Y, aim.X);
+            Events.Add(new BattleEvent(BattleEventKind.Shot, s.Position, aim, (float)s.Role));
+
+            if (w.Pellets <= 1)
+            {
+                Hit(s, target, w.Damage, aim, target.Position, w);
+                continue;
+            }
+            // Saçma: koniye eşit aralıklı + küçük rastgele sapma; her saçma ışın boyunca ilk zombiye isabet eder
+            for (int p = 0; p < w.Pellets; p++)
+            {
+                float t = w.Pellets == 1 ? 0f : p / (float)(w.Pellets - 1) - 0.5f;
+                float angle = t * w.Spread + ((float)_rng.NextDouble() - 0.5f) * 0.06f;
+                Vector2 dir = aim.Rotated(angle);
+                Zombie? victim = RayHit(s.Position, dir, w.Range, out Vector2 at);
+                if (victim != null) Hit(s, victim, w.Damage, dir, at, w);
+                else Tracers.Add(new Tracer { From = s.Position, To = at, Life = w.TracerLife, Role = s.Role });
+            }
         }
+    }
+
+    /// <summary>
+    /// Hedef seçimi: keskin nişancı menzildeki en "değerli" hedefi (Tank önce, sonra en yüksek can) seçer;
+    /// diğer roller en yakın görünür zombiyi.
+    /// </summary>
+    private Zombie? PickTarget(Soldier s, RoleStats w)
+    {
+        Zombie? target = null;
+        float bestScore = float.MinValue;
+        float range2 = w.Range * w.Range;
+        foreach (var z in Zombies)
+        {
+            if (!z.Alive) continue;
+            float d2 = s.Position.DistanceSquaredTo(z.Position);
+            if (d2 > range2) continue;
+            float score = s.Role == SoldierRole.Sniper
+                ? (z.Kind == ZombieKind.Tank ? 100000f : 0f) + z.Hp * 10f - Mathf.Sqrt(d2) * 0.01f
+                : -d2;
+            if (score <= bestScore || !Map.LineOfSight(s.Position, z.Position)) continue;
+            bestScore = score;
+            target = z;
+        }
+        return target;
+    }
+
+    /// <summary>Işın boyunca (menzil ve görüş içinde) ilk zombiyi bulur; 'at' isabet ya da bitiş noktası.</summary>
+    private Zombie? RayHit(Vector2 from, Vector2 dir, float range, out Vector2 at)
+    {
+        Zombie? best = null;
+        float bestT = range;
+        foreach (var z in Zombies)
+        {
+            if (!z.Alive) continue;
+            Vector2 rel = z.Position - from;
+            float along = rel.Dot(dir);
+            if (along <= 0f || along > bestT) continue;
+            float radius = 7f + 5f * z.Stats.Size;
+            if ((rel - dir * along).LengthSquared() > radius * radius) continue;
+            if (!Map.LineOfSight(from, z.Position)) continue;
+            bestT = along;
+            best = z;
+        }
+        at = from + dir * bestT;
+        if (best == null)
+        {
+            // Saçma duvarda biter
+            for (float t = 8f; t < range; t += 8f)
+                if (!Map.Walkable(from + dir * t)) { at = from + dir * t; break; }
+        }
+        return best;
+    }
+
+    private void Hit(Soldier s, Zombie z, float damage, Vector2 dir, Vector2 at, RoleStats w)
+    {
+        z.Hp -= damage;
+        z.HitFlash = HitFlashTime;
+        Tracers.Add(new Tracer { From = s.Position, To = at, Life = w.TracerLife, Role = s.Role });
+        Events.Add(new BattleEvent(BattleEventKind.BulletHit, z.Position, dir, (float)s.Role));
     }
 
     /// <summary>
@@ -588,6 +671,49 @@ public sealed class Battle
             z.Knockback = dir * RamKnockback * (0.6f + 0.4f * power) / Mathf.Sqrt(z.Stats.Size);
             z.Waypoints.Clear();
             Events.Add(new BattleEvent(BattleEventKind.Ram, Heal.Position + side * HealStation.BodyRadius, dir, power));
+        }
+    }
+
+    // ---------- İkmal sandıkları ----------
+
+    /// <summary>Mangadan 5–10 karo uzakta, yürünebilir bir noktaya sandık düşürür (en fazla MaxCrates).</summary>
+    public bool TryDropCrate(CrateKind? forced = null)
+    {
+        if (Crates.Count >= MaxCrates) return false;
+        Vector2 squad = Soldiers.Count > 0 ? SquadCenter() : Heal.Position;
+        CrateKind kind = forced ?? (_rng.Next(2) == 0 ? CrateKind.Medical : CrateKind.Ammo);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            float minD = pass == 0 ? CrateMinDistance : 3f * T, maxD = pass == 0 ? CrateMaxDistance : 99f * T;
+            for (int tries = 0; tries < 80; tries++)
+            {
+                var cell = new Vector2I(_rng.Next(N), _rng.Next(N));
+                if (!Map.Walkable(cell)) continue;
+                Vector2 p = CellCenter(cell);
+                float d = p.DistanceTo(squad);
+                if (d < minD || d > maxD || p.DistanceTo(Heal.Position) < 2f * T) continue;
+                if (Crates.Exists(c => c.Position.DistanceTo(p) < 3f * T)) continue;
+                Crates.Add(new SupplyCrate(p, kind));
+                Events.Add(new BattleEvent(BattleEventKind.CrateDropped, p, Vector2.Zero, (float)kind));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void UpdateCrates(float dt)
+    {
+        for (int i = Crates.Count - 1; i >= 0; i--)
+        {
+            SupplyCrate c = Crates[i];
+            c.Age += dt;
+            bool picked = Soldiers.Exists(s => s.Alive && s.Position.DistanceTo(c.Position) <= CratePickupRadius)
+                          || (Heal.HasDriver && Heal.Position.DistanceTo(c.Position) <= CratePickupRadius);
+            if (!picked) continue;
+            Crates.RemoveAt(i);
+            if (c.Kind == CrateKind.Medical) Heal.AddStock(MedicalCrateStock);
+            else OverdriveLeft = OverdriveTime;
+            Events.Add(new BattleEvent(BattleEventKind.CratePicked, c.Position, Vector2.Zero, (float)c.Kind));
         }
     }
 
@@ -631,7 +757,7 @@ public sealed class Battle
         {
             Tracer t = Tracers[i];
             t.Age += dt;
-            if (t.Age >= TracerLife) Tracers.RemoveAt(i);
+            if (t.Age >= t.Life) Tracers.RemoveAt(i);
             else Tracers[i] = t;
         }
     }

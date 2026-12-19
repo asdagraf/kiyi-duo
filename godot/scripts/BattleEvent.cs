@@ -9,6 +9,8 @@ public enum BattleEventKind
     Ram,           // ambulans zombiye çarptı (Strength = 0..1 çarpma şiddeti)
     ZombieDied,    // zombi öldü (Strength = zombi boyutu)
     SoldierHit,    // asker ısırıldı (karede en fazla bir kez, kısıtlı aralıkla)
+    CrateDropped,  // ikmal sandığı düştü (Strength = (float)CrateKind)
+    CratePicked,   // ikmal sandığı toplandı (Strength = (float)CrateKind)
 }
 
 /// <summary>Simülasyonun bir karede ürettiği olay; çizim ve ses katmanı tarafından tüketilir.</summary>

@@ -1,0 +1,15 @@
+using Godot;
+
+namespace AshesOfOrder;
+
+public enum BattleEventKind
+{
+    Shot,          // asker ateş etti (Position = namlu, Direction = atış yönü)
+    BulletHit,     // mermi zombiye isabet etti (Position = zombi)
+    Ram,           // ambulans zombiye çarptı (Strength = 0..1 çarpma şiddeti)
+    ZombieDied,    // zombi öldü (Strength = zombi boyutu)
+    SoldierHit,    // asker ısırıldı (karede en fazla bir kez, kısıtlı aralıkla)
+}
+
+/// <summary>Simülasyonun bir karede ürettiği olay; çizim ve ses katmanı tarafından tüketilir.</summary>
+public readonly record struct BattleEvent(BattleEventKind Kind, Vector2 Position, Vector2 Direction, float Strength);

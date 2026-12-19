@@ -7,7 +7,8 @@ namespace AshesOfOrder;
 
 /// <summary>
 /// Çatışma simülasyonu: 4 kişilik manga, dalgalarla gelen zombiler, otomatik ateş, hasar ve
-/// sürülebilir ambulans (binme/inme, A* sürüş, mobil tedavi). Çizim içermez.
+/// sürülebilir ambulans (binme/inme, A* sürüş, mobil tedavi, çarpma). Çizim içermez; efekt ve ses
+/// için her karede <see cref="Events"/> listesini doldurur.
 /// </summary>
 public sealed class Battle
 {
@@ -21,6 +22,16 @@ public sealed class Battle
     public const int ZombieCap = 40;               // aynı anda haritada en fazla
     public const float SpawnSafeDistance = 6 * T;  // askerlere en yakın doğma mesafesi
     public const float TracerLife = 0.09f;
+    public const float HitFlashTime = 0.1f;
+
+    // Ambulans çarpması
+    public const float RamMinSpeed = 90f;          // bu hızın üstünde çarpma hasar verir
+    public const float RamDamageMin = 35f;         // RamMinSpeed'de
+    public const float RamDamageMax = 55f;         // DriveSpeed'de
+    public const float RamCooldown = 0.35f;        // aynı zombiye tekrar hasar için
+    private const float RamKnockback = 260f;       // fırlatma hızı (boyut 1.0, en yüksek şiddet)
+    private const float KnockbackDamping = 7f;     // 1/sn
+    private const float StunSpeed = 45f;           // bu fırlatma hızının üstünde zombi sersemler
 
     private const float SoldierSeparationRadius = 15f;   // yalnızca tam üst üste binmeyi önler
     private const float SoldierSeparationSpeed = 45f;    // yumuşak ayrışma hızı (dünya birimi / sn)
@@ -44,6 +55,10 @@ public sealed class Battle
     public readonly WaveDirector Waves = new();
     public readonly HealStation Heal;
     public int Kills { get; private set; }
+    /// <summary>Bu karede oluşan olaylar (her Update başında temizlenir).</summary>
+    public readonly List<BattleEvent> Events = new();
+    /// <summary>Manga düşene kadar geçen süre (sn).</summary>
+    public float SurvivalTime { get; private set; }
     /// <summary>Ambulansa binmek için yürüyen asker (manga emirlerine katılmaz).</summary>
     public Soldier? Boarding { get; private set; }
     /// <summary>Yaşayan toplam asker (ambulanstaki sürücü dahil).</summary>
@@ -66,6 +81,7 @@ public sealed class Battle
     private float _boardRepath;
     private Vector2 _lastDriveTarget = new(-9999, -9999);
     private float _lastDriveTime = -1f;
+    private float _soldierHitSoundCooldown;
 
     public Battle(WorldMap map, Vector2I startCell, Vector2I healCell, int seed)
     {
@@ -342,21 +358,26 @@ public sealed class Battle
     public void Update(float dt)
     {
         _time += dt;
+        Events.Clear();
         if (SquadDown) { AgeTracers(dt); return; }
+        SurvivalTime += dt;
         RefreshMembers();
         Heal.UpdateMovement(dt);
+        UpdateRamming();
         UpdateBoarding(dt);
 
         foreach (var s in Soldiers)
         {
             s.FollowWaypoints(SoldierSpeed, dt);
             if (s.HitFlash > 0) s.HitFlash = Mathf.Max(0, s.HitFlash - dt);
+            if (s.FlashGap > 0) s.FlashGap = Mathf.Max(0, s.FlashGap - dt);
         }
         if (_dragging && !_formationSet && SquadCenter().DistanceTo(_destPoint) <= SettleDistance) SettleFormation();
 
         UpdateZombies(dt);
         Separate(dt);
         UpdateFire(dt);
+        RemoveDeadZombies();
         Heal.UpdateHealing(dt, Soldiers);
         if (Waves.Update(dt, Zombies.Count, TrySpawnZombie)) Heal.Refill();
         AgeTracers(dt);
@@ -367,9 +388,21 @@ public sealed class Battle
 
     private void UpdateZombies(float dt)
     {
+        _soldierHitSoundCooldown -= dt;
         foreach (var z in Zombies)
         {
             if (z.HitFlash > 0) z.HitFlash = Mathf.Max(0, z.HitFlash - dt);
+            if (z.RamCooldown > 0) z.RamCooldown = Mathf.Max(0, z.RamCooldown - dt);
+
+            // Fırlatma: sönümlenen hız uygulanır; güçlüyken zombi sersemler (saldırmaz, yürümez)
+            if (z.Knockback != Vector2.Zero)
+            {
+                SoftMove(z, z.Knockback * dt);
+                z.Knockback *= Mathf.Exp(-KnockbackDamping * dt);
+                bool stunned = z.Knockback.Length() > StunSpeed;
+                if (z.Knockback.Length() < 4f) z.Knockback = Vector2.Zero;
+                if (stunned) { z.Waypoints.Clear(); continue; }
+            }
 
             // En yakın yaşayan asker
             Soldier? target = null;
@@ -389,7 +422,12 @@ public sealed class Battle
             if (dist <= reach)
             {
                 target.Hp -= z.Stats.Dps * dt;
-                target.HitFlash = 0.15f;
+                if (target.FlashGap <= 0f) { target.HitFlash = HitFlashTime; target.FlashGap = 0.35f; }
+                if (_soldierHitSoundCooldown <= 0f)
+                {
+                    _soldierHitSoundCooldown = 0.45f;
+                    Events.Add(new BattleEvent(BattleEventKind.SoldierHit, target.Position, Vector2.Zero, 1f));
+                }
                 z.Waypoints.Clear();
                 continue;
             }
@@ -515,12 +553,55 @@ public sealed class Battle
             s.FireCooldown = FireInterval;
             s.Facing = Mathf.Atan2(target.Position.Y - s.Position.Y, target.Position.X - s.Position.X);
             target.Hp -= BulletDamage;
-            target.HitFlash = 0.12f;
+            target.HitFlash = HitFlashTime;
             Tracers.Add(new Tracer { From = s.Position, To = target.Position, Age = 0f });
+            Vector2 shotDir = (target.Position - s.Position).Normalized();
+            Events.Add(new BattleEvent(BattleEventKind.Shot, s.Position, shotDir, 1f));
+            Events.Add(new BattleEvent(BattleEventKind.BulletHit, target.Position, shotDir, 1f));
         }
-        int before = Zombies.Count;
-        Zombies.RemoveAll(z => !z.Alive);
-        Kills += before - Zombies.Count;
+    }
+
+    /// <summary>
+    /// Ambulans RamMinSpeed üstündeyken temas ettiği zombiye hızla orantılı hasar verir ve onu
+    /// ileri/yana fırlatır. Her zombi için RamCooldown süresince tekrar hasar verilmez.
+    /// </summary>
+    private void UpdateRamming()
+    {
+        float speed = Heal.CurrentSpeed;
+        if (!Heal.HasDriver || speed <= RamMinSpeed) return;
+        float power = Mathf.Clamp((speed - RamMinSpeed) / (HealStation.DriveSpeed - RamMinSpeed), 0f, 1f);
+        float damage = Mathf.Lerp(RamDamageMin, RamDamageMax, power);
+        var forward = new Vector2(Mathf.Cos(Heal.Facing), Mathf.Sin(Heal.Facing));
+        foreach (var z in Zombies)
+        {
+            if (!z.Alive || z.RamCooldown > 0f) continue;
+            Vector2 delta = z.Position - Heal.Position;
+            float d = delta.Length();
+            if (d > HealStation.BodyRadius + 5f * z.Stats.Size) continue;
+            Vector2 side = d > 0.001f ? delta / d : forward;
+            if (side.Dot(forward) < -0.5f) continue;   // arkadan temas çarpma sayılmaz
+
+            z.Hp -= damage;
+            z.HitFlash = HitFlashTime;
+            z.RamCooldown = RamCooldown;
+            Vector2 dir = (forward * 0.65f + side * 0.85f).Normalized();
+            z.Knockback = dir * RamKnockback * (0.6f + 0.4f * power) / Mathf.Sqrt(z.Stats.Size);
+            z.Waypoints.Clear();
+            Events.Add(new BattleEvent(BattleEventKind.Ram, Heal.Position + side * HealStation.BodyRadius, dir, power));
+        }
+    }
+
+    private void RemoveDeadZombies()
+    {
+        for (int i = Zombies.Count - 1; i >= 0; i--)
+        {
+            Zombie z = Zombies[i];
+            if (z.Alive) continue;
+            Events.Add(new BattleEvent(BattleEventKind.ZombieDied, z.Position,
+                new Vector2(Mathf.Cos(z.Facing), Mathf.Sin(z.Facing)), z.Stats.Size));
+            Zombies.RemoveAt(i);
+            Kills++;
+        }
     }
 
     /// <summary>Dalga için kenardaki yürünebilir bir karoda zombi doğurur; yer yoksa false.</summary>

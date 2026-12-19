@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace AshesOfOrder;
+
+/// <summary>
+/// Harici ses dosyası kullanmayan prosedürel ses: AudioStreamGenerator'a her karede kısa, yumuşak
+/// sentetik efektler (ateş, isabet, çarpma, ölüm, asker ısırılması) karıştırılır. Muted ile kapanır.
+/// </summary>
+public partial class SynthAudio : Node
+{
+    public enum Sfx { Shot, Hit, Ram, Death, SoldierHit }
+
+    private const float MixRate = 22050f;
+    private const int MaxVoices = 16;
+    private const float MasterGain = 0.55f;
+
+    private struct Voice
+    {
+        public Sfx Kind;
+        public float Time, Duration, Pitch, Gain, Phase, Noise;
+    }
+
+    private readonly List<Voice> _voices = new();
+    private readonly Random _rng = new();
+    private AudioStreamPlayer _player = null!;
+    private AudioStreamGeneratorPlayback? _playback;
+    private Vector2[] _buffer = Array.Empty<Vector2>();
+
+    public bool Muted { get; private set; }
+
+    public override void _Ready()
+    {
+        _player = new AudioStreamPlayer
+        {
+            Stream = new AudioStreamGenerator { MixRate = MixRate, BufferLength = 0.1f },
+            VolumeDb = -4f,
+        };
+        AddChild(_player);
+        _player.Play();
+        _playback = _player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+    }
+
+    public void ToggleMute()
+    {
+        Muted = !Muted;
+        _voices.Clear();
+    }
+
+    public void Play(Sfx kind, float strength = 1f)
+    {
+        if (Muted) return;
+        if (_voices.Count >= MaxVoices) _voices.RemoveAt(0);
+        float pitch = 0.9f + (float)_rng.NextDouble() * 0.2f;
+        (float dur, float gain) = kind switch
+        {
+            Sfx.Shot => (0.08f, 0.20f),
+            Sfx.Hit => (0.08f, 0.13f),
+            Sfx.Ram => (0.28f, 0.30f + 0.15f * strength),
+            Sfx.Death => (0.14f, 0.12f),
+            _ => (0.10f, 0.09f),
+        };
+        _voices.Add(new Voice { Kind = kind, Duration = dur, Gain = gain, Pitch = pitch });
+    }
+
+    /// <summary>Battle olaylarını sese çevirir (aynı karedeki tekrarlar seyreltilir).</summary>
+    public void Consume(List<BattleEvent> events)
+    {
+        int shots = 0, hits = 0;
+        foreach (BattleEvent e in events)
+        {
+            switch (e.Kind)
+            {
+                case BattleEventKind.Shot: if (shots++ < 2) Play(Sfx.Shot); break;
+                case BattleEventKind.BulletHit: if (hits++ < 2) Play(Sfx.Hit); break;
+                case BattleEventKind.Ram: Play(Sfx.Ram, e.Strength); break;
+                case BattleEventKind.ZombieDied: Play(Sfx.Death); break;
+                case BattleEventKind.SoldierHit: Play(Sfx.SoldierHit); break;
+            }
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_playback == null) return;
+        int frames = _playback.GetFramesAvailable();
+        if (frames <= 0) return;
+        if (_buffer.Length != frames) _buffer = new Vector2[frames];
+
+        const float dt = 1f / MixRate;
+        for (int f = 0; f < frames; f++)
+        {
+            float sample = 0f;
+            for (int i = _voices.Count - 1; i >= 0; i--)
+            {
+                Voice v = _voices[i];
+                sample += Sample(ref v) * v.Gain;
+                v.Time += dt;
+                if (v.Time >= v.Duration) _voices.RemoveAt(i);
+                else _voices[i] = v;
+            }
+            float s = Mathf.Tanh(sample * MasterGain * 1.5f);   // yumuşak sınırlama
+            _buffer[f] = new Vector2(s, s);
+        }
+        _playback.PushBuffer(_buffer);
+    }
+
+    private float Sample(ref Voice v)
+    {
+        float t = v.Time;
+        float white = (float)_rng.NextDouble() * 2f - 1f;
+        switch (v.Kind)
+        {
+            case Sfx.Shot:
+            {
+                // Boğuk patlama: alçak geçirilmiş gürültü + kısa alçak "tok"
+                v.Noise += (white - v.Noise) * 0.35f;
+                float thump = Osc(ref v, 120f * v.Pitch * (1f - 2.5f * t));
+                return v.Noise * Mathf.Exp(-t * 60f) + 0.6f * thump * Mathf.Exp(-t * 45f);
+            }
+            case Sfx.Hit:
+            {
+                // Hızla düşen perdeli yumuşak "tık"
+                float tone = Osc(ref v, Mathf.Lerp(420f, 170f, t / v.Duration) * v.Pitch);
+                return tone * Mathf.Exp(-t * 40f) + 0.25f * white * Mathf.Exp(-t * 90f);
+            }
+            case Sfx.Ram:
+            {
+                // Derin gümleme + kalın gürültü
+                v.Noise += (white - v.Noise) * 0.12f;
+                float boom = Osc(ref v, Mathf.Lerp(85f, 45f, t / v.Duration) * v.Pitch);
+                return 1.4f * v.Noise * Mathf.Exp(-t * 13f) + boom * Mathf.Exp(-t * 10f);
+            }
+            case Sfx.Death:
+            {
+                float tone = Osc(ref v, Mathf.Lerp(150f, 70f, t / v.Duration) * v.Pitch);
+                v.Noise += (white - v.Noise) * 0.2f;
+                return tone * Mathf.Exp(-t * 22f) + 0.5f * v.Noise * Mathf.Exp(-t * 30f);
+            }
+            default:
+            {
+                float tone = Osc(ref v, Mathf.Lerp(240f, 150f, t / v.Duration) * v.Pitch);
+                return tone * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, t / v.Duration));
+            }
+        }
+    }
+
+    private static float Osc(ref Voice v, float freq)
+    {
+        v.Phase += freq / MixRate;
+        if (v.Phase > 1f) v.Phase -= 1f;
+        return Mathf.Sin(v.Phase * Mathf.Tau);
+    }
+}

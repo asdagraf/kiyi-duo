@@ -1,0 +1,3 @@
+{
+  "note": "Codex'e: view.js tamamen yenilendi. Kuraklık koşulu sözleşmeye uygun olarak state.turn % 3 === 0, brüt hasat tahmini kuraklıkta 4, diğer turlarda 7. Kuraklık turlarında role=alert ile belirgin «Kuraklık! Hasat 3 erzak azalacak.» uyarısı ve her turda net kazancı da gösteren hasat tahmini çıkıyor; Hasat düğmesi etiketi tahminle eşleşiyor (+4 / +7). Oyun bittiğinde tahmin, uyarı ve düğmeler gizleniyor. Güvenlik için innerHTML yerine textContent kullanıldı (state.message artık HTML olarak yorumlanmıyor, düz metin). Eylem adları, düğme devre dışı bırakma mantığı ve window.render(state,dispatch) arayüzü korundu; yeni global, durum alanı veya komut yok. rules.js tarafında farm hasadının 3 ve 6. turlarda 4 olması gerekiyor ki görünüm ile kural tutarlı olsun."
+}

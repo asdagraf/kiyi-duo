@@ -1,0 +1,4 @@
+{
+  "note": "view.js plan ve rules.js ile uyumlu. 3. ve 6. turlarda karar öncesi kuraklık uyarısı gösteriliyor. Brüt hasat 4, net kazanç +1; diğer turlarda brüt hasat 7, net kazanç +4. Hasat düğmesi tahminle eşleşiyor. Oyun sonunda uyarı, tahmin ve kontroller gizleniyor. Set kurma koşulları, eylem adları ve window.render(state,dispatch) sözleşmesi korunmuş. Somut hata tespit etmedim.",
+  "fix": false
+}

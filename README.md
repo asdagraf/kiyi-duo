@@ -1,14 +1,18 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.10 · Simulation & Time Foundation**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.11 · World Generation & Environment**
 
 ## Proje Özeti
 
 Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangayı yönettiğin izometrik bir hayatta kalma ve gerçek zamanlı strateji oyunu.
 
-Şu anki **v0.10**, oyunun çatışma çekirdeğini sınayan tek haritalık bir **dikey kesit**. Oyuncu 24×24 karoluk izometrik bir harita üzerinde 4 kişilik mangayı ve sürülebilir bir ambulansı yönetir, giderek zorlaşan zombi dalgalarına karşı hayatta kalmaya çalışır.
+**Redwood County** 1024×1024 karoluk bir keşif haritası. Dört asker ve bir ambulansla Westbrook çiftliğinde başlarsın. E ile bir asker sürücü olur, sağ tıkla ambulansı sürersin. Diğer üç asker yürüyerek hareket eder. Bu sahnede dalga ve kalıcı zombi nüfusu yok. Çatışma için 24×24 arenayı aç.
 
-Dalgalar bu sürümde geçici bir test senaryosudur. Uzun vadede kalıcı açık dünya, keşif, ikmal seferleri, yerleşim ve konvoylar hedefleniyor. [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
+- WASD veya orta tuşla kamerayı gezdir, Shift ile hızlan, tekerlekle yakınlaş. C mangaya döner, V ambulans takibini açar veya kapatır.
+- Tab veya F1 geliştirici panelini açar. Z ve X konumlar arasında gezdirir. İmleci binanın üstüne getirerek türünü incele. H arayüzü gizler. N yeni bir tohumla oyunu sıfırlar.
+- Panel açıkken G dünya haritasını açar. Sol tık kamerayı, oyun akarken sağ tık tüm ekibi taşır ve bekleyen emirleri temizler. G veya Esc haritayı kapatır.
+
+[Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
 
@@ -20,7 +24,7 @@ Dalgalar bu sürümde geçici bir test senaryosudur. Uzun vadede kalıcı açık
 - Esc veya P menüyü açar. Menüde taktik emirler ve hız değişiklikleri kapalıdır. Menüden önce taktiksel duraklatma açıksa geri döndüğünde açık kalır. R bekleyen emirleri de sıfırlar.
 - Render karesi başına en fazla 32 adım işlenir. Kalan süre 480 tam adıma kadar devreder. Daha büyük gecikmede kırpılan süre adım karşılığıyla HUD ve günlükte belirtilir. Ayrıntılar [saat sözleşmesinde](docs/ARCHITECTURE.md).
 
-## Mevcut Özellikler
+## Arena ve ortak çatışma özellikleri
 
 - **Dalga sistemi:** Dalga N'de `4 + 3N` zombi; dalgalar arasında 4 sn nefes arası. Her dalgada zombi canı, hızı ve hasarı artar. Aynı anda haritada en fazla 40 zombi.
 - **Zombi tipleri:**
@@ -51,7 +55,7 @@ Dalgalar bu sürümde geçici bir test senaryosudur. Uzun vadede kalıcı açık
 | E | Ambulansa bin / in |
 | Q | İmlecin olduğu yere el bombası at |
 | WASD / Ok tuşları / Orta tık sürükle | Kamerayı kaydır |
-| Fare tekerleği | Yakınlaştır / uzaklaştır (0,5×–2×) |
+| Fare tekerleği | Yakınlaştır / uzaklaştır (açık dünya 0,18×–2,6×, arena 0,5×–2×) |
 | M | Sesi aç / kapat |
 | Space | Taktiksel duraklatma / devam |
 | 1 / 2 / 3 / 4 | 1× / 2× / 4× / 8× |
@@ -66,7 +70,7 @@ Dalgalar bu sürümde geçici bir test senaryosudur. Uzun vadede kalıcı açık
 - **.NET 10 SDK** (hedef çatı `net10.0`).
 - Git.
 
-macOS’ta depo kökünden aşağıdaki komutları kullan. Bu makinede `godot-mono`, `/Applications/Godot_mono.app` uygulamasını çalıştırır.
+macOS’ta Godot 4.8 Mono uygulamasını Applications klasörüne taşı, .NET 10 SDK ve Git kur. Komut takma adı yoksa `godot-mono` yerine `/Applications/Godot_mono.app/Contents/MacOS/Godot` kullan. Depo kökünden aşağıdaki komutları kullan. Bu makinede `godot-mono`, `/Applications/Godot_mono.app` uygulamasını çalıştırır.
 
 ```sh
 godot-mono --version
@@ -74,7 +78,7 @@ dotnet build godot/AshesOfOrder.csproj
 godot-mono --path godot
 ```
 
-Windows'ta winget ile:
+Windows’ta Git kuruluysa PowerShell ile aşağıdaki paketleri kur. Winget farklı sürüm sunarsa Godot arşivinden 4.8 .NET sürümünü seç.
 
 ```powershell
 winget install -e --id GodotEngine.GodotEngine.Mono
@@ -84,14 +88,14 @@ winget install -e --id Microsoft.DotNet.SDK.10
 **Adımlar:**
 
 ```powershell
-git clone https://github.com/asdagraf/kiyi-duo.git
-cd kiyi-duo/godot
-dotnet build AshesOfOrder.csproj
+git clone --branch codex/v0.11-world-generation https://github.com/asdagraf/kiyi-duo.git
+cd kiyi-duo
+dotnet build godot/AshesOfOrder.csproj
 ```
 
 1. `dotnet build` çıktısında **0 Hata / 0 Uyarı** görmelisin.
 2. Godot 4.8 (.NET) editörünü aç → **Import** → `godot/project.godot` dosyasını seç.
-3. İlk açılışta Godot varlıkları içe aktarır ve `.godot/` klasörünü oluşturur. Ardından **F5** (ana sahne: `res://scenes/Main.tscn`).
+3. İlk açılışta Godot varlıkları içe aktarır ve `.godot/` klasörünü oluşturur. Ardından **F5** ile `res://scenes/County.tscn` sahnesini başlat.
 
 > Godot ".NET SDK not found" hatası verirse `dotnet` komutu PATH'te değildir. Kurulumdan sonra terminali veya Godot'yu yeniden başlat; gerekirse `C:\Program Files\dotnet` dizinini PATH'e ekle.
 
@@ -101,11 +105,26 @@ Depo kökünden derlemeden sonra çalıştır. Windows’ta `godot-mono` yerine 
 
 ```sh
 godot-mono --path godot -- --seed=42 --speed=2
+godot-mono --path godot res://scenes/Main.tscn
+godot-mono --headless --path godot res://tests/WorldTests.tscn
 godot-mono --headless --path godot res://tests/SimulationTests.tscn
+godot-mono --path godot --disable-vsync --max-fps 120 res://tests/CountyBenchmark.tscn -- --seed=42
 godot-mono --path godot --disable-vsync --max-fps 60 res://tests/RenderBenchmark.tscn -- --seed=42
 ```
 
-İlk komut kontrollü başlangıç açar. Varsayılan hız 1× ve varsayılan tohum açılışa bağlıdır. R verilen başlangıç parametrelerini yeniden kullanır. İkinci komut otomatik kontrolleri yürütür, hata durumunda 1 döndürür. Son komut gerçek oyunda hız başına üç saniye ölçer ve pencereyi kapatır. 30 ve 120 için FPS sınırını değiştir. Karşılaştırma sırasında oyuna müdahale etme.
+İlk iki komut açık dünyayı ve arenayı ayrı ayrı açar. Varsayılan hız 1×, açık dünya tohumu 42. R aynı dünyayı sıfırlar. WorldTests beş tohumla üretimi, sürüşü ve sahne kontrollerini, SimulationTests arena regresyonlarını sınar. Son iki komut sırasıyla açık dünyayı ve arenayı ölçer. CountyBenchmark satırının sonuna `--shots=/mevcut/klasör` eklersen dokuz bölge ve dünya haritası PNG olarak kaydedilir.
+
+## v0.11 performansı ve bilinen problemler
+
+Tohum 42 ile 2.375 bina, 33 yapı tipi ve 229.979 çevre detayı üretildi. Apple M3 üzerinde 1280×720, Metal, VSync kapalı ve 120 FPS sınırıyla iki ölçümde üretim 287–319 ms, başlangıç belleği 259–364 MiB oldu. Öndeki pencereyle tekrarda kırsal, şehir, orman ve hızlı kamera 120 FPS, zoom 119,2 FPS verdi. Yeni zemin oluşturulan 27 karenin en uzunu 9,68 ms sürdü. Beş tohumda şehir rotası 0,21–5,04 ms aldı. [Ölçüm koşulları](HANDOFF.md)
+
+- Bazı yol ve kavşak geometrileri bozuk. Şeritler kavşaklarda yanlış birleşiyor, çizgiler yer yer kesiliyor veya hizadan kayıyor. Bildirilen örnek Westbrook banliyösü, tohum 42, yaklaşık 146/275.
+- İlk ölçümde kırsalda tek kare 795 ms sürdü. Tekrarlanmadı, nedeni bilinmiyor. Windows doğrulaması bekliyor.
+- Bina çeşitliliği geliştirilmeli. İç mekânlar ve kalıcı zombi nüfusu henüz uygulanmadı.
+
+## Geliştirme yol haritası
+
+Planlanan sıra v0.11.1 dünya ve yol düzeltmeleri, v0.12 kalıcı zombi nüfusu, v0.13 zombi zekâsı ve v0.14 bireysel asker ve manga kontrolü. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
 
 ## Proje Mimarisi (Dosya Haritası)
 
@@ -115,7 +134,8 @@ Simülasyon düz C# sınıflarındadır. Main oyuncu girdisini ve çizimi yönet
 godot/
 ├── project.godot           Godot proje ayarları (ana sahne, 1280×720, assembly adı)
 ├── AshesOfOrder.csproj     .NET projesi (Godot.NET.Sdk 4.8.0, net10.0)
-├── scenes/Main.tscn        Ana oyun sahnesi, kamera, HUD (bilgi, dalga yazısı, minimap, duraklatma, oyun sonu kartı), ses
+├── scenes/County.tscn      Açık dünya giriş sahnesi
+├── scenes/Main.tscn        Arena ve ortak oyun sahnesi, kamera, HUD (bilgi, dalga yazısı, minimap, duraklatma, oyun sonu kartı), ses
 ├── tests/                  SimulationTests ve RenderBenchmark sahneleri ve test kodu
 └── scripts/
     ├── SimulationClock.cs   Sabit zaman, hız, iki duraklatma durumu ve gecikme sınırı
@@ -134,7 +154,8 @@ godot/
     ├── Effects.cs          Görsel efekt durumu: kıvılcımlar, halkalar, yer izleri
     ├── SynthAudio.cs       AudioStreamGenerator ile dosyasız sentetik ses ve sessize alma
     ├── Minimap.cs          Sağ alt köşedeki taktik minimap
-    ├── WorldMap.cs         24×24 karo harita, binalar/duvarlar, A* yol bulma ve görüş hattı
+    ├── world/              County, üretici, katalog, rota, piksel çizimleri ve atlas
+    ├── WorldMap.cs         Arena ve açık dünyada geçiş, A* ve görüş sorguları
     ├── IsoMath.cs          İzometrik dönüşümler (dünya ↔ ekran), karo ve derinlik yardımcıları
     └── CameraController.cs Kamera kaydırma, sürükleme ve fare noktasına yumuşak zoom
 ```
@@ -143,8 +164,4 @@ godot/
 
 Ortak talimatlar [AGENTS.md](AGENTS.md) içindedir. Oturum sonunda [HANDOFF.md](HANDOFF.md) güncellenir.
 
-- **Branch:** Yeni her özellik için `main`'den ayrı bir branch aç (`git switch -c feature/ozellik-adi`); `main`'e doğrudan commit atma, işi pull request ile birleştir.
-- **`.uid` dosyaları:** Godot her script için `Dosya.cs.uid` oluşturur. Bunları **her zaman commit'e dahil et**; sahneler script'lere bu kimliklerle bağlanır, eksik kalırsa diğer bilgisayarda referanslar kırılır.
-- **Derleme çıktıları:** `.godot/`, `.mono/`, `godot/bin/` ve `godot/obj/` `.gitignore` ile dışarıda tutulur; commit'e eklenmez. Godot ve `dotnet build` bunları her makinede yeniden oluşturur.
-- **Commit öncesi:** `dotnet build` çıktısının 0 hata / 0 uyarı olduğunu kontrol et ve oyunu Godot'da bir kez çalıştır.
-- **Satır sonları:** Windows'ta Git, LF → CRLF uyarısı verebilir; zararsızdır.
+Yeni işin tabanını seçerken [ekip rehberini](AGENTS.md) ve güncel devir kaydını birlikte kontrol et.

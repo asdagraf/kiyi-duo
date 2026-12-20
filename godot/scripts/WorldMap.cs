@@ -34,6 +34,17 @@ public sealed class WorldMap
     /// <summary>Haritanın kenarındaki yürünebilir karolar (zombi doğma noktaları).</summary>
     public IReadOnlyList<Vector2I> EdgeCells { get; }
 
+    public County? County { get; }
+    public int Size => County?.Size ?? N;
+    private readonly CountyPaths? _paths;
+
+    public WorldMap(County county)
+    {
+        County = county;
+        _paths = new CountyPaths(county);
+        EdgeCells = System.Array.Empty<Vector2I>();
+    }
+
     public WorldMap()
     {
         _astar.Region = new Rect2I(0, 0, N, N);
@@ -44,32 +55,32 @@ public sealed class WorldMap
         foreach (var o in Obstacles)
         {
             for (int x = o.X; x < o.X + o.W; x++)
-            for (int y = o.Y; y < o.Y + o.D; y++)
-            {
-                _height[x, y] = o.Height;
-                _color[x, y] = o.Color;
-                _windows[x, y] = o.Windows;
-                _astar.SetPointSolid(new Vector2I(x, y), true);
-            }
+                for (int y = o.Y; y < o.Y + o.D; y++)
+                {
+                    _height[x, y] = o.Height;
+                    _color[x, y] = o.Color;
+                    _windows[x, y] = o.Windows;
+                    _astar.SetPointSolid(new Vector2I(x, y), true);
+                }
         }
 
         var edges = new List<Vector2I>();
         for (int x = 0; x < N; x++)
-        for (int y = 0; y < N; y++)
-        {
-            bool edge = x == 0 || y == 0 || x == N - 1 || y == N - 1;
-            if (edge && _height[x, y] <= 0) edges.Add(new Vector2I(x, y));
-        }
+            for (int y = 0; y < N; y++)
+            {
+                bool edge = x == 0 || y == 0 || x == N - 1 || y == N - 1;
+                if (edge && _height[x, y] <= 0) edges.Add(new Vector2I(x, y));
+            }
         EdgeCells = edges;
     }
 
-    public static bool InMap(Vector2I c) => c.X >= 0 && c.Y >= 0 && c.X < N && c.Y < N;
-    public static bool InsideMap(Vector2 w) => w.X >= 0 && w.Y >= 0 && w.X < MapSize && w.Y < MapSize;
-    public static Vector2 ClampToMap(Vector2 w) =>
-        new(Mathf.Clamp(w.X, 0.01f, MapSize - 0.01f), Mathf.Clamp(w.Y, 0.01f, MapSize - 0.01f));
+    public bool InMap(Vector2I c) => c.X >= 0 && c.Y >= 0 && c.X < Size && c.Y < Size;
+    public bool InsideMap(Vector2 w) => w.X >= 0 && w.Y >= 0 && w.X < Size * T && w.Y < Size * T;
+    public Vector2 ClampToMap(Vector2 w) =>
+        new(Mathf.Clamp(w.X, 0.01f, Size * T - 0.01f), Mathf.Clamp(w.Y, 0.01f, Size * T - 0.01f));
 
-    public bool Solid(int x, int y) => InMap(new Vector2I(x, y)) && _height[x, y] > 0;
-    public bool Walkable(Vector2I c) => InMap(c) && _height[c.X, c.Y] <= 0;
+    public bool Solid(int x, int y) => InMap(new Vector2I(x, y)) && !Walkable(new Vector2I(x, y));
+    public bool Walkable(Vector2I c) => InMap(c) && (County != null ? !County.Blocked[County.Index(c.X, c.Y)] : _height[c.X, c.Y] <= 0);
     public bool Walkable(Vector2 w) => Walkable(WorldToCell(w));
 
     public float Height(int x, int y) => _height[x, y];
@@ -80,13 +91,30 @@ public sealed class WorldMap
     {
         best = new Vector2I(-1, -1);
         float bestD = float.MaxValue;
-        for (int x = 0; x < N; x++)
-        for (int y = 0; y < N; y++)
+        if (County != null)
         {
-            if (_height[x, y] > 0) continue;
-            float d = CellCenter(new Vector2I(x, y)).DistanceSquaredTo(w);
-            if (d < bestD) { bestD = d; best = new Vector2I(x, y); }
+            var center = WorldToCell(ClampToMap(w));
+            for (int r = 0; r < Size; r++)
+            {
+                for (int y = -r; y <= r; y++)
+                    for (int x = -r; x <= r; x += Mathf.Abs(y) == r ? 1 : 2 * r)
+                    {
+                        var cell = center + new Vector2I(x, y);
+                        if (!Walkable(cell)) continue;
+                        float distance = CellCenter(cell).DistanceSquaredTo(w);
+                        if (distance < bestD) { bestD = distance; best = cell; }
+                    }
+                if (bestD <= r * T * r * T) return true;
+            }
+            return best.X >= 0;
         }
+        for (int x = 0; x < N; x++)
+            for (int y = 0; y < N; y++)
+            {
+                if (_height[x, y] > 0) continue;
+                float d = CellCenter(new Vector2I(x, y)).DistanceSquaredTo(w);
+                if (d < bestD) { bestD = d; best = new Vector2I(x, y); }
+            }
         return best.X >= 0;
     }
 
@@ -103,6 +131,7 @@ public sealed class WorldMap
     {
         var result = new List<Vector2I>();
         if (!Walkable(from) || !Walkable(to)) return result;
+        if (_paths != null) return _paths.Find(from, to);
         foreach (Vector2I c in _astar.GetIdPath(from, to)) result.Add(c);
         return result;
     }

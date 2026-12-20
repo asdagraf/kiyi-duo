@@ -1,7 +1,9 @@
 # Ashes of Order
 
 **İzometrik hayatta kalma ve gerçek zamanlı strateji oyunu**<br>
-Çalışma adı · Ashes of Order  |  Alternatif · No Man’s Province  |  Prototip · v0.1 Son İkmal
+Çalışma adı · Ashes of Order  |  Alternatif · No Man’s Province  |  Güncel sürüm · v0.11 Redwood County
+
+Bu belge uzun vadeli vizyonu anlatır. Redwood County şu anda keşif ve ulaşım temellerini içerir. Çalışan özellikler [README](../README.md) içinde, planlanan sürümler [yol haritasında](ROADMAP.md).
 
 > İlk gün aynı çiftlikte konserve aradığın insan, 120. gün komşu yerleşimle sınır anlaşması imzalarken yanında oturan komutan olabilir.
 
@@ -327,17 +329,16 @@ Tasarım referansları arasında görsel ayrıntı için Project Zomboid, sürü
 
 ### Motor ve mimari
 
-v0.1, HTML Canvas ve JavaScript kullanır. Kalıcı motor için **Godot + C#** öne çıkan öneridir. Unity de değerlendirilmiştir. Karar henüz verilmedi. Motor denemesinde aynı küçük sahnenin macOS ve Windows üzerinde çalışması, piksel netliği, kalabalık hareketi ve ekip iş akışı karşılaştırılmalıdır.
+Aktif proje Godot 4.8 Mono, C# ve .NET 10 kullanır. HTML Canvas prototipi tarihsel referanstır.
 
 - Dünya simülasyonu, oyuncu komutları ve görüntüleme ayrı tutulmalı. Çok oyunculu mod ileride planlanıyor. Eşzamanlama ve zaman kontrolünün nasıl çalışacağı açık.
 - Parçalar hâlinde yüklenen harita, hiyerarşik yol bulma ve kalabalıklar için akış alanları araştırılacak.
 - Uzak sürülerin toplu simülasyondan bireysel simülasyona geçişinde toplam nüfus ve hareket yönü korunmalı.
 - Çevre çizimleri için sprite tabanlı üretim, karakterler için önceden çizilmiş veya render edilmiş kareler ile pixel art görünümlü 3D modeller denenebilir.
-- Motor değişiminde Duo’nun izlediği dosyalar, bağlama giren dosyalar ve görev tanımları da güncellenmeli.
 
-### Önerilen kilometre taşları
+### Tarihsel kilometre taşları
 
-Sıra bir geliştirme önerisidir. Tarih veya yayın taahhüdü içermez.
+Aşağıdaki ilk taslak, güncel sürüm sırasından önceki tasarım hedeflerini gösterir.
 
 | Sürüm | Odak | Başarı ölçütü |
 |---|---|---|

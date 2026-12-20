@@ -423,7 +423,7 @@ public sealed class Battle
         UpdateGrenades(dt);
         RemoveDeadZombies();
         Heal.UpdateHealing(dt, Soldiers);
-        Waves.AdvanceArena(dt, this);
+        if (Map.County == null) Waves.AdvanceArena(dt, this);
         UpdateCrates(dt);
         if (OverdriveLeft > 0f) OverdriveLeft = Mathf.Max(0f, OverdriveLeft - dt);
         AgeTracers(dt);
@@ -725,7 +725,7 @@ public sealed class Battle
 
     private Soldier? ResolveThrow(ref Vector2 target)
     {
-        target = WorldMap.ClampToMap(target);
+        target = Map.ClampToMap(target);
         Soldier? thrower = null;
         float best = float.MaxValue;
         foreach (var s in Soldiers)
@@ -815,7 +815,7 @@ public sealed class Battle
             float minD = pass == 0 ? CrateMinDistance : 3f * T, maxD = pass == 0 ? CrateMaxDistance : 99f * T;
             for (int tries = 0; tries < 80; tries++)
             {
-                var cell = new Vector2I(_rng.Next(N), _rng.Next(N));
+                var cell = new Vector2I(_rng.Next(Map.Size), _rng.Next(Map.Size));
                 if (!Map.Walkable(cell)) continue;
                 Vector2 p = CellCenter(cell);
                 float d = p.DistanceTo(squad);

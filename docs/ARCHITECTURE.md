@@ -1,6 +1,18 @@
-# v0.10 · Simülasyon ve zaman
+# v0.11 · Dünya, simülasyon ve zaman
 
-Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [Main.tscn](../godot/scenes/Main.tscn). [README](../README.md) dosya haritası ve çalıştırma komutlarını, [HANDOFF](../HANDOFF.md) son ölçümleri içerir.
+Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../godot/scenes/County.tscn), arena ve ortak sahne [Main.tscn](../godot/scenes/Main.tscn). [README](../README.md) dosya haritası ve çalıştırma komutlarını, [HANDOFF](../HANDOFF.md) son ölçümleri içerir.
+
+## Redwood County
+
+- [CountyGenerator](../godot/scripts/world/CountyGenerator.cs) tohumdan arazi, su, tarla, bölge, yol, parsel, yapı ve çevre ayrıntılarını üretir. Merkezler bir bölgesel şablon çevresinde değişir. İki bağlantı taraması yol ağını doğrular ve erişilemeyen cepleri rota hedeflerinden çıkarır.
+- [County](../godot/scripts/world/County.cs) tüm haritayı bellekte tutar. Karo başına dört tek baytlık dizi alanı vardır. 32×32 parçalar yapı indekslerini ve dekor kayıtlarını tutar. Planlardan kat, giriş, hasar, yön ve görünüm türetilir. Tekil karo ve dekor düğümleri yoktur.
+- [CountyView](../godot/scripts/world/CountyView.cs) görünür alanı ters projeksiyonla seçer. En çok 64 zemin dokusu ve tür, varyasyon, yön başına bir piksel çizimi saklar. Atlas ve mini harita aynı üstten görünümü kullanır. Birimler duvar kenarlarına göre sıralanır, örten yapılar ve ağaçlar saydamlaşır.
+- [CountyPaths](../godot/scripts/world/CountyPaths.cs) komşuları gerektiğinde hesaplar. Ağırlıklı A* yolları tercih eder ve çapraz köşeleri kesmez. En kısa yol garantisi yoktur. İki tamsayı dizisi rota çağrıları arasında paylaşılır. Arama tek iş parçacığında çalışır.
+- Battle yalnız arenada AdvanceArena çağırır. Açık dünyada dalga ikmali ve otomatik zombi doğuşu yoktur. Geliştirici ışınlaması oyun akarken doğrudan durum değiştirir ve tekrar kaydının kapsamı dışındadır.
+
+### Yol incelemesi
+
+`CountyGenerator.Road` yol yüzeyini ve `Stripe` işaretlerini üretir. `CountyView.Tile` çizgileri piksele çevirir, `Ground` sonucu parça dokusunda saklar. Bağlantı taraması geçilebilir karoları doğrular. Şeritlerin görsel sürekliliği ayrıca incelenmelidir.
 
 ## Bir görüntü karesi
 
@@ -34,7 +46,7 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [Main.tscn](../go
 
 ## Çatışma ve sunum sınırları
 
-- [WorldMap](../godot/scripts/WorldMap.cs) 24×24 kare, sekiz engel tanımı, Godot AStarGrid2D ve görüş örneklemesi içerir. Zombi yoluna ilk hücrenin merkezi eklenmez. Arka zombi iterken öncünün geri yürüyüp kilitlenmesi böyle önlenir. Duvar köşesini kesmeyen ilk A* komşusu kullanılır.
+- [WorldMap](../godot/scripts/WorldMap.cs) arenada 24×24 kare, sekiz engel tanımı, Godot AStarGrid2D ve görüş örneklemesi içerir. Zombi yoluna ilk hücrenin merkezi eklenmez. Arka zombi iterken öncünün geri yürüyüp kilitlenmesi böyle önlenir. Duvar köşesini kesmeyen ilk A* komşusu kullanılır.
 - Sürücü dışarıda asker varken hedef alınmaz. Dışarıda yaşayan asker kalmazsa zombi ambulansın konumuna ilerler. Gövde yarıçapı artı saldırı menzilinin yarısı içinde sürücüye normal yakın dövüş hasarını verir. Sürücü ölünce araç durur. Araç için ayrı can sistemi eklenmedi.
 - [WaveDirector.AdvanceArena](../godot/scripts/Waves.cs) dalga geçişi, otomatik tedavi takviyesi ve sandık düşüşünü bir araya getirir. Arena hâlâ Battle içindeki doğum ve HUD içindeki dalga verilerine bağlıdır. Kalıcı dünya geçişinde bu bağlantılar da değişecek.
 - Ses akışı ilk atıştan önce hazırlanır. Aynı ses türü gerçek zamanda 30 ms, isabet ve ölüm 55 ms aralıkla sınırlandırılır. Aynı anda en fazla 16 ses, 256 kıvılcım, 32 halka ve 30 iz tutulur. Önemli bomba olayları ayrı ses türleridir. Penceresiz Dummy sürücüsünde oynatıcı açılmaz.
@@ -44,4 +56,4 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [Main.tscn](../go
 
 Ayrışma her adımda Z(Z−1)/2 çift tarar. 40 zombi için 780, 1.000 için teorik 499.500 karşılaştırmadır. Hedef arama, saçma ve görüş sorguları ek tarama gerektirir. Rotalar genellikle 0,5–0,9 saniyede yenilenir. Dört kişilik slot araması en çok 24 permütasyonu dener.
 
-Zemin, binalar, sıralama ve mini harita her kare yenilenir. 576 karo ve 40 aktif zombi sınırıyla ölçülen sonuçları açık dünyaya genellememek gerekir. Bir sonraki ölçek deneyi yakınlık dizinini, rota bütçesini, çizilen bölgeyi ve kare başına bellek tahsisini ayrı ölçmelidir.
+Arenada zemin, binalar, sıralama ve mini harita her kare yenilenir. 576 karo ve 40 aktif zombi sınırıyla ölçülen sonuçları açık dünyaya genellememek gerekir. Bir sonraki ölçek deneyi yakınlık dizinini, rota bütçesini, çizilen bölgeyi ve kare başına bellek tahsisini ayrı ölçmelidir.

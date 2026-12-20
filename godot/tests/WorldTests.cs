@@ -92,6 +92,18 @@ public partial class WorldTests : Node
         await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         var battle = game.CurrentBattle;
         var world = battle.Map.County!;
+        if (DisplayServer.GetName() != "headless")
+        {
+            float initial = battle.Heal.Facing;
+            for (int degree = 0; degree < 360; degree += 3)
+            {
+                battle.Heal.Facing = Mathf.DegToRad(degree);
+                game.QueueRedraw();
+                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            }
+            battle.Heal.Facing = initial;
+            GD.Print("Rendered 120 vehicle headings");
+        }
         var bridge = world.Sites[7].Cell;
         void Press(Key key)
         {

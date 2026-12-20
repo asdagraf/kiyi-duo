@@ -327,6 +327,7 @@ public sealed class Battle
         Soldiers.Remove(s);
         s.Waypoints.Clear();
         Heal.Driver = s;
+        s.Position = Heal.Position;
         if (Boarding == s) Boarding = null;
     }
 
@@ -404,6 +405,7 @@ public sealed class Battle
         foreach (var z in Zombies) z.PreviousPosition = z.Position;
         Heal.PreviousPosition = Heal.Position;
         Heal.UpdateMovement(dt);
+        if (Heal.Driver is Soldier driver) driver.Position = Heal.Position;
         UpdateRamming();
         UpdateBoarding(dt);
 
@@ -428,6 +430,11 @@ public sealed class Battle
 
         Soldiers.RemoveAll(s => !s.Alive);
         if (Boarding != null && !Boarding.Alive) Boarding = null;
+        if (Heal.Driver is { Alive: false })
+        {
+            Heal.Driver = null;
+            Heal.Stop();
+        }
         if (SquadDown) Commands.Clear();
         return !SquadDown;
     }
@@ -459,12 +466,20 @@ public sealed class Battle
                 float d = z.Position.DistanceSquaredTo(s.Position);
                 if (d < best) { best = d; target = s; }
             }
-            if (target == null) continue;
+            // Dışarıda asker kalmazsa hareketli ambulansa yaklaş, gövde sınırından sürücüye saldır.
+            if (target == null && Heal.Driver is { Alive: true } driver)
+            {
+                target = driver;
+                best = z.Position.DistanceSquaredTo(Heal.Position);
+            }
+            if (target == null) { z.Target = null; continue; }
             bool retarget = target != z.Target;
             z.Target = target;
             float dist = Mathf.Sqrt(best);
 
-            float reach = z.Stats.Reach;
+            float reach = target == Heal.Driver
+                ? HealStation.BodyRadius + z.Stats.Reach * 0.5f
+                : z.Stats.Reach;
             if (dist <= reach)
             {
                 target.Hp -= z.Stats.Dps * dt;
@@ -504,8 +519,9 @@ public sealed class Battle
         Vector2I to = Map.WalkableCellOf(target.Position);
         List<Vector2I> path = Map.FindPath(from, to);
         z.Waypoints.Clear();
-        foreach (Vector2I c in path) z.Waypoints.Add(CellCenter(c));
-        TrimStart(z);
+        // İlk nokta kendi karomuz. Merkeze geri yürümek arkadaki zombiyle
+        // karşılıklı itişe girer. A* köşe kesmeyen ilk komşuyu zaten doğruladı.
+        for (int i = 1; i < path.Count; i++) z.Waypoints.Add(CellCenter(path[i]));
     }
 
     // Zombiler birbirini ve askerleri yumuşakça iter (askerler zombilerle bloklanmaz).

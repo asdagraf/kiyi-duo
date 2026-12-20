@@ -23,6 +23,7 @@ public sealed class HealStation
     public const float BodyRadius = 24f;           // birimler bu mesafeden yakına giremez
 
     public Vector2 Position;
+    public Vector2 PreviousPosition;
     public float Facing;                           // dünya açısı (radyan)
     public float CurrentSpeed { get; private set; }
     public readonly List<Vector2> Waypoints = new();
@@ -37,7 +38,7 @@ public sealed class HealStation
 
     public HealStation(Vector2 position)
     {
-        Position = position;
+        PreviousPosition = Position = position;
     }
 
     public void Refill() => Stock += RefillPerWave;

@@ -1,0 +1,47 @@
+# v0.10 · Simülasyon ve zaman
+
+Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [Main.tscn](../godot/scenes/Main.tscn). [README](../README.md) dosya haritası ve çalıştırma komutlarını, [HANDOFF](../HANDOFF.md) son ölçümleri içerir.
+
+## Bir görüntü karesi
+
+1. [Main](../godot/scripts/Main.cs) ve [TimeHud](../godot/scripts/TimeHud.cs) tuşları ve düğmeleri işler. Fare hedefi kamera dönüşümünün tersi ve IsoMath ile dünya koordinatına çevrilir. [PointerOrders](../godot/scripts/PointerOrders.cs) basış ve sürüklemeyi izler. Duraklatmada son konum bırakıldığında veya devam edilirken tek emir olur.
+2. Main monoton Godot saatinden geçen gerçek süreyi alır. [SimulationClock](../godot/scripts/SimulationClock.cs) bu süreyi adım biriminde biriktirir. Godot Engine.TimeScale değiştirilmez. Kamera ve arayüz hız çarpanından bağımsızdır.
+3. Her tam adım için [Battle.Step](../godot/scripts/Battle.cs) çağrılır. Önce tick numarası artar ve önceki olaylar temizlenir. Sonra [CommandQueue](../godot/scripts/CommandQueue.cs) o numaralı emirleri giriş sırasıyla uygular. Hareketten önce birim ve araç konumları çizim için saklanır.
+4. Ambulans, çarpma, binme, askerler, zombi takibi, ayrışma, ateş, bombalar, ölü zombiler, tedavi, arena, sandıklar ve kayıplar işlenir. Main her adımın olaylarını bir sonraki adım başlamadan Effects ve SynthAudio’ya verir. Böylece ilk adımda üretilen GrenadeThrown aynı karedeki diğer adımlarda kaybolmaz.
+5. Main HUD ve görsel efektleri günceller. Birim ve araçların önceki ve güncel konumu kalan adım kesriyle çizimde harmanlanır. Simülasyon bu ara konumu okumaz. Mini harita son simülasyon durumunu gösterir. Kamera ve çizim taktiksel duraklatmada çalışır.
+
+## Saat sözleşmesi
+
+| Durum | Davranış |
+|---|---|
+| Normal | Her dünya adımında dt = 1/60 sn. Oyun süresi Tick / 60. Hızlar 60, 120, 240 ve 480 adım/gerçek saniye hedefler. |
+| Kesirli süre | Krediye gerçek saniye × 60 × hız eklenir. Adım kesri hız değişiminde korunur. |
+| Uzun kare | Kare başına en fazla 32 adım işlenir. Sonraki kareye en fazla 480 tam adım ve kesir devreder. Yetişene kadar görsel ara değer 1 ile sınırlanır. |
+| Sınır aşımı | Fazla gerçek süre tam adım karşılığıyla DiscardedTicks’e eklenir ve HUD ile günlükte gösterilir. Tick numaraları sıçramaz. Emir atlanmaz. Sürekli aşırı yükte oyun gerçek zamandan geri kalır. 8× için kuramsal alt sınır 15 FPS’dir. |
+| Taktiksel duraklatma | Birikmiş süre ve kesir donar. Yeni süre eklenmez. Emir kabul edilir. Seçili hız korunur veya oyuncu tarafından değiştirilebilir. |
+| Menü | Taktiksel durumu saklar. Dünya emirlerini ve hız değişimini engeller. Menü kapandığında önceki duruma döner. |
+| Yenilgi ve R | Son askerin ölümü Step sonucunu false yapar. Aynı karede yeni adım çalışmaz. Gelecek emirler temizlenir. R ana sahneyi, saati ve kuyruğu yeniden kurar. |
+
+Örneğin 8× hızda iki saniyelik gecikme 960 adım eder. İlk karede 32 işlenir, 480 bekler ve 448 adımlık süre kırpılır. Test bunu ve kırpma sonrasında 40. adım emrinin çalıştığını sınar.
+
+## Tekrarlanabilirlik
+
+`Battle.Queue(order, atTick)` bir sonraki veya ileri tarihli adıma emir koyar. Geçmiş numaralar reddedilir. Aynı adımda önce E sonra sürüş verilirse anında binen sürücü sürüşü yapabilir. Uzağa yürüyen asker henüz süremez. Son geçerli rota öncekinin yerini alır. Hedef işaretleri bir emir isteğidir. Bomba menzili o andaki atıcıya göre gösterilir ve emir uygulanırken tekrar hesaplanır.
+
+`-- --seed=42 --speed=2` ile başlangıç tekrarlanabilir. Varsayılan tohum açılışta üretilir ve günlüğe yazılır. Battle kendi System.Random örneğine sahiptir. Görsel ve işitsel çeşitlilik ayrı tohumlu akışlar kullanır. Görsel seyrelme, ses sürücüsü veya kamera hareketi simülasyon akışını tüketmez.
+
+[SimulationTests](../godot/tests/SimulationTests.cs) 48 saniyelik emir dizisinde her adımın konumlarını, rotalarını, canlarını, hız ve stok değerlerini, dalga ve nesne durumlarını, olay sırası ve alanlarını ikili olarak karşılaştırır. Bu denetim aynı program ve çalışma ortamındaki tekrar içindir. Her işletim sistemi ve motor sürümü arasında aynı kayan nokta sonucunu garanti etmez. Kayıt biçimi, kalıcı birim kimlikleri ve ağ protokolü henüz yok.
+
+## Çatışma ve sunum sınırları
+
+- [WorldMap](../godot/scripts/WorldMap.cs) 24×24 kare, sekiz engel tanımı, Godot AStarGrid2D ve görüş örneklemesi içerir. Zombi yoluna ilk hücrenin merkezi eklenmez. Arka zombi iterken öncünün geri yürüyüp kilitlenmesi böyle önlenir. Duvar köşesini kesmeyen ilk A* komşusu kullanılır.
+- Sürücü dışarıda asker varken hedef alınmaz. Dışarıda yaşayan asker kalmazsa zombi ambulansın konumuna ilerler. Gövde yarıçapı artı saldırı menzilinin yarısı içinde sürücüye normal yakın dövüş hasarını verir. Sürücü ölünce araç durur. Araç için ayrı can sistemi eklenmedi.
+- [WaveDirector.AdvanceArena](../godot/scripts/Waves.cs) dalga geçişi, otomatik tedavi takviyesi ve sandık düşüşünü bir araya getirir. Arena hâlâ Battle içindeki doğum ve HUD içindeki dalga verilerine bağlıdır. Kalıcı dünya geçişinde bu bağlantılar da değişecek.
+- Ses akışı ilk atıştan önce hazırlanır. Aynı ses türü gerçek zamanda 30 ms, isabet ve ölüm 55 ms aralıkla sınırlandırılır. Aynı anda en fazla 16 ses, 256 kıvılcım, 32 halka ve 30 iz tutulur. Önemli bomba olayları ayrı ses türleridir. Penceresiz Dummy sürücüsünde oynatıcı açılmaz.
+- Normal pencere kapanışında oynatıcı durur ve miksin tamamlanması için 150 ms tanınır. Sahne çıkışında ses referansları bırakılır. Motorun grafik modundaki zorunlu `--quit-after` çıkışı pencere kapanış yolunu atlayabilir. [RenderBenchmark](../godot/tests/RenderBenchmark.cs) normal pencere kapanışını kullanır.
+
+## Ölçek sınırları
+
+Ayrışma her adımda Z(Z−1)/2 çift tarar. 40 zombi için 780, 1.000 için teorik 499.500 karşılaştırmadır. Hedef arama, saçma ve görüş sorguları ek tarama gerektirir. Rotalar genellikle 0,5–0,9 saniyede yenilenir. Dört kişilik slot araması en çok 24 permütasyonu dener.
+
+Zemin, binalar, sıralama ve mini harita her kare yenilenir. 576 karo ve 40 aktif zombi sınırıyla ölçülen sonuçları açık dünyaya genellememek gerekir. Bir sonraki ölçek deneyi yakınlık dizinini, rota bütçesini, çizilen bölgeyi ve kare başına bellek tahsisini ayrı ölçmelidir.

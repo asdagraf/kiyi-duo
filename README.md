@@ -1,16 +1,24 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.9**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.10 · Simulation & Time Foundation**
 
 ## Proje Özeti
 
 Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangayı yönettiğin izometrik bir hayatta kalma ve gerçek zamanlı strateji oyunu.
 
-Şu anki **v0.9**, oyunun çatışma çekirdeğini sınayan tek haritalık bir **dikey kesit**. Oyuncu 24×24 karoluk izometrik bir harita üzerinde 4 kişilik mangayı ve sürülebilir bir ambulansı yönetir, giderek zorlaşan zombi dalgalarına karşı hayatta kalmaya çalışır.
+Şu anki **v0.10**, oyunun çatışma çekirdeğini sınayan tek haritalık bir **dikey kesit**. Oyuncu 24×24 karoluk izometrik bir harita üzerinde 4 kişilik mangayı ve sürülebilir bir ambulansı yönetir, giderek zorlaşan zombi dalgalarına karşı hayatta kalmaya çalışır.
 
-**Sonraki hedef:** Bu çatışma çekirdeğini tek arenadan çıkarıp **açık dünya** yapısına taşımak: kesintisiz bölge haritası, keşif ve operasyonlar, yerleşim/konvoy, komşu topluluklar.
+Dalgalar bu sürümde geçici bir test senaryosudur. Uzun vadede kalıcı açık dünya, keşif, ikmal seferleri, yerleşim ve konvoylar hedefleniyor. [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
+
+## v0.10 ile zaman kontrolü
+
+- Simülasyon saniyede 60 sabit adımla çalışır. 1×, 2×, 4× ve 8× hızları sağ üst panelden veya sırasıyla 1, 2, 3 ve 4 tuşlarından seçilir. Kamera, ses ve arayüz gerçek zamanda çalışır.
+- Space veya **Duraklat** ile zamanı dondur. Yürüme, ambulansa binme/inme, sürüş ve bomba emirleri verebilirsin. Dünya hedefleri kamera hareketinden etkilenmez. **Devam** ile seçilen hız korunur.
+- Bekleyen emirler ilk adımda verildikleri sırayla denenir. E ile binip ardından sağ tıklarsan sürüş için o anda sürücü gerekir. Uzaktan biniş henüz tamamlanmadıysa sürüşü sonradan ver. Birden fazla hareket emrinde son geçerli hedef kullanılır. Tek bir sürükleme duraklatmada tek hedef bırakır.
+- Esc veya P menüyü açar. Menüde taktik emirler ve hız değişiklikleri kapalıdır. Menüden önce taktiksel duraklatma açıksa geri döndüğünde açık kalır. R bekleyen emirleri de sıfırlar.
+- Render karesi başına en fazla 32 adım işlenir. Kalan süre 480 tam adıma kadar devreder. Daha büyük gecikmede kırpılan süre adım karşılığıyla HUD ve günlükte belirtilir. Ayrıntılar [saat sözleşmesinde](docs/ARCHITECTURE.md).
 
 ## Mevcut Özellikler
 
@@ -23,7 +31,7 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
   - *2× Piyade:* 230 menzil, 25 hasar, 0,9 sn atış aralığı.
   - *1× Pompalı:* 135 menzil, tek atışta koniye 5 saçma (her biri 15 hasar), 1,35 sn.
   - *1× Keskin Nişancı:* 420 menzil, 95 hasar, 2,1 sn; önce Tank'ları, sonra en yüksek canlı hedefi seçer.
-- **Ambulans:** Bir asker biner (3 karo içindeyse hemen, uzaksa yürüyerek), A* ile sürülür (155 hız, yumuşak dönüş). Dururken çevresindeki 1,7 karoluk yeşil çemberde askerleri ortak **tedavi stoğundan** iyileştirir (25 HP/sn; stok 250 ile başlar, her dalga +75). 90 hızın üstünde zombileri ezer: 35–55 hasar ve fırlatma. İçerideki sürücü hedef alınmaz, ateş etmez ve bomba hasarı almaz.
+- **Ambulans:** Bir asker biner (3 karo içindeyse hemen, uzaksa yürüyerek), A* ile sürülür (155 hız, yumuşak dönüş). Dururken çevresindeki 1,7 karoluk yeşil çemberde askerleri ortak **tedavi stoğundan** iyileştirir (25 HP/sn; stok 250 ile başlar, her dalga +75). 90 hızın üstünde zombileri ezer: 35–55 hasar ve fırlatma. Dışarıda asker varken sürücü korunur. Tek başına kalırsa zombiler aracı takip eder ve gövdeye yaklaşınca sürücüye hasar verir. Sürücü ateş etmez ve bomba hasarı almaz.
 - **İkmal sandıkları:** Her dalganın başında mangadan 5–10 karo uzağa bir sandık düşer (en fazla 2 aktif). Asker veya sürücülü ambulans 1,2 karo yaklaşınca toplanır.
   - *Sağlık (beyaz/yeşil):* tedavi stoğuna +100 HP.
   - *Mühimmat (turuncu/altın):* 12 sn **Overdrive** (+%35 ateş hızı).
@@ -41,11 +49,13 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 | Sol tık | Mangayı tıklanan noktaya yürüt (basılı tutup sürükleyerek yönlendir) |
 | Sağ tık | Ambulansı sür (yalnızca içinde sürücü varken; basılı tutup sürükleyebilirsin) |
 | E | Ambulansa bin / in |
-| Q / Space | İmlecin olduğu yere el bombası at |
+| Q | İmlecin olduğu yere el bombası at |
 | WASD / Ok tuşları / Orta tık sürükle | Kamerayı kaydır |
 | Fare tekerleği | Yakınlaştır / uzaklaştır (0,5×–2×) |
 | M | Sesi aç / kapat |
-| Esc / P | Duraklat / devam et |
+| Space | Taktiksel duraklatma / devam |
+| 1 / 2 / 3 / 4 | 1× / 2× / 4× / 8× |
+| Esc / P | Menüye gir / geri dön |
 | R | Oyunu tamamen yeniden başlat |
 
 ## Kurulum ve Çalıştırma
@@ -55,6 +65,14 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 - **Godot 4.8 stable, .NET sürümü** (C# destekli "Mono/.NET" indirmesi; standart sürüm C# projesini çalıştıramaz). Proje `Godot.NET.Sdk/4.8.0` kullanır.
 - **.NET 10 SDK** (hedef çatı `net10.0`).
 - Git.
+
+macOS’ta depo kökünden aşağıdaki komutları kullan. Bu makinede `godot-mono`, `/Applications/Godot_mono.app` uygulamasını çalıştırır.
+
+```sh
+godot-mono --version
+dotnet build godot/AshesOfOrder.csproj
+godot-mono --path godot
+```
 
 Windows'ta winget ile:
 
@@ -77,16 +95,33 @@ dotnet build AshesOfOrder.csproj
 
 > Godot ".NET SDK not found" hatası verirse `dotnet` komutu PATH'te değildir. Kurulumdan sonra terminali veya Godot'yu yeniden başlat; gerekirse `C:\Program Files\dotnet` dizinini PATH'e ekle.
 
+## Tekrar ve testler
+
+Depo kökünden derlemeden sonra çalıştır. Windows’ta `godot-mono` yerine Godot 4.8 .NET konsol çalıştırıcısının yolunu kullan.
+
+```sh
+godot-mono --path godot -- --seed=42 --speed=2
+godot-mono --headless --path godot res://tests/SimulationTests.tscn
+godot-mono --path godot --disable-vsync --max-fps 60 res://tests/RenderBenchmark.tscn -- --seed=42
+```
+
+İlk komut kontrollü başlangıç açar. Varsayılan hız 1× ve varsayılan tohum açılışa bağlıdır. R verilen başlangıç parametrelerini yeniden kullanır. İkinci komut otomatik kontrolleri yürütür, hata durumunda 1 döndürür. Son komut gerçek oyunda hız başına üç saniye ölçer ve pencereyi kapatır. 30 ve 120 için FPS sınırını değiştir. Karşılaştırma sırasında oyuna müdahale etme.
+
 ## Proje Mimarisi (Dosya Haritası)
 
-Simülasyon düz C# sınıflarındadır (düğüm değil); `Main` girdiyi alır, simülasyonu ilerletir ve her şeyi çizer.
+Simülasyon düz C# sınıflarındadır. Main oyuncu girdisini ve çizimi yönetir. SimulationClock zamanı, Battle ise dünya durumunu ilerletir.
 
 ```
 godot/
 ├── project.godot           Godot proje ayarları (ana sahne, 1280×720, assembly adı)
 ├── AshesOfOrder.csproj     .NET projesi (Godot.NET.Sdk 4.8.0, net10.0)
-├── scenes/Main.tscn        Tek sahne: Main, kamera, HUD (bilgi, dalga yazısı, minimap, duraklatma, oyun sonu kartı), ses
+├── scenes/Main.tscn        Ana oyun sahnesi, kamera, HUD (bilgi, dalga yazısı, minimap, duraklatma, oyun sonu kartı), ses
+├── tests/                  SimulationTests ve RenderBenchmark sahneleri ve test kodu
 └── scripts/
+    ├── SimulationClock.cs   Sabit zaman, hız, iki duraklatma durumu ve gecikme sınırı
+    ├── CommandQueue.cs      Tick ve giriş sırasına göre dünya emirleri
+    ├── PointerOrders.cs     Tıklama ve sürüklemenin emirlere dönüştürülmesi
+    ├── TimeHud.cs           Zaman, durum, hız düğmeleri ve bekleyen emir sayısı
     ├── Main.cs             Girdi, simülasyon döngüsü, derinlik sıralı izometrik çizim, efekt çizimi ve HUD
     ├── Battle.cs           Çatışma simülasyonu: manga emirleri, zombi takibi, ateş, ambulans sürüşü/çarpması, sandıklar, el bombası
     ├── Units.cs            Unit / Soldier / Zombie birimleri ve mermi izi (Tracer)
@@ -95,7 +130,7 @@ godot/
     ├── HealStation.cs      Sürülebilir ambulans: hareket, sürücü ve mobil tedavi stoğu
     ├── SupplyCrate.cs      İkmal sandığı ve tipleri (Sağlık, Mühimmat)
     ├── Grenade.cs          Uçuştaki el bombası (parabolik yay, iniş zamanı)
-    ├── BattleEvent.cs      Simülasyonun her karede ürettiği olaylar (efekt ve ses tetikleyicisi)
+    ├── BattleEvent.cs      Simülasyonun her adımda ürettiği olaylar (efekt ve ses tetikleyicisi)
     ├── Effects.cs          Görsel efekt durumu: kıvılcımlar, halkalar, yer izleri
     ├── SynthAudio.cs       AudioStreamGenerator ile dosyasız sentetik ses ve sessize alma
     ├── Minimap.cs          Sağ alt köşedeki taktik minimap
@@ -105,6 +140,8 @@ godot/
 ```
 
 ## Ekip Çalışma Notları
+
+Ortak talimatlar [AGENTS.md](AGENTS.md) içindedir. Oturum sonunda [HANDOFF.md](HANDOFF.md) güncellenir.
 
 - **Branch:** Yeni her özellik için `main`'den ayrı bir branch aç (`git switch -c feature/ozellik-adi`); `main`'e doğrudan commit atma, işi pull request ile birleştir.
 - **`.uid` dosyaları:** Godot her script için `Dosya.cs.uid` oluşturur. Bunları **her zaman commit'e dahil et**; sahneler script'lere bu kimliklerle bağlanır, eksik kalırsa diğer bilgisayarda referanslar kırılır.

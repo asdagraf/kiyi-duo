@@ -34,6 +34,14 @@ public sealed class WaveDirector
 
     private float _spawnTimer;
 
+    // Geçici arena senaryosunun doğum ve ikmal kuralları burada birleşir.
+    public void AdvanceArena(float dt, Battle battle)
+    {
+        bool before = InBreather;
+        if (Update(dt, battle.Zombies.Count, battle.TrySpawnZombie)) battle.Heal.Refill();
+        if (before && !InBreather) battle.TryDropCrate();
+    }
+
     public static int WaveSize(int wave) => 4 + 3 * wave;
     private static float SpawnInterval(int wave) => Mathf.Max(0.35f, 1.1f - 0.08f * wave);
     private static float SpeedScale(int wave) => Mathf.Min(1.5f, 1f + 0.06f * (wave - 1));

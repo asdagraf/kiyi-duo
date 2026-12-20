@@ -60,6 +60,7 @@ public partial class Main : Node2D
     private int _site;
     private static int? _newSeed;
     internal CameraController Camera => _camera;
+    internal string? HoverBuilding => _county?.Inspect(GetGlobalMousePosition());
     internal int VisibleChunks => _county?.ChunkCount ?? 0;
     private Battle _battle = null!;
     private readonly List<(float Depth, int Kind, int Index)> _drawList = new();
@@ -122,19 +123,19 @@ public partial class Main : Node2D
             seed = _newSeed ?? seed;
             ulong begin = Time.GetTicksUsec();
             var data = CountyGenerator.Generate(seed);
-            GD.Print($"Redwood County seed={seed} generation={(Time.GetTicksUsec()-begin)/1000}ms buildings={data.Buildings.Count}");
+            GD.Print($"Redwood County seed={seed} generation={(Time.GetTicksUsec() - begin) / 1000}ms buildings={data.Buildings.Count}");
             _map = new WorldMap(data);
             _county = new CountyView(data);
             _minimap.CountyMap = _county.Map;
             _atlas = new Atlas();
             GetNode<CanvasLayer>("HUD").AddChild(_atlas);
-            _atlas.Setup(data,_county.Map);
+            _atlas.Setup(data, _county.Map);
             _camera.WorldLimit = data.Size * T;
             _camera.MinZoom = .18f;
             _camera.MaxZoom = 2.6f;
             TextureFilter = TextureFilterEnum.Nearest;
             start = data.Start;
-            heal = start + new Vector2I(2,0);
+            heal = start + new Vector2I(2, 0);
         }
         else _map = new WorldMap();
         _battle = new Battle(_map, start, heal, seed);
@@ -168,7 +169,7 @@ public partial class Main : Node2D
     internal void Visit(int index)
     {
         var world = _map.County!;
-        _site = (index+world.Sites.Count)%world.Sites.Count;
+        _site = (index + world.Sites.Count) % world.Sites.Count;
         _follow = false;
         _camera.Position = Iso(CellCenter(world.Sites[_site].Cell));
     }
@@ -176,55 +177,67 @@ public partial class Main : Node2D
     private bool Explore(InputEvent e)
     {
         if (_atlas == null || _time.MenuOpen) return false;
-        if (e is InputEventKey { Pressed:true, Echo:false } key)
+        if (e is InputEventKey { Pressed: true, Echo: false } key)
         {
-            switch(key.PhysicalKeycode)
+            switch (key.PhysicalKeycode)
             {
-                case Key.Tab: case Key.F1:
+                case Key.Tab:
+                case Key.F1:
                     EndPointerOrders();
+                    GetNode<CanvasLayer>("HUD").Visible = true;
                     _atlas.Debug = !_atlas.Debug;
                     _atlas.Expanded = false;
                     return true;
                 case Key.G when _atlas.Debug:
                     EndPointerOrders();
+                    GetNode<CanvasLayer>("HUD").Visible = true;
                     _atlas.Expanded = !_atlas.Expanded;
                     return true;
                 case Key.Escape when _atlas.Expanded: _atlas.Expanded = false; return true;
-                case Key.X when _atlas.Debug: Visit(_site+1); return true;
-                case Key.Z when _atlas.Debug: Visit(_site-1); return true;
+                case Key.X when _atlas.Debug: Visit(_site + 1); return true;
+                case Key.Z when _atlas.Debug: Visit(_site - 1); return true;
                 case Key.N when _atlas.Debug:
                     _newSeed = unchecked((int)Time.GetTicksUsec());
                     _restarting = true;
                     GetTree().ReloadCurrentScene();
                     return true;
-                case Key.H when _atlas.Debug:
+                case Key.H when _atlas.Debug && !_atlas.Expanded:
                     var hud = GetNode<CanvasLayer>("HUD");
                     hud.Visible = !hud.Visible;
                     return true;
                 case Key.C:
                     _follow = false;
-                    _camera.Position = Iso(_battle.Soldiers.Count>0?_battle.SquadCenter():VehiclePosition);
+                    _camera.Position = Iso(_battle.Soldiers.Count > 0 ? _battle.SquadCenter() : VehiclePosition);
                     return true;
                 case Key.V: _follow = !_follow; return true;
             }
         }
         if (!_atlas.Expanded) return false;
-        if (e is InputEventMouseButton { Pressed:true } click && _atlas.Pick(click.Position,out var cell))
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click && _atlas.Pick(click.Position, out var cell))
         {
             _follow = false;
             _camera.Position = Iso(CellCenter(cell));
             if (click.ButtonIndex == MouseButton.Right && _time.CanOrder && !_time.Paused)
             {
                 var target = _map.WalkableCellOf(CellCenter(cell));
-                var van = _map.WalkableCellOf(CellCenter(target+new Vector2I(2,0)));
+                var van = target;
+                foreach (var offset in new[] { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up })
+                    if (_map.Walkable(target + offset) && _map.Walkable(target + offset * 2)) { van = target + offset * 2; break; }
+                if (van == target)
+                    foreach (var offset in new[] { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up })
+                        if (_map.Walkable(target + offset)) { van = target + offset; break; }
+                if (van == target) return true;
+                if (_battle.Boarding != null) _battle.ToggleBoard();
+                _pointer.ClearMarkers();
+                _grenadeOrder = null;
                 _battle.Commands.Clear();
                 _battle.Heal.Stop();
                 _battle.Heal.Position = _battle.Heal.PreviousPosition = CellCenter(van);
-                if (_battle.Heal.Driver is Soldier driver) driver.Position = CellCenter(van);
-                foreach(var soldier in _battle.Soldiers)
+                if (_battle.Heal.Driver is Soldier driver) driver.Position = driver.PreviousPosition = CellCenter(van);
+                foreach (var soldier in _battle.Soldiers)
                 {
                     soldier.Waypoints.Clear();
-                    soldier.Position = soldier.PreviousPosition = CellCenter(target)+soldier.SlotOffset;
+                    soldier.Position = soldier.PreviousPosition = CellCenter(target) + soldier.SlotOffset;
                 }
             }
             _atlas.Expanded = false;
@@ -238,7 +251,12 @@ public partial class Main : Node2D
 
     public override void _Input(InputEvent e)
     {
-        if (!_restarting && !_closing && Explore(e)) { GetViewport().SetInputAsHandled(); return; }
+        if (_atlas != null && !_restarting && !_closing)
+        {
+            // A seed change detaches this scene before Explore returns.
+            var viewport = GetViewport();
+            if (Explore(e)) { viewport.SetInputAsHandled(); return; }
+        }
         // Fare HUD üzerinde bırakılsa da sürüklemeyi sonlandır.
         if (!_time.CanOrder || _restarting || _closing) return;
         if (e is InputEventMouseButton { Pressed: false } release)
@@ -259,7 +277,8 @@ public partial class Main : Node2D
                     GetTree().ReloadCurrentScene();
                     return;
                 case Key.M: _audio.ToggleMute(); break;
-                case Key.Escape: case Key.P:
+                case Key.Escape:
+                case Key.P:
                     EndPointerOrders();
                     _time.ToggleMenu();
                     break;
@@ -313,7 +332,7 @@ public partial class Main : Node2D
             if (_markerTime < 1f) _markerTime += dt;
         }
         if (_follow) _camera.Position = Iso(VehiclePosition);
-        _atlas?.Refresh(this,WorldToCell(CanvasToWorld(_camera.Position)),WorldToCell(CanvasToWorld(GetGlobalMousePosition())),_site,delta);
+        _atlas?.Refresh(this, WorldToCell(CanvasToWorld(_camera.Position)), WorldToCell(CanvasToWorld(GetGlobalMousePosition())), _site, delta);
         UpdateHud();
         QueueRedraw();
         _minimap.QueueRedraw();
@@ -329,6 +348,7 @@ public partial class Main : Node2D
         return running;
     }
 
+    private float LayerDepth(Vector2 position) => _county?.UnitDepth(position) ?? Depth(position);
     private Vector2 RenderPosition(Unit u) => u.PreviousPosition.Lerp(u.Position, _time.Alpha);
     private Vector2 VehiclePosition => _battle.Heal.PreviousPosition.Lerp(_battle.Heal.Position, _time.Alpha);
 
@@ -388,7 +408,7 @@ public partial class Main : Node2D
         if (_county != null)
         {
             var view = GetCanvasTransform().AffineInverse() * GetViewportRect();
-            _county.Prepare(this,_battle,view,_drawList);
+            _county.Prepare(this, _battle, view, _drawList);
         }
         else DrawArenaGround();
 
@@ -399,20 +419,17 @@ public partial class Main : Node2D
         DrawSquadPath(px);
 
         // Derinlik sıralaması: blok = gridX + gridY + 1 (karo merkezi), birim = (x + y) / T
-        if (!OpenWorld)
-        for (int x = 0; x < N; x++)
-        for (int y = 0; y < N; y++)
-            if (_map.Height(x, y) > 0) _drawList.Add((x + y + 1f, 0, x * N + y));
-        for (int i = 0; i < _battle.Soldiers.Count; i++) _drawList.Add((Depth(RenderPosition(_battle.Soldiers[i])), 1, i));
-        for (int i = 0; i < _battle.Zombies.Count; i++) _drawList.Add((Depth(RenderPosition(_battle.Zombies[i])), 2, i));
-        _drawList.Add((Depth(VehiclePosition), 3, 0));
+
+        for (int i = 0; i < _battle.Soldiers.Count; i++) _drawList.Add((LayerDepth(RenderPosition(_battle.Soldiers[i])), 1, i));
+        for (int i = 0; i < _battle.Zombies.Count; i++) _drawList.Add((LayerDepth(RenderPosition(_battle.Zombies[i])), 2, i));
+        _drawList.Add((LayerDepth(VehiclePosition), 3, 0));
         for (int i = 0; i < _battle.Crates.Count; i++) _drawList.Add((Depth(_battle.Crates[i].Position), 4, i));
         _drawList.Sort((a, b) => a.Depth.CompareTo(b.Depth));
         foreach (var item in _drawList)
         {
             switch (item.Kind)
             {
-                case 5: _county!.Draw(this,item.Index); break;
+                case 5: _county!.Draw(this, item.Index); break;
                 case 0: DrawBlock(item.Index / N, item.Index % N); break;
                 case 1: DrawSoldier(_battle.Soldiers[item.Index]); break;
                 case 2: DrawZombie(_battle.Zombies[item.Index]); break;
@@ -433,19 +450,22 @@ public partial class Main : Node2D
 
     private void DrawArenaGround()
     {
+        for (int x = 0; x < N; x++)
+            for (int y = 0; y < N; y++)
+                if (_map.Height(x, y) > 0) _drawList.Add((x + y + 1f, 0, x * N + y));
         Vector2 right = Iso(MapSize, 0), bottom = Iso(MapSize, MapSize), left = Iso(0, MapSize);
         var slab = new Vector2(0, 18f);
         DrawColoredPolygon(new[] { left, bottom, bottom + slab, left + slab }, SlabLeft);
         DrawColoredPolygon(new[] { bottom, right, right + slab, bottom + slab }, SlabRight);
 
         for (int x = 0; x < N; x++)
-        for (int y = 0; y < N; y++)
-        {
-            DrawColoredPolygon(new[]
+            for (int y = 0; y < N; y++)
             {
+                DrawColoredPolygon(new[]
+                {
                 Iso(x * T, y * T), Iso((x + 1) * T, y * T), Iso((x + 1) * T, (y + 1) * T), Iso(x * T, (y + 1) * T)
             }, ((x + y) & 1) == 0 ? GroundA : GroundB);
-        }
+            }
         for (int k = 0; k <= N; k++)
         {
             DrawLine(Iso(k * T, 0), Iso(k * T, MapSize), GridLine, -1f);
@@ -613,7 +633,7 @@ public partial class Main : Node2D
         foreach (Vector2 wp in _battle.SquadPath())
         {
             Vector2 cur = Iso(wp);
-            if (!view.HasPoint(cur)) { prev=cur; continue; }
+            if (!view.HasPoint(cur)) { prev = cur; continue; }
             DrawDashedLine(prev, cur, PathColor, 2f * px, 10f * px);
             DrawCircle(cur, 2.5f * px, PathColor);
             prev = cur;
@@ -647,7 +667,7 @@ public partial class Main : Node2D
             foreach (Vector2 wp in heal.Waypoints)
             {
                 Vector2 cur = Iso(wp);
-                if (!view.HasPoint(cur)) { prev=cur; continue; }
+                if (!view.HasPoint(cur)) { prev = cur; continue; }
                 DrawDashedLine(prev, cur, rc, 2f * px, 8f * px);
                 prev = cur;
             }

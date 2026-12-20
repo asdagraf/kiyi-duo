@@ -38,7 +38,7 @@ public partial class Minimap : Control
     /// <summary>Dünya → minimap: 2:1 izometrik yerine 1:1 karo, ekran yönleriyle aynı.</summary>
     private Vector2 M(Vector2 w)
     {
-        if (CountyMap!=null) return w / (_map!.Size*T) * Size;
+        if (CountyMap != null) return w / (_map!.Size * T) * Size;
         float half = Size.X / 2f, k = Size.Y / 2f;
         return new Vector2(half + (w.X - w.Y) / MapSize * half, (w.X + w.Y) / MapSize * k);
     }
@@ -49,27 +49,27 @@ public partial class Minimap : Control
         var rect = new Rect2(Vector2.Zero, Size);
         DrawRect(rect, Panel);
 
-        if (CountyMap!=null) DrawTextureRect(CountyMap,rect,false);
+        if (CountyMap != null) DrawTextureRect(CountyMap, rect, false);
         else
         {
             DrawColoredPolygon(new[] { M(Vector2.Zero), M(new Vector2(MapSize, 0)), M(new Vector2(MapSize, MapSize)), M(new Vector2(0, MapSize)) }, Ground);
 
             // Binalar / engeller
             for (int x = 0; x < N; x++)
-            for (int y = 0; y < N; y++)
-            {
-                if (_map.Height(x, y) <= 0) continue;
-                DrawColoredPolygon(new[]
+                for (int y = 0; y < N; y++)
                 {
+                    if (_map.Height(x, y) <= 0) continue;
+                    DrawColoredPolygon(new[]
+                    {
                     M(new Vector2(x * T, y * T)), M(new Vector2((x + 1) * T, y * T)),
                     M(new Vector2((x + 1) * T, (y + 1) * T)), M(new Vector2(x * T, (y + 1) * T))
                 }, Building);
-            }
+                }
         }
 
         // Bomba hedefleri
         foreach (Grenade g in _battle.Grenades)
-            DrawArc(M(g.To), Battle.GrenadeRadius / (_map.Size*T) * Size.X / 2f * 1.4f, 0f, Mathf.Tau, 16, AmmoDot with { A = 0.8f }, 1f);
+            DrawArc(M(g.To), Battle.GrenadeRadius / (_map.Size * T) * Size.X / 2f * 1.4f, 0f, Mathf.Tau, 16, AmmoDot with { A = 0.8f }, 1f);
 
         // Sandıklar
         foreach (SupplyCrate c in _battle.Crates)

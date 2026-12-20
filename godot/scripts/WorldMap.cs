@@ -55,22 +55,22 @@ public sealed class WorldMap
         foreach (var o in Obstacles)
         {
             for (int x = o.X; x < o.X + o.W; x++)
-            for (int y = o.Y; y < o.Y + o.D; y++)
-            {
-                _height[x, y] = o.Height;
-                _color[x, y] = o.Color;
-                _windows[x, y] = o.Windows;
-                _astar.SetPointSolid(new Vector2I(x, y), true);
-            }
+                for (int y = o.Y; y < o.Y + o.D; y++)
+                {
+                    _height[x, y] = o.Height;
+                    _color[x, y] = o.Color;
+                    _windows[x, y] = o.Windows;
+                    _astar.SetPointSolid(new Vector2I(x, y), true);
+                }
         }
 
         var edges = new List<Vector2I>();
         for (int x = 0; x < N; x++)
-        for (int y = 0; y < N; y++)
-        {
-            bool edge = x == 0 || y == 0 || x == N - 1 || y == N - 1;
-            if (edge && _height[x, y] <= 0) edges.Add(new Vector2I(x, y));
-        }
+            for (int y = 0; y < N; y++)
+            {
+                bool edge = x == 0 || y == 0 || x == N - 1 || y == N - 1;
+                if (edge && _height[x, y] <= 0) edges.Add(new Vector2I(x, y));
+            }
         EdgeCells = edges;
     }
 
@@ -80,7 +80,7 @@ public sealed class WorldMap
         new(Mathf.Clamp(w.X, 0.01f, Size * T - 0.01f), Mathf.Clamp(w.Y, 0.01f, Size * T - 0.01f));
 
     public bool Solid(int x, int y) => InMap(new Vector2I(x, y)) && !Walkable(new Vector2I(x, y));
-    public bool Walkable(Vector2I c) => InMap(c) && (County != null ? !County.Blocked[County.Index(c.X,c.Y)] : _height[c.X, c.Y] <= 0);
+    public bool Walkable(Vector2I c) => InMap(c) && (County != null ? !County.Blocked[County.Index(c.X, c.Y)] : _height[c.X, c.Y] <= 0);
     public bool Walkable(Vector2 w) => Walkable(WorldToCell(w));
 
     public float Height(int x, int y) => _height[x, y];
@@ -94,27 +94,27 @@ public sealed class WorldMap
         if (County != null)
         {
             var center = WorldToCell(ClampToMap(w));
-            for (int r=0;r<Size;r++)
+            for (int r = 0; r < Size; r++)
             {
-                for (int y=-r;y<=r;y++)
-                for (int x=-r;x<=r;x+=Mathf.Abs(y)==r?1:2*r)
-                {
-                    var cell = center + new Vector2I(x,y);
-                    if (!Walkable(cell)) continue;
-                    float distance = CellCenter(cell).DistanceSquaredTo(w);
-                    if (distance < bestD) { bestD=distance; best=cell; }
-                }
-                if (bestD <= r*T*r*T) return true;
+                for (int y = -r; y <= r; y++)
+                    for (int x = -r; x <= r; x += Mathf.Abs(y) == r ? 1 : 2 * r)
+                    {
+                        var cell = center + new Vector2I(x, y);
+                        if (!Walkable(cell)) continue;
+                        float distance = CellCenter(cell).DistanceSquaredTo(w);
+                        if (distance < bestD) { bestD = distance; best = cell; }
+                    }
+                if (bestD <= r * T * r * T) return true;
             }
-            return best.X>=0;
+            return best.X >= 0;
         }
         for (int x = 0; x < N; x++)
-        for (int y = 0; y < N; y++)
-        {
-            if (_height[x, y] > 0) continue;
-            float d = CellCenter(new Vector2I(x, y)).DistanceSquaredTo(w);
-            if (d < bestD) { bestD = d; best = new Vector2I(x, y); }
-        }
+            for (int y = 0; y < N; y++)
+            {
+                if (_height[x, y] > 0) continue;
+                float d = CellCenter(new Vector2I(x, y)).DistanceSquaredTo(w);
+                if (d < bestD) { bestD = d; best = new Vector2I(x, y); }
+            }
         return best.X >= 0;
     }
 
@@ -131,7 +131,7 @@ public sealed class WorldMap
     {
         var result = new List<Vector2I>();
         if (!Walkable(from) || !Walkable(to)) return result;
-        if (_paths != null) return _paths.Find(from,to);
+        if (_paths != null) return _paths.Find(from, to);
         foreach (Vector2I c in _astar.GetIdPath(from, to)) result.Add(c);
         return result;
     }

@@ -17,7 +17,7 @@ public partial class CameraController : Camera2D
     public Rect2 Bounds { get; set; } = new(-10000, -10000, 20000, 20000);
 
     public float WorldLimit { get; set; }
-    internal void SetZoom(float z) { _targetZoom = z; Zoom = Vector2.One*z; }
+    internal void SetZoom(float z) { _targetZoom = z; Zoom = Vector2.One * z; }
 
     private float _targetZoom = 1f;
     private bool _dragging;
@@ -61,7 +61,7 @@ public partial class CameraController : Camera2D
         if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) dir.X += 1;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) dir.Y -= 1;
         if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) dir.Y += 1;
-        if (dir != Vector2.Zero) Position += dir.Normalized() * PanSpeed * (WorldLimit>0 && Input.IsKeyPressed(Key.Shift)?5:1) * dt / Zoom.X;
+        if (dir != Vector2.Zero) Position += dir.Normalized() * PanSpeed * (WorldLimit > 0 && Input.IsKeyPressed(Key.Shift) ? 5 : 1) * dt / Zoom.X;
 
         float z0 = Zoom.X;
         if (!Mathf.IsEqualApprox(z0, _targetZoom))
@@ -81,10 +81,10 @@ public partial class CameraController : Camera2D
 
     private void ClampToBounds()
     {
-        if (WorldLimit>0)
+        if (WorldLimit > 0)
         {
-            var pos=IsoMath.CanvasToWorld(Position).Clamp(Vector2.Zero,Vector2.One*(WorldLimit-.01f));
-            Position=IsoMath.Iso(pos);
+            var pos = IsoMath.CanvasToWorld(Position).Clamp(Vector2.Zero, Vector2.One * (WorldLimit - .01f));
+            Position = IsoMath.Iso(pos);
             return;
         }
         Position = new Vector2(

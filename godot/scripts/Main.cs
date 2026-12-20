@@ -71,6 +71,8 @@ public partial class Main : Node2D
     private Minimap _minimap = null!;
     private readonly Effects _fx = new();
     private readonly SimulationClock _time = new();
+    internal SimulationClock Clock => _time;
+    internal Battle CurrentBattle => _battle;
     private System.Func<bool> _step = null!;
     private Vector2? _grenadeOrder;
     private bool _restarting;

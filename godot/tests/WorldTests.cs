@@ -20,7 +20,7 @@ public partial class WorldTests : Node
             var baseline = Run(42);
             var copy = CountyGenerator.Generate(42);
             Check(baseline.Tiles.SequenceEqual(copy.Tiles) && baseline.Zones.SequenceEqual(copy.Zones)
-                && baseline.Marks.SequenceEqual(copy.Marks) && baseline.Blocked.SequenceEqual(copy.Blocked)
+                && baseline.Paths.SequenceEqual(copy.Paths) && baseline.Marks.SequenceEqual(copy.Marks) && baseline.Blocked.SequenceEqual(copy.Blocked)
                 && baseline.Sites.SequenceEqual(copy.Sites) && baseline.Buildings.SequenceEqual(copy.Buildings)
                 && baseline.Chunks.Zip(copy.Chunks).All(c => c.First.Props.SequenceEqual(c.Second.Props) && c.First.Roads.SequenceEqual(c.Second.Roads)), "seed replay");
             foreach (int seed in new[] { 0, -17, 12345, int.MaxValue })
@@ -138,8 +138,33 @@ public partial class WorldTests : Node
                     Check(w.Has(x, y) && w.Blocked[i] && !occupied[i] && w.Tiles[i] != Land.Water && !County.IsRoad(w.Tiles[i]), "footprint");
                     occupied[i] = true;
                 }
+        var reached=new bool[occupied.Length];
+        var queue=new System.Collections.Generic.Queue<int>();
+        for(int i=0;i<reached.Length;i++)
+        {
+            if(!County.IsRoad(w.Tiles[i])) continue;
+            reached[i]=true;
+            queue.Enqueue(i);
+        }
+        int[] offsets={1,-1,w.Size,-w.Size};
+        while(queue.TryDequeue(out int current))
+        for(int d=0;d<4;d++)
+        {
+            int i=current+offsets[d];
+            if((uint)i>=reached.Length || reached[i] || (w.Paths[i] & (1<<(d^1)))==0) continue;
+            Check(!w.Blocked[i] && !occupied[i],"blocked entrance path");
+            reached[i]=true;
+            queue.Enqueue(i);
+        }
+        foreach(var b in w.Buildings) Check(reached[w.Index(b.Door.X,b.Door.Y)],"isolated door");
         foreach (var chunk in w.Chunks)
-            foreach (var d in chunk.Props) Check(!occupied[w.Index(d.Cell.X, d.Cell.Y)], "prop overlap");
+        foreach (var d in chunk.Props)
+        {
+            int i=w.Index(d.Cell.X,d.Cell.Y);
+            Check(!occupied[i] && w.Paths[i]==0 && w.Tiles[i]!=Land.Water,"prop overlap");
+            if(County.IsRoad(w.Tiles[i])) Check(d.Kind is not (Prop.Pine or Prop.Oak or Prop.Dead),"tree on road");
+            occupied[i]=true;
+        }
         Check(w.Tiles.Contains(Land.Bridge) && w.Tiles.Contains(Land.Runway), "infrastructure");
         var map = new WorldMap(w);
         var paint = new RoadPaint();

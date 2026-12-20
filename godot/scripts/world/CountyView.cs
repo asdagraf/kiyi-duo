@@ -158,6 +158,12 @@ internal sealed class CountyView(County w) : IDisposable
                     int r = 2 * Math.Min(k, 15 - k) + 1;
                     int dst = Width / 2 + (x - y) * 16 - r + ((x + y) * 8 + k) * Width;
                     t.AsSpan(j, 2 * r).CopyTo(pixels.Slice(dst, 2 * r));
+                    if(w.Paths[i]!=0)
+                    for(int u=-r;u<r;u++)
+                    {
+                        int ink=LotAccess.Paving(w.Paths[i],(2*k+u+1)/2,(2*k-u)/2);
+                        if(ink>=0) pixels[dst+u+r]=Rgba(ink);
+                    }
                     if (paint)
                         for (int u = -r; u < r; u++)
                         {

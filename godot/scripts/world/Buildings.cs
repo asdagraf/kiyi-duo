@@ -14,6 +14,14 @@ internal static class Buildings
         int up = (a + b) / 2 + h + 104;
         var c = new PixelCanvas(side * 2, up + 15, side, up, mirror);
         int color = Tint(plan.Color, (variant - 2) * 5), roof = Tint(plan.Cap, variant * 4);
+        bool home=type is House.Cottage or House.Villa or House.Colonial or House.Farmhouse or House.Cabin;
+        bool wing=type==House.Villa || home && variant==2;
+        if(home)
+        {
+            roof=variant switch {1=>0x586464,2=>0x76574d,3=>0x565359,_=>roof};
+            color=variant switch {1=>0xb4b8a1,2=>color,3=>0xd1bd9d,_=>color};
+            if(wing) { c.ShiftX=20;c.ShiftY=-10;b-=20; }
+        }
         int dx = c.Light * 8;
         for (int i = -a; i < b; i++)
         {
@@ -58,9 +66,9 @@ internal static class Buildings
                     int pitch = length / bays;
                     int mid = length - (pitch * j + pitch / 2);
                     bool door = f == 0 && sign == -1 && j == plan.Entry;
-                    bool bay = sign == -1 && f == 0 && type is House.Fire or House.Depot or House.Garage or House.Hangar or House.Barn or House.Mill;
+                    bool bay = sign == -1 && f == 0 && type is House.Fire or House.Depot or House.Garage or House.Hangar or House.Carport or House.Barn or House.Mill;
                     if (type == House.Barn && sign == -1) { door = bay = j == 1; }
-                    bool glass = type is House.Office or House.Diner or House.Terminal or House.Greenhouse or House.Market;
+                    bool glass = type is House.Mall or House.Laboratory or House.Office or House.Diner or House.Terminal or House.Greenhouse or House.Market;
                     int ww = bay ? pitch - 4 : door ? 10 : glass ? pitch - 3 : Math.Min(12, pitch - 7);
                     int start = mid - ww / 2, bottom = f * plan.FloorHeight + (door || bay ? 0 : 4);
                     int wh = bay ? plan.FloorHeight - 6 : door ? 13 : Math.Min(10, plan.FloorHeight - 7);
@@ -81,7 +89,7 @@ internal static class Buildings
                         else Panel(start + 2, wh - 5, ww - 4, 3, 0x29383f);
                         continue;
                     }
-                    bool broken = type == House.Burnt || type == House.Ruin && (f + j) % 2 == 0;
+                    bool broken = variant==3 && f==0 && !door && j%2==1 && type is (House.Market or House.Pharmacy or House.Diner) || type == House.Burnt || type == House.Ruin && (f + j) % 2 == 0;
                     if (!broken)
                     {
                         int tint = c.Rng.Next(12) == 0 ? 0xd9a666 : sign * c.Light > 0 ? 0x415460 : 0x607d87;
@@ -91,7 +99,11 @@ internal static class Buildings
                         Panel(mid, bottom + 1, 1, wh, Ink);
                         if (door) Panel(start + 2, 5, 1, 2, 0xedd19b);
                     }
-                    else if (type == House.Ruin) Panel(start - 2, bottom + 4, ww + 4, 2, 0x846142);
+                    else if(type!=House.Burnt)
+                    {
+                        Panel(start-2,bottom+4,ww+4,2,0x977450);
+                        for(int k=0;k<ww+2;k++) Panel(start-1+k,bottom+k*7/ww,1,2,0xb19063);
+                    }
                     if (type == House.Apartments && f > 0)
                     {
                         Panel(start - 2, bottom - 4, ww + 5, 2, Ink);
@@ -101,7 +113,7 @@ internal static class Buildings
                 }
         }
         Wall(1, b, Math.Max(2, b / 19));
-        Wall(-1, a, plan.Bays);
+        Wall(-1, a, plan.Bays+(home && variant==1?1:0));
         if (plan.Sign.Length > 0)
         {
             int bar = type switch { House.Police => 0x334e70, House.Pharmacy => 0x48816c, House.Diner => 0x2b6768, _ => 0xa44136 };
@@ -122,7 +134,7 @@ internal static class Buildings
         }
         if (plan.Roof is Roof.Gable or Roof.Steeple or Roof.Shed or Roof.Glass)
         {
-            int rise = plan.Roof == Roof.Shed ? 9 : plan.Roof == Roof.Glass ? 12 : Math.Min(33, b / 3);
+            int rise = plan.Roof == Roof.Shed ? 9 : plan.Roof == Roof.Glass ? 12 : Math.Min(33, b / (home && variant==1?4:3));
             for (int v = b + 3; v >= -3; v--)
             {
                 int ridge = rise * (b - Math.Abs(2 * v - b)) / b;
@@ -162,7 +174,7 @@ internal static class Buildings
             }
             if (plan.Roof == Roof.Flat)
             {
-                if (type is House.Office or House.Hospital or House.Apartments)
+                if (type is House.Office or House.Hospital or House.Apartments && variant!=1)
                 {
                     for (int k = 0; k < 3; k++)
                     {
@@ -181,6 +193,22 @@ internal static class Buildings
                 for (int k = -4; k <= 4; k += 2) c.Line((b - a) / 3 - 6, y - (a + b) / 5 - 17 + k / 2, (b - a) / 3 + 2, y - (a + b) / 5 - 17 + k / 2, 0x70797b);
             }
         }
+        if(home)
+        {
+            c.ShiftX=0;c.ShiftY=0;
+            if(wing) Architecture.Wing(c,-a+34,(-a+34)/2,34,25,18,color,roof,type==House.Villa);
+            if(!wing && variant!=3)
+                Architecture.Porch(c,-a+43,(-a+43)/2+8,45,roof,plan.Floors>1);
+            if(variant==1 || variant==3)
+                Architecture.Wing(c,-a/2,-h-a/4-10,16,11,8,color,roof,false);
+        }
+        if(type is House.Diner or House.Market or House.Pharmacy)
+        {
+            for(int k=1;k<a;k++)
+            for(int j=0;j<9;j++)
+                c.Box(-k-j,-14-k/2+j/2,1,3,k%12<6?Trim:type==House.Pharmacy?0x447568:Rust);
+        }
+        Architecture.Landmark(c,type,a,b,h,roof);
         if (type == House.Hospital || type == House.Clinic)
         {
             int x = b / 2, y = -h - b / 4;

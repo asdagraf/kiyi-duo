@@ -1,9 +1,22 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/Main.cs" id="1_main"]
 [ext_resource type="Script" path="res://scripts/CameraController.cs" id="2_cam"]
 [ext_resource type="Script" path="res://scripts/SynthAudio.cs" id="3_audio"]
 [ext_resource type="Script" path="res://scripts/Minimap.cs" id="4_minimap"]
+
+[ext_resource type="Script" path="res://scripts/TimeHud.cs" id="5_time"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_info"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.078, 0.106, 0.102, 0.93)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
 content_margin_left = 34.0
@@ -30,14 +43,53 @@ script = ExtResource("2_cam")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="Info" type="Label" parent="HUD"]
-offset_left = 12.0
-offset_top = 8.0
-offset_right = 900.0
-offset_bottom = 80.0
-theme_override_colors/font_color = Color(0.851, 0.827, 0.761, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.6)
+[node name="Status" type="PanelContainer" parent="HUD"]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 516.0
+offset_bottom = 84.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_info")
+
+[node name="Lines" type="VBoxContainer" parent="HUD/Status"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Info" type="Label" parent="HUD/Status/Lines"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.66, 0.83, 0.69, 1)
+theme_override_font_sizes/font_size = 15
+
+[node name="Supplies" type="Label" parent="HUD/Status/Lines"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.90, 0.90, 0.85, 1)
 theme_override_font_sizes/font_size = 14
+
+[node name="Hints" type="PanelContainer" parent="HUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -76.0
+offset_right = 520.0
+offset_bottom = -16.0
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_info")
+
+[node name="Keys" type="Label" parent="HUD/Hints"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.80, 0.82, 0.76, 1)
+theme_override_font_sizes/font_size = 13
+
+[node name="Time" type="PanelContainer" parent="HUD"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -334.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 96.0
+grow_horizontal = 0
+script = ExtResource("5_time")
 
 [node name="WaveBanner" type="Label" parent="HUD"]
 visible = false
@@ -75,24 +127,21 @@ script = ExtResource("4_minimap")
 
 [node name="PausePanel" type="PanelContainer" parent="HUD"]
 visible = false
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -260.0
-offset_top = -50.0
-offset_right = 260.0
-offset_bottom = 50.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -334.0
+offset_right = -16.0
+offset_top = 132.0
+offset_bottom = 194.0
+grow_horizontal = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_info")
 
 [node name="Text" type="Label" parent="HUD/PausePanel"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.80, 0.58, 1)
-theme_override_font_sizes/font_size = 22
-text = "Duraklatıldı — Devam: Esc · Yeniden Başlat: R"
+theme_override_colors/font_color = Color(0.95, 0.77, 0.47, 1)
+theme_override_font_sizes/font_size = 15
+text = "Esc   Geri dön       R   Yeniden başlat"
 horizontal_alignment = 1
 vertical_alignment = 1
 

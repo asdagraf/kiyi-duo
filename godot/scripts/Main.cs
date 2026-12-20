@@ -10,8 +10,6 @@ namespace AshesOfOrder;
 /// </summary>
 public partial class Main : Node2D
 {
-    private const string Hint = "Sol tık: Yürü · E: Ambulansa Bin/İn · Sağ tık: Ambulansı Sür · Q: El Bombası · Space: Taktik · WASD/Orta tık: Kamera · Tekerlek: Zoom · M: Ses · Esc: Menü · R: Yeniden başlat";
-
     private static readonly Color Background = new(0.098f, 0.106f, 0.094f);
     private static readonly Color GroundA = new(0.349f, 0.376f, 0.290f);
     private static readonly Color GroundB = new(0.329f, 0.357f, 0.271f);
@@ -60,6 +58,11 @@ public partial class Main : Node2D
 
     private CameraController _camera = null!;
     private Label _info = null!;
+    private Label _supplies = null!;
+    private Label _keys = null!;
+    private TimeHud _timeHud = null!;
+    private ulong _lastUsec;
+    private readonly PointerOrders _pointer = new();
     private Control _gameOverCard = null!;
     private Label _gameOverStats = null!;
     private Control _pausePanel = null!;
@@ -69,21 +72,22 @@ public partial class Main : Node2D
     private readonly Effects _fx = new();
     private readonly SimulationClock _time = new();
     private System.Func<bool> _step = null!;
-    private Vector2? _moveOrder, _driveOrder, _grenadeOrder;
-    private Vector2 _lastPointer;
+    private Vector2? _grenadeOrder;
     private bool _restarting;
     private bool _closing;
     private float _clock;
 
-    private bool _following;   // sol tık basılı: manga sürükleme
-    private bool _driving;     // sağ tık basılı: ambulans sürüşü
     private float _markerTime = 1f;
 
     public override void _Ready()
     {
         RenderingServer.SetDefaultClearColor(Background);
         _camera = GetNode<CameraController>("Camera");
-        _info = GetNode<Label>("HUD/Info");
+        _info = GetNode<Label>("HUD/Status/Lines/Info");
+        _supplies = GetNode<Label>("HUD/Status/Lines/Supplies");
+        _keys = GetNode<Label>("HUD/Hints/Keys");
+        _timeHud = GetNode<TimeHud>("HUD/Time");
+        _timeHud.Setup(_time, ToggleTactical);
         _gameOverCard = GetNode<Control>("HUD/GameOverCard");
         _gameOverStats = GetNode<Label>("HUD/GameOverCard/Box/Stats");
         _pausePanel = GetNode<Control>("HUD/PausePanel");
@@ -107,6 +111,8 @@ public partial class Main : Node2D
         _minimap.Setup(_battle, _map, this);
         _camera.Position = Iso(CellCenter(StartCell));
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
+        UpdateHud();
+        _lastUsec = Time.GetTicksUsec();
     }
 
     private void CloseGame()
@@ -125,6 +131,19 @@ public partial class Main : Node2D
     }
 
     // ---------- Girdi ----------
+    private Vector2 WorldAt(Vector2 screen) =>
+        CanvasToWorld(GetCanvasTransform().AffineInverse() * screen);
+
+    public override void _Input(InputEvent e)
+    {
+        // Fare HUD üzerinde bırakılsa da sürüklemeyi sonlandır.
+        if (!_time.CanOrder || _restarting || _closing) return;
+        if (e is InputEventMouseButton { Pressed: false } release)
+            _pointer.Release(_battle, release.ButtonIndex, _time.TacticalPause);
+        else if (e is InputEventMouseMotion motion)
+            _pointer.Motion(_battle, WorldMap.ClampToMap(WorldAt(motion.Position)), _time.TacticalPause);
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (_restarting || _closing) return;
@@ -146,7 +165,7 @@ public partial class Main : Node2D
                 case Key.Key2: _time.SetSpeed(2); break;
                 case Key.Key3: _time.SetSpeed(4); break;
                 case Key.Key4: _time.SetSpeed(8); break;
-                case Key.Q when _time.CanOrder:
+                case Key.Q when _time.CanOrder && _battle.GrenadeCooldownLeft <= 0 && !_grenadeOrder.HasValue:
                     _grenadeOrder = WorldMap.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
                     _battle.Queue(new(OrderKind.Grenade, _grenadeOrder.Value));
                     break;
@@ -157,24 +176,11 @@ public partial class Main : Node2D
             return;
         }
         if (!_time.CanOrder || e is not InputEventMouseButton { Pressed: true } mouse) return;
-        Vector2 w = CanvasToWorld(GetCanvasTransform().AffineInverse() * mouse.Position);
+        Vector2 w = WorldAt(mouse.Position);
         if (!WorldMap.InsideMap(w)) return;
-        switch (mouse.ButtonIndex)
-        {
-            case MouseButton.Left:
-                _following = true;
-                _moveOrder = w;
-                _battle.Queue(new(OrderKind.Move, w));
-                _markerTime = 0f;
-                break;
-            case MouseButton.Right:
-                _driving = true;
-                _driveOrder = w;
-                _battle.Queue(new(OrderKind.Drive, w));
-                break;
-            default: return;
-        }
-        _lastPointer = w;
+        if (mouse.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return;
+        _pointer.Begin(_battle, mouse.ButtonIndex, w, _time.TacticalPause);
+        if (mouse.ButtonIndex == MouseButton.Left) _markerTime = 0f;
         GetViewport().SetInputAsHandled();
     }
 
@@ -184,42 +190,16 @@ public partial class Main : Node2D
         _time.ToggleTactical();
     }
 
-    private void EndPointerOrders()
-    {
-        if (_following) _battle.Queue(new(OrderKind.EndDrag, _lastPointer));
-        _following = _driving = false;
-    }
-
-    private void UpdatePointer()
-    {
-        if (!_time.CanOrder || (!_following && !_driving)) return;
-        Vector2 w = WorldMap.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
-        if (_following && !Input.IsMouseButtonPressed(MouseButton.Left))
-        {
-            _battle.Queue(new(OrderKind.EndDrag, _lastPointer));
-            _following = false;
-        }
-        if (_driving && !Input.IsMouseButtonPressed(MouseButton.Right)) _driving = false;
-        if (_lastPointer.IsEqualApprox(w)) return;
-        _lastPointer = w;
-        if (_following)
-        {
-            _moveOrder = w;
-            _battle.Queue(new(OrderKind.Drag, w));
-        }
-        if (_driving)
-        {
-            _driveOrder = w;
-            _battle.Queue(new(OrderKind.Steer, w));
-        }
-    }
+    private void EndPointerOrders() => _pointer.Finish(_battle, _time.TacticalPause);
 
     public override void _Process(double delta)
     {
         if (_restarting || _closing) return;
-        UpdatePointer();
         long discarded = _time.DiscardedTicks;
-        _time.Advance(delta, _step);
+        // Motorun uzun karelerde sınırlayabildiği render delta yerine monoton zaman.
+        ulong now = Time.GetTicksUsec();
+        _time.Advance((now - _lastUsec) / 1_000_000d, _step);
+        _lastUsec = now;
         if (_time.DiscardedTicks != discarded)
             GD.PushWarning($"Simülasyon zaman sınırı: {_time.DiscardedTicks} tick karşılığı süre kırpıldı.");
         if (!_time.Paused)
@@ -236,7 +216,8 @@ public partial class Main : Node2D
 
     private bool Step()
     {
-        _moveOrder = _driveOrder = _grenadeOrder = null;
+        _pointer.ClearMarkers();
+        _grenadeOrder = null;
         bool running = _battle.Step();
         _fx.Consume(_battle.Events);
         _audio.Consume(_battle.Events);
@@ -249,13 +230,12 @@ public partial class Main : Node2D
     private void UpdateHud()
     {
         WaveDirector waves = _battle.Waves;
-        string waveInfo = waves.InBreather
-            ? $"Dalga {waves.Wave} · {waves.BreatherLeft:0.0} sn sonra"
-            : $"Dalga {waves.Wave}   ·   Kalan zombi {_battle.ZombiesRemaining}";
-        _info.Text = $"{(_time.TacticalPause ? "DURAKLATILDI" : "AKTİF")} · {_time.Speed}× · {_battle.Commands.Count} emir\n" +
-                     $"{waveInfo}   ·   Tedavi stoğu {_battle.Heal.Stock:0} HP   ·   Asker {_battle.SoldierCount}/4   ·   {AmbulanceStatus()}   ·   " +
-                     $"Öldürülen {_battle.Kills}   ·   {GrenadeInfo()}   ·   {OverdriveInfo()}Ses {(_audio.Muted ? "kapalı" : "açık")}   ·   Zoom {_camera.Zoom.X:0.00}x\n" +
-                     Hint;
+        string threat = waves.InBreather ? $"{waves.BreatherLeft:0.0} sn sonra" : $"{_battle.ZombiesRemaining} zombi";
+        _info.Text = $"DALGA {waves.Wave:00}    {threat}     /     Manga {_battle.SoldierCount}/4     /     Öldürülen {_battle.Kills}";
+        _supplies.Text = $"Tedavi {_battle.Heal.Stock:0} HP    ·    {AmbulanceStatus()}    ·    {GrenadeInfo()}{OverdriveInfo()}";
+        _keys.Text = "Sol tık  Hareket     E  Bin / İn     Sağ tık  Sür     Q  Bomba     Space  Taktik     1–4  Hız     Esc  Menü\n" +
+                     $"WASD / Orta tık  Kamera     Tekerlek  Zoom {_camera.Zoom.X:0.00}×     M  Ses {(_audio.Muted ? "kapalı" : "açık")}     R  Yeniden başlat";
+        _timeHud.Refresh(_time, _battle);
         _pausePanel.Visible = _time.MenuOpen;
         _gameOverCard.Visible = _battle.SquadDown;
         if (_battle.SquadDown)
@@ -274,15 +254,16 @@ public partial class Main : Node2D
     }
 
     private string GrenadeInfo() =>
+        _battle.Soldiers.Count == 0 ? "Bomba: Atıcı yok" :
         _battle.GrenadeCooldownLeft > 0f ? $"Bomba: {Mathf.CeilToInt(_battle.GrenadeCooldownLeft)} sn" : "Bomba: Hazır (Q)";
 
     private string OverdriveInfo() =>
-        _battle.OverdriveLeft > 0f ? $"OVERDRIVE +%35 ateş hızı: {_battle.OverdriveLeft:0.0} sn   ·   " : "";
+        _battle.OverdriveLeft > 0f ? $"    ·    Ateş +%35  {_battle.OverdriveLeft:0.0} sn" : "";
 
     private string AmbulanceStatus()
     {
         HealStation h = _battle.Heal;
-        if (h.HasDriver) return h.Moving ? "Ambulans: sürücü var · seyirde" : "Ambulans: sürücü var";
+        if (h.Driver is Soldier driver) return $"Sürücü {driver.Hp:0} HP{(h.Moving ? " (seyirde)" : "")}";
         if (_battle.Boarding != null) return "Ambulans: asker biniyor";
         return "Ambulans: boş";
     }
@@ -343,8 +324,8 @@ public partial class Main : Node2D
         DrawGrenades();
         DrawSparks(px);
         DrawCrateIndicators(px);
-        if (_moveOrder is Vector2 move) DrawIsoEllipse(Iso(move), 16f, PathColor, false, 2 * px);
-        if (_driveOrder is Vector2 drive) DrawIsoEllipse(Iso(drive), 22f, AmmoGold, false, 2 * px);
+        if (_pointer.MoveTarget is Vector2 move) DrawIsoEllipse(Iso(move), 16f, PathColor, false, 2 * px);
+        if (_pointer.DriveTarget is Vector2 drive) DrawIsoEllipse(Iso(drive), 22f, AmmoGold, false, 2 * px);
         if (_grenadeOrder is Vector2 aim) DrawIsoEllipse(Iso(aim), Battle.GrenadeRadius, GrenadeWarn, false, 2 * px);
     }
 

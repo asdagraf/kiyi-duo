@@ -11,6 +11,8 @@ namespace AshesOfOrder;
 public sealed class Effects
 {
     public const int MaxDecals = 30;
+    private const int MaxSparks = 256;
+    private const int MaxRings = 32;
     public const float DecalFadeIn = 0.4f;
 
     public struct Spark
@@ -58,13 +60,16 @@ public sealed class Effects
         {
             switch (e.Kind)
             {
-                case BattleEventKind.BulletHit: BulletImpact(e.Position, e.Direction); break;
+                case BattleEventKind.BulletHit:
+                    if (Sparks.Count < MaxSparks - 32) BulletImpact(e.Position, e.Direction);
+                    break;
                 case BattleEventKind.Ram: RamImpact(e.Position, e.Direction, e.Strength); break;
                 case BattleEventKind.ZombieDied: AddDecal(e.Position, e.Direction, e.Strength); break;
                 case BattleEventKind.CratePicked: PickupSparkle(e.Position, (CrateKind)(int)e.Strength); break;
                 case BattleEventKind.GrenadeExploded: Explosion(e.Position); break;
             }
         }
+        if (Rings.Count > MaxRings) Rings.RemoveRange(0, Rings.Count - MaxRings);
     }
 
     public void BulletImpact(Vector2 at, Vector2 dir)
@@ -84,7 +89,7 @@ public sealed class Effects
     {
         Rings.Add(new Ring { Position = at, Life = 0.35f, Radius = 22f + 14f * power, Color = Dust });
         int n = 8 + (int)(6 * power);
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < n && Sparks.Count < MaxSparks; i++)
         {
             Vector2 v = dir.Rotated(R(-1.3f, 1.3f)) * R(60f, 160f);
             Sparks.Add(new Spark
@@ -101,7 +106,7 @@ public sealed class Effects
         Rings.Add(new Ring { Position = at, Life = 0.5f, Radius = Battle.GrenadeRadius, Color = new Color(1f, 0.55f, 0.25f) });
         Rings.Add(new Ring { Position = at, Life = 0.22f, Radius = 42f, Color = new Color(1f, 0.92f, 0.65f) });
         Rings.Add(new Ring { Position = at, Life = 0.7f, Radius = Battle.GrenadeRadius * 0.8f, Color = Dust });
-        for (int i = 0; i < 28; i++)
+        for (int i = 0; i < 28 && Sparks.Count < MaxSparks; i++)
         {
             Vector2 v = Vector2.Right.Rotated(R(0f, Mathf.Tau)) * R(80f, 240f);
             Color c = (i % 3) switch { 0 => SparkHot, 1 => new Color(1f, 0.55f, 0.22f), _ => Dust };
@@ -119,7 +124,7 @@ public sealed class Effects
     {
         Color c = kind == CrateKind.Medical ? new Color(0.55f, 0.90f, 0.58f) : new Color(1f, 0.82f, 0.38f);
         Rings.Add(new Ring { Position = at, Life = 0.45f, Radius = 30f, Color = c });
-        for (int i = 0; i < 14; i++)
+        for (int i = 0; i < 14 && Sparks.Count < MaxSparks; i++)
         {
             Vector2 v = Vector2.Right.Rotated(R(0f, Mathf.Tau)) * R(20f, 60f);
             Sparks.Add(new Spark

@@ -72,6 +72,7 @@ public partial class Main : Node2D
     private Vector2? _moveOrder, _driveOrder, _grenadeOrder;
     private Vector2 _lastPointer;
     private bool _restarting;
+    private bool _closing;
     private float _clock;
 
     private bool _following;   // sol tık basılı: manga sürükleme
@@ -87,6 +88,8 @@ public partial class Main : Node2D
         _gameOverStats = GetNode<Label>("HUD/GameOverCard/Box/Stats");
         _pausePanel = GetNode<Control>("HUD/PausePanel");
         _audio = GetNode<SynthAudio>("Audio");
+        GetTree().AutoAcceptQuit = false;
+        GetWindow().CloseRequested += CloseGame;
         _minimap = GetNode<Minimap>("HUD/Minimap");
         _waveBanner = GetNode<Label>("HUD/WaveBanner");
 
@@ -106,10 +109,25 @@ public partial class Main : Node2D
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
     }
 
+    private void CloseGame()
+    {
+        if (_closing) return;
+        _closing = true;
+        _audio.StopPlayback();
+        var tree = GetTree();
+        tree.CreateTimer(0.15, ignoreTimeScale: true).Timeout += () => tree.Quit();
+    }
+
+    public override void _ExitTree()
+    {
+        GetWindow().CloseRequested -= CloseGame;
+        GetTree().AutoAcceptQuit = true;
+    }
+
     // ---------- Girdi ----------
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_restarting) return;
+        if (_restarting || _closing) return;
         if (e is InputEventKey { Pressed: true, Echo: false } key)
         {
             switch (key.PhysicalKeycode)
@@ -198,7 +216,7 @@ public partial class Main : Node2D
 
     public override void _Process(double delta)
     {
-        if (_restarting) return;
+        if (_restarting || _closing) return;
         UpdatePointer();
         long discarded = _time.DiscardedTicks;
         _time.Advance(delta, _step);

@@ -24,7 +24,10 @@ public partial class SynthAudio : Node
 
     private readonly List<Voice> _voices = new();
     private readonly Random _rng = new();
-    private AudioStreamPlayer _player = null!;
+    private readonly AudioStreamGenerator _stream = new() { MixRate = MixRate, BufferLength = 0.1f };
+    private readonly ulong[] _nextVoice = new ulong[Enum.GetValues<Sfx>().Length];
+    private AudioStreamPlayer? _player;
+    private bool _closing;
     private AudioStreamGeneratorPlayback? _playback;
     private Vector2[] _buffer = Array.Empty<Vector2>();
 
@@ -32,14 +35,32 @@ public partial class SynthAudio : Node
 
     public override void _Ready()
     {
+        if (AudioServer.GetDriverName() == "Dummy") return;
         _player = new AudioStreamPlayer
         {
-            Stream = new AudioStreamGenerator { MixRate = MixRate, BufferLength = 0.1f },
+            Stream = _stream,
             VolumeDb = -4f,
         };
         AddChild(_player);
-        _player.Play();
-        _playback = _player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+    }
+
+    // Ses sunucusu Stop isteğini miks sırasında işler. Normal pencere kapanışında
+    // nesneler serbest bırakılmadan önce bu işlemin tamamlanmasına zaman tanı.
+    public void StopPlayback()
+    {
+        _closing = true;
+        _voices.Clear();
+        _player?.Stop();
+        _playback?.Dispose();
+        _playback = null;
+    }
+
+    public override void _ExitTree()
+    {
+        // Sahne yenilemesi sırasında ses sunucusunu ayır, .NET sonlandırıcısını bekleme.
+        StopPlayback();
+        if (_player != null) _player.Stream = null;
+        _stream.Dispose();
     }
 
     public void ToggleMute()
@@ -48,9 +69,13 @@ public partial class SynthAudio : Node
         _voices.Clear();
     }
 
-    public void Play(Sfx kind, float strength = 1f)
+    private void Play(Sfx kind, float strength = 1f)
     {
-        if (Muted) return;
+        if (Muted || _closing || _player == null) return;
+        // Aynı gerçek zaman aralığında çok sayıda tick çalışabilir.
+        ulong now = Time.GetTicksMsec();
+        if (now < _nextVoice[(int)kind]) return;
+        _nextVoice[(int)kind] = now + (kind is Sfx.Hit or Sfx.Death ? 55UL : 30UL);
         if (_voices.Count >= MaxVoices) _voices.RemoveAt(0);
         float pitch = 0.9f + (float)_rng.NextDouble() * 0.2f;
         (float dur, float gain) = kind switch
@@ -69,7 +94,7 @@ public partial class SynthAudio : Node
         _voices.Add(new Voice { Kind = kind, Duration = dur, Gain = gain, Pitch = pitch });
     }
 
-    /// <summary>Battle olaylarını sese çevirir (aynı karedeki tekrarlar seyreltilir).</summary>
+    /// <summary>Battle olaylarını sese çevirir (aynı adımdaki tekrarlar seyreltilir).</summary>
     public void Consume(List<BattleEvent> events)
     {
         int shots = 0, hits = 0;
@@ -99,7 +124,13 @@ public partial class SynthAudio : Node
 
     public override void _Process(double delta)
     {
-        if (_playback == null) return;
+        if (_player == null || _closing) return;
+        if (_playback == null)
+        {
+            if (_voices.Count == 0) return;
+            _player.Play();
+            _playback = (AudioStreamGeneratorPlayback)_player.GetStreamPlayback();
+        }
         int frames = _playback.GetFramesAvailable();
         if (frames <= 0) return;
         if (_buffer.Length != frames) _buffer = new Vector2[frames];

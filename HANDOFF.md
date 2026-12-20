@@ -1,38 +1,49 @@
-# Oturum devri · 20 Aralık 2026 · macOS
+# Oturum devri · 20 Aralık 2026 · v0.10
 
-**Kapsam** İlk teknik inceleme. Başlangıçta çalışma ağacı temizdi. Yerel main ve GitHub main `be81672` idi. Yerel dal `codex/v09-inceleme`. Push yapılmadı. Aktif oyun, proje ayarları, README ve arşiv JS değişmedi.
+Dal `codex/v0.10-simulation-time`, taban `9952bce`. Önceki yerel dokümantasyon commit’leri `8a8bfce` ve `9952bce` korundu. Push yapılmadı. Oyun kodunun son commit’i `6930d86`. Eski v0.9 incelemesi için `git show 9952bce:HANDOFF.md`.
 
 ## Teslim
 
-- [Tasarım](docs/GAME_DESIGN.md) dd06504 kaynağından döndü. Bölüm 2–10 kaynakla birebir karşılaştırıldı. Eski Duo talimatları geçmişte kaldı.
-- [Ekip rehberi](AGENTS.md) tek kaynak. CLAUDE.md onu içe aktarır. [Mimari](docs/ARCHITECTURE.md), [kararlar](docs/DECISIONS.md) ve [önerilen sıra](docs/ROADMAP.md) eklendi.
-- Güncel README v0.9 çatışma kesitini anlatıyor. Tarihsel v0.9 AI topluluğu hedefi uygulanmadı. JS arşivinde duraklatmada emir, ateş izni, mühimmat, ses araştırma ve tahliye örnekleri var.
+- 60 Hz sabit adım, tohum seçimi, sıralı emirler, görüntü enterpolasyonu, 1×/2×/4×/8×, Space ile taktiksel duraklatma ve Esc/P menüsü. [Kontroller ve komutlar](README.md) · [Mimari ve sınırlar](docs/ARCHITECTURE.md).
+- Zombi yeniden rota kilidi, tek sürücünün hedeflenmesi, kaybolan bomba olayı, menzil önizlemesi, yüksek hızdaki efekt ve ses yoğunluğu ele alındı. Mevcut dalga arenası korunuyor.
+- Bireysel seçim, yeni harita, ekonomi, kayıt ve ağ katmanı bu oturumda eklenmedi. [Kararlar](docs/DECISIONS.md) · [Önerilen sıra](docs/ROADMAP.md).
 
-## Derleme ve oynanış
+## Doğrulama
 
-- Kullanıcının güncel kurulumu `godot-mono` → `/Applications/Godot_mono.app/Contents/MacOS/Godot` → `4.8.stable.mono.official.6b1d9928d`. İlk test için alınan aynı sürümün ayrı kopyası kullanıcı uygulamaları dizininden geçici klasöre geri taşındı.
-- SDK 10.0.405 ile temiz derleme ve varsayılan 11.0.101 ile derleme 0 hata, 0 uyarı. net10.0 hedefi korunuyor. SDK 10 seçimi depo dışı geçici global.json ile yapıldı. İlk SDK açılışında workload doğrulama bildirimi görüldü. İlk oyun HUD’unda çalışma zamanı 11.0.1 göründü.
-- Yeni kurulumda `godot-mono --headless --path godot --verbose --quit-after 600` başarılı. `godot-mono --path godot --print-fps --verbose --quit-after 1800` Metal Forward+ üzerinde 119–120 FPS, çıkış 0. Bu kısa başlangıç ölçümü kalabalık testi sayılmaz.
-- Grafik çıkışında AudioStreamGenerator ve AudioStreamGeneratorPlayback nesneleri için ObjectDB uyarısı var. Önceki 180 karelik penceresiz testte de görüldü. İlk grafik oturumundaki shader önbellek yazma hataları yeni çalıştırmada tekrarlanmadı. Kalıcı bellek artışı ölçülmedi.
-- Computer Use ile ilk 4.8 Mono kopyasında R, P, kamera kaydırma, M göstergesi, E ile binme, Space ile bomba yayı ve alan göstergesi, minimap, ilk dalgadan ikinciye geçiş ve 250 → 325 HP görüldü. Duraklatma paneli mangayı örttü. Duraklatmada E işlemedi. Varsayılan 0,75× görünümde rol şeritleri küçük, binalar birimleri örtebiliyor. Üç satırlık HUD zemine karışıyor.
-- Pencere erişimi ve ekran yakalama hataları nedeniyle fareyle rota, sürükleme, yakınlaştırma ve sağ tık sürüşü görsel olarak güvenilir doğrulanamadı. Yeni kurulumda editörün Main.tscn penceresi doğrulandı. Ses kalitesi, yenilgi kartı ve Windows denenmedi.
+macOS arm64, Godot 4.8.stable.mono.official.6b1d9928d, Metal Forward+, net10.0. Kullanıcının Homebrew komutu `godot-mono`. .NET 10.0.405 depo dışında geçici SDK seçimiyle, varsayılan 11.0.101 ayrıca denendi. İki derleme 0 hata ve 0 uyarı. Her ikisinde 26/26 test geçti. Git arşivinden önbelleksiz kopyada .NET 10 ile derleme, 26/26 ve 600 kare penceresiz açılış da geçti.
 
-## Geçici simülasyon testi
+| Kalıcı otomatik kontroller | Başarılı |
+|---|---:|
+| 30/60/120 FPS × 1/2/4/8 hız, adım adım karşılaştırma | 12/12 |
+| Farklı tohum, kesirli süre ve hız geçişleri, uzun kare sınırı | 3/3 |
+| Taktiksel duraklatma ve menü, sürükleme, HUD düğmeleri ve gerçek sahne yenileme | 3/3 |
+| Bomba olayları ve dost ateşi, menzil önizlemesi, yenilgi, ikmal ve tedavi | 4/4 |
+| Duvar rotası ve sürücü, zombi kilidi, arena ilerlemesi, son sürücü | 4/4 |
 
-Yeni godot-mono ile be81672 kopyasında ayrı bir test sahnesi çalıştı. Depoya test kodu eklenmedi. 12 kontrolden 11’i geçti. Duvar çevresinde (11,12) → (11,18) hareket, boş araca emir reddi, sürücüyle hedefe varış ve aynı askerin inmesi, dost ateşi, bekleme, iki sandık ve stoktan tedavi doğrulandı.
+Tohum 42 ile 48 saniyede 2.880 adım, 3. dalga, 18 öldürme ve 94 olay tüm zamanlamalarda eşleşti. Tohum 43, 17 öldürme ve 85 olay verdi. Bu test sayısal dünya ve olay kaydını karşılaştırır. Gerçek FPS ve oynanış denemeleri ayrıca yapıldı.
 
-**Başarısız kontrol** ThrowGrenade sonrası GrenadeThrown mevcut. Bir Battle.Update sonrası olay listesinde yok. Main ses tüketicisini o noktada çağırıyor. Test çıkışı 1. Patlama hasarı çalışıyor.
+### Gerçek grafik ölçümü
 
-**Tekrar deneyi** WorldMap, Battle başlangıç (11,12), ambulans (12,14), seed 42, emir yok. Her döngüde Update(1f/hz), manga düşünce veya 180 saniyede dur. Buradaki Hz simülasyon çağrı sıklığıdır.
+[RenderBenchmark](godot/tests/RenderBenchmark.cs) ile FPS başına ayrı başlatma, tohum 42, VSync kapalı, bir saniye ısınma ve art arda her hızda üç saniye. Hücreler ölçülen ortalama FPS / saniyede işlenen adım. Son sütun o satırdaki en yüksek 95. yüzdelik kare süresidir.
 
-| Hz | Süre | Dalga | Öldürülen | Hayatta |
-|---|---:|---:|---:|---:|
-| 30 | 161,7 sn | 6 | 78 | 0 |
-| 60 (iki tekrar) | 111,2 sn | 5 | 61 | 0 |
-| 120 | 180 sn | 4 | 44 | 4 |
+| FPS sınırı | 1× | 2× | 4× | 8× | p95 |
+|---|---:|---:|---:|---:|---:|
+| 30 | 29,98 / 59,96 | 30,02 / 120,09 | 30,00 / 240,00 | 30,01 / 480,10 | 34,72 ms |
+| 60 | 59,98 / 59,98 | 60,00 / 120,00 | 60,01 / 240,02 | 60,01 / 480,05 | 18,08 ms |
+| 120 | 120,04 / 59,85 | 120,00 / 120,00 | 119,99 / 239,99 | 119,26 / 480,03 | 9,24 ms |
 
-120 Hz denemesi 200 saniyeye uzatıldığında iki zombi yaklaşık (92,908) ve (80,920) noktalarında kaldı. Sonraki hedefler (75,925) ve (125,875). Yeniden rota ile ayrışmanın etkileşimini araştır. Başka bir yapay senaryoda tek sürücü bırakılınca 20 saniyede 7 zombi hedefsiz kaldı. GrenadeReady false iken HUD yalnızca sayaca bakıyor.
+Son ölçümde tüm aralıklarda bekleyen tam adım ve kırpma 0. Kısa pencerelerde tek adım ve ölçüm zamanı farkı ortalamayı etkiler. Her hız farklı çatışma anına denk gelir. Sonuçlar mevcut küçük haritada, uzun süreli yük testi yapılmadı.
 
-## Sonraki oturum
+### Computer Use ve hata geçmişi
 
-Önce dal ve tabanı doğrula. Testleri kalıcılaştırmayı, sabit adımı ve duraklatmada emirleri [ilk aşama](docs/ROADMAP.md) olarak öneriyoruz. Ses nesnelerinin ömrünü tekrarlı R ve çıkışla ölç. Windows’ta aynı senaryoyu çalıştır. Yeni sonuçlar ve açık risklerle bu dosyayı güncelle.
+- Editörü etkilemeden oyunu seçebilmek için kurulu uygulamanın imzası doğrulanmış geçici kopyasıyla oynandı. Resmî kurulumun `godot-mono` komutu derleme sonrası doğrulama ve grafik ölçümlerinde kullanıldı.
+- İlk testte iki fare emri, E ve Q ile sayaç 21 oldu. Duraklatmada sürükleme tek hedefe indirildi. Tekrarda aynı dört emir dört kayıt oluşturdu. HUD’dan Devam ile 2× hızda araç ve manga ayrı hedeflere gitti. Q atış ve patlama sesleri kayıtta ayrı duyuldu.
+- Space, Esc, menüden taktik moda dönüş, kamera, tekerlekle zoom, hız seçimi, M, çatışma, 8× yenilgi kartı (4. dalga, 43 öldürme, 1:32) ve R görüldü. Üç yeniden başlatma sonrası normal çıkışta uyarı yok.
+- İki zombi ve son sürücü regresyonları düzeltme öncesi başarısızdı. Arena testi başta normal manga ölünce yanlış alarm verdi. Yol takibini izole etmek için yalnız testte asker canı yükseltildi. Sekiz tohumda 6. dalgaya ulaşıldı. Yenilgi ayrıca test edildi. Penceresiz HUD testi için 64×64 sanal pencerenin içerik boyutu 1280×720 yapıldı.
+- İlk ses açılışında 60 FPS sınırında 247,69 ms kare görüldü. Dummy karşılaştırmasında tekrarlanmadı. Ses akışını başlangıca taşıdıktan sonra 60 FPS ölçümündeki en uzun kare 19,25 ms oldu.
+
+## Açık konular ve sonraki iş
+
+1. Windows’ta aynı komutları Godot .NET konsol çalıştırıcısıyla tekrarla. Farklı işletim sistemleri arasında birebir sayısal eşitlik doğrulanmadı.
+2. Grafik modunda `godot-mono --path godot --verbose --quit-after 360 -- --seed=42 --speed=8` ile motor doğrudan çıktığında AudioStreamGenerator ve AudioStreamGeneratorPlayback için iki ObjectDB uyarısı sürüyor. Normal pencere kapanışı, grafik ölçüm sahnesi ve penceresiz testlerde gözlenmedi. Sürekli bellek artışı gösterilmedi.
+3. Canlı oyunda son sürücünün temas hasarını dengele. Zombi çift taraması ve tüm haritanın çizimi hâlâ büyüme sınırları. Sonraki ürün aşaması için [yol haritasına](docs/ROADMAP.md) bak.

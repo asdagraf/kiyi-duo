@@ -5,12 +5,20 @@
 | Durum | Karar ve sonucu |
 |---|---|
 | Kesin | Oyun gerçek zamanlı, izometrik bir strateji ve hayatta kalma oyunudur. Space taktiksel duraklatmaya ayrılır. Duraklatmada emir verilebilir. |
-| Hedef | Tek oyuncuda 1×, 2×, 4×, 8× hızlar. Çok oyunculu zaman yönetimi açık. |
+| Uygulandı | Tek oyuncuda 1×, 2×, 4×, 8× hızlar. Çok oyunculu zaman yönetimi açık. |
 | Kesin | Kalıcı dünya oyuncudan bağımsız işler. Zombiler dünya nüfusundandır. Yoğunluk coğrafya ve çevreden etkilenir. Temizlenen alan göç ya da dönüşüm gibi bir nedenle yeniden tehdit altına girer. |
 | Kesin | Sonsuz arena ve numaralı dalgalar ana döngü olmayacak. Dalga bitişi kaynak yenilemeyecek. |
 | Vizyon | ABD’de küçük gruptan yüzlerce kişiye büyüme, bireysel ve manga kontrolü, lojistik, yerleşim ve göçebe konvoy, liderler ve bağımsız topluluklar. Ayrıntılı izometrik pixel art hedefleniyor. |
 | Teknik | Godot 4.8 .NET, C#, net10.0, macOS ve Windows. Mevcut kullanılabilir sistemler korunur. İleride ağ desteği için emirler ve simülasyon sunumdan ayrılır. |
 | İş akışı | Sıralı oturumlar, tek ekip rehberi ve oturum sonu devir kaydı. Eski Duo süreci kapalı. |
+
+## v0.10 uygulama kararları · 20 Aralık 2026
+
+- Proje sahibinin talebiyle başlangıç frekansı 60 Hz. Space taktiksel, Esc menü duraklatmasıdır. Q bomba olarak kalır. P eski menü kısayoludur. 1–4 hız seçer.
+- Emir, uygulama adımı ve giriş sırası birlikte saklanır. Dünya dururken yeni emirler ilk çalışacak adımı bekler. Sunum her adımdan sonra olayları okur. Kayıt ve ağ desteği için bu sınır korunacak.
+- Teknik seçim olarak karede 32 işlem ve 480 bekleyen adım sınırı kullanıldı. Fazla süre görünür biçimde kayda geçer. Neden ve örnek [mimaride](ARCHITECTURE.md).
+- Son sürücünün yenilmez kalmasını önlemek için yalnızca dışarıda yaşayan asker yokken temas hasarı alması seçildi. Bu denge kararı araç dayanıklılığı tasarlanırken yeniden değerlendirilebilir.
+- Dalga ve otomatik ikmal yalnızca mevcut test arenasında korunuyor. Bireysel kontrol, yeni harita, ekonomi ve sanat yenilemesi sonraki sürümlere bırakıldı.
 
 ## Açık konular
 

@@ -10,8 +10,8 @@ internal static class Scenery
         var c = new PixelCanvas(116, 130, 58, 115, flip);
         var rng = new Random(v + 100 * (int)kind);
         const int ink = 0x293437, metal = 0x555e5c, wood = 0x624935, cream = 0xe1d4ad, red = 0xaf4730;
-        bool tree = kind is Prop.Oak or Prop.Pine or Prop.Dead;
-        if (kind != Prop.Fence && kind != Prop.Rail && kind != Prop.Wire)
+        bool tree = kind is Prop.Oak or Prop.Pine or Prop.Dead or Prop.Poplar or Prop.Sapling;
+        if (kind is not (Prop.Fence or Prop.Rail or Prop.Wire or Prop.Flowers or Prop.Grass or Prop.Leaves or Prop.Pebbles or Prop.Mud or Prop.Weeds))
             c.Oval(tree ? 16 * c.Light : 4 * c.Light, -2, tree ? 32 : 12, tree ? 9 : 4, 0x132328, 77);
         void Post(int x, int h, int w = 2) { c.Box(x, -h, w, h, ink); c.Box(x, -h, 1, h, 0x989584); }
         switch (kind)
@@ -20,54 +20,31 @@ internal static class Scenery
             case Prop.Oak:
             case Prop.Dead:
             case Prop.Shrub:
-                int height = tree ? 63 + v * 7 : 16;
-                if (tree)
+            case Prop.Sapling:
+            case Prop.Poplar:
+                Vegetation.Draw(c, rng, kind, v);
+                break;
+            case Prop.Stump:
+                c.Oval(0, 0, 9, 4, wood); c.Box(-6, -9, 13, 9, wood);
+                c.Oval(0, -9, 7, 4, 0xc18e52); c.Oval(0, -9, 4, 2, 0x9a663b);
+                c.Box(-5, -7, 2, 7, 0x8c6342); break;
+            case Prop.Mud:
+            case Prop.Pebbles:
+            case Prop.Leaves:
+                for (int k = 0; k < 35; k++)
                 {
-                    c.Box(-3, -height + 6, 7, height - 5, 0x3f3629);
-                    c.Box(-2, -height + 7, 2, height - 8, 0x896346);
-                    for (int i = 0; i < 15; i++)
-                    {
-                        int x = rng.Next(10, 24) * (i % 2 == 0 ? 1 : -1), y = -rng.Next(14, height - 16);
-                        c.Line(0, y, x, y - 14, wood);
-                        c.Line(0, y + 1, x, y - 14, wood);
-                        c.Line(x / 2, y - 7, x / 2 + 1, y - 21, wood);
-                    }
+                    int x = rng.Next(-19, 20), y = rng.Next(-7, 7);
+                    if (kind == Prop.Mud) c.Oval(x, y, rng.Next(3, 9), 2, 0x624933, 74);
+                    else c.Box(x, y, rng.Next(1, 4), 2, Tint(kind == Prop.Leaves ? 0x9b653c : 0x858277, rng.Next(-24, 22)));
                 }
-                if (kind == Prop.Dead) break;
-                if (kind == Prop.Pine)
+                break;
+            case Prop.Flowers:
+            case Prop.Weeds:
+                for (int k = 0; k < 25; k++)
                 {
-                    int hue = v % 2 == 0 ? 0x395a47 : 0x3e5750;
-                    for (int j = 0; j < 7; j++)
-                    {
-                        int r = 24 - j * 3 + v / 2, y = -height * (j + 2) / 9;
-                        for (int x = -r; x <= r; x++)
-                        {
-                            int depth = (r - Math.Abs(x)) * 4 / 5 + 9, end = y + rng.Next(6) - Math.Abs(x) / 5;
-                            for (int k = 0; k < depth; k++)
-                            {
-                                int shade = k * 42 / depth - 24 - x * c.Light * 15 / r + rng.Next(-10, 9);
-                                if (k > depth - 4 && x * c.Light < 1) shade += 20;
-                                c.Dot(x, end - k, Tint(hue, shade));
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    int hue = v switch { 0 => 0x876732, 1 => 0x7d813b, 2 => 0x596932, _ => 0x4e683e };
-                    for (int j = 0; j < 35; j++)
-                    {
-                        int a = tree ? 24 : 12, x = rng.Next(-a, a), y = tree ? -height + 18 + rng.Next(-12, 25) : -rng.Next(1, 9);
-                        y += Math.Abs(x) / 3 - j * (tree ? 1 : 0) / 2;
-                        int r = tree ? rng.Next(8, 16) : rng.Next(3, 6);
-                        int shade = j * 2 - 48 - x * c.Light / 2;
-                        c.Oval(x, y, r, r * 3 / 4, Tint(hue, shade));
-                        for (int k = 0; k < 32; k++)
-                        {
-                            int dx = rng.Next(-r, r), dy = rng.Next(-r, 2) + Math.Abs(dx) / 2;
-                            c.Box(x + dx, y + dy, 2, 2, Tint(hue, shade + rng.Next(1, 32)));
-                        }
-                    }
+                    int x = rng.Next(-17, 18), y = rng.Next(-4, 6), d = rng.Next(2, 9);
+                    c.Line(x, y, x + 1, y - d, kind == Prop.Weeds ? 0xa59951 : 0x505f33);
+                    if (k % 3 == 0) c.Box(x, y - d, 2, 2, kind == Prop.Weeds ? 0xd9b875 : v % 2 == 0 ? 0xefe6bb : 0xdb9544);
                 }
                 break;
             case Prop.Log:

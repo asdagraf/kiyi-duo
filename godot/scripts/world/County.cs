@@ -9,7 +9,7 @@ public enum Stripe : byte { None, Runway }
 public enum Prop : byte
 {
     Pine, Oak, Dead, Log, Shrub, Reed, Rock, Grass, Lamp, Signal, Stop, Pole, Mail, Fence, Wire,
-    Car, Truck, Bus, Tractor, Jeep, Container, Bin, Bench, Hydrant, Barricade, Pump, Billboard, Rail
+    Car, Truck, Bus, Tractor, Jeep, Container, Bin, Bench, Hydrant, Barricade, Pump, Billboard, Rail, Poplar, Sapling, Stump, Flowers, Leaves, Pebbles, Mud, Weeds
 }
 public enum House : byte
 {
@@ -57,10 +57,10 @@ public static class Catalogue
         [House.Gate] = new("Kontrol noktası", 2, 2, 1, Roof.Flat, Facade.Concrete, 0xada68b, 0x696e58, 2, "", Prop.Barricade, 14),
         [House.Watch] = new("Gözetleme kulesi", 2, 2, 1, Roof.Tower, Facade.Timber, 0x818263, 0x434f42, 0),
         [House.Hangar] = new("Uçak hangarı", 7, 5, 1, Roof.Shed, Facade.Metal, 0x9d9f9a, 0x777f82, 3, "", Prop.Truck, 31),
-        [House.University] = new("Üniversite",7,4,3,Roof.Gable,Facade.Brick,0xa0624d,0x4c625e,7,"",Prop.Bench,19,3),
-        [House.Laboratory] = new("Laboratuvar",5,4,2,Roof.Flat,Facade.Metal,0xb9c5bf,0x758486,5,"LAB",Prop.Bin,19,2),
-        [House.Mall] = new("Alışveriş merkezi",7,5,2,Roof.Flat,Facade.Concrete,0xc7aa85,0x817e74,7,"MALL",Prop.Car,22,3),
-        [House.Carport] = new("Müstakil garaj",2,2,1,Roof.Gable,Facade.Siding,0xb8b5a2,0x545550,1,"",null,16),
+        [House.University] = new("Üniversite", 7, 4, 3, Roof.Gable, Facade.Brick, 0xa0624d, 0x4c625e, 7, "", Prop.Bench, 19, 3),
+        [House.Laboratory] = new("Laboratuvar", 5, 4, 2, Roof.Flat, Facade.Metal, 0xb9c5bf, 0x758486, 5, "LAB", Prop.Bin, 19, 2),
+        [House.Mall] = new("Alışveriş merkezi", 7, 5, 2, Roof.Flat, Facade.Concrete, 0xc7aa85, 0x817e74, 7, "MALL", Prop.Car, 22, 3),
+        [House.Carport] = new("Müstakil garaj", 2, 2, 1, Roof.Gable, Facade.Siding, 0xb8b5a2, 0x545550, 1, "", null, 16),
         [House.Terminal] = new("Havaalanı", 5, 4, 2, Roof.Glass, Facade.Concrete, 0xbabdb7, 0x6e8888, 5, "AIR", Prop.Bus)
     };
 }
@@ -104,7 +104,7 @@ public sealed class County
         Columns = size / Chunk.Side;
         Tiles = new Land[size * size];
         Zones = new District[Tiles.Length];
-        Paths=new byte[Tiles.Length];
+        Paths = new byte[Tiles.Length];
         Marks = new Stripe[Tiles.Length];
         Blocked = new bool[Tiles.Length];
         Chunks = new Chunk[Columns * Columns];

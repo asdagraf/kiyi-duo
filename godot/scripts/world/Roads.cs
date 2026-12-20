@@ -60,9 +60,32 @@ internal sealed class RoadPaint
         urban = w.Zones[i] is District.Downtown or District.Medical or District.Suburb or District.Industry;
         bridge = w.Tiles[i] == Land.Bridge;
         baseRoad = County.IsRoad(w.Tiles[i]);
+        bool surface = false;
         foreach (var road in w.At(x, y).Roads)
-            if (road.Distance(new Vector2(x, y)) <= road.Radius + 1.7f) nearby.Add(road);
-        return nearby.Count > 0;
+        {
+            float d = road.Distance(new Vector2(x, y)) - road.Radius;
+            if (d > 1.62f) continue;
+            if (d <= (road.Axis.X == 0 || road.Axis.Y == 0 ? .499f : .71f)) surface = true;
+            nearby.Add(road);
+        }
+        return surface;
+    }
+
+    // Axis-aligned streets repeat every two tiles. Caps and bends use the full sampler.
+    internal long Pattern(int x, int y)
+    {
+        if (nearby.Count > 2 || !baseRoad) return 0;
+        long key = 4 + (urban ? 2 : 0) + (bridge ? 1 : 0);
+        foreach (var r in nearby)
+        {
+            bool horizontal = r.Axis.X == 1;
+            if (!horizontal && r.Axis.Y != 1) return 0;
+            int u = (int)(horizontal ? x - r.Start.X : y - r.Start.Y);
+            if (u < 1 || u >= r.Length) return 0;
+            int v = (int)(horizontal ? y - r.Start.Y : x - r.Start.X);
+            key = (key << 12) | (uint)((int)r.Kind * 256 + (r.Radius > 2 ? 128 : 0) + (horizontal ? 64 : 0) + (u % 2) * 32 + v + 12);
+        }
+        return key;
     }
     internal const int Yellow = 0xd5a948, White = 0xd5d0b6;
     internal int Sample(float x, float y, int noise, int under)
@@ -103,7 +126,7 @@ internal sealed class RoadPaint
             if (!pavement) return Tint(bridge ? 0x948d79 : 0x787267, rough);
             if (best < -curb + .055f) return 0xc4bda6;
             if (best < -curb + .12f) return 0x706d60;
-            return Tint(0x9c9988, rough + ((int)(along * 16) % 10 == 0 ? -23 : 0));
+            return Tint(0x9c9988, rough + ((int)(along * 16) % 8 == 0 ? -23 : 0));
         }
         bool major = primary.Kind >= RoadKind.Avenue || primary.Kind == RoadKind.Country;
         int asphalt = bridge ? 0x53585a : primary.Kind switch
@@ -115,7 +138,12 @@ internal sealed class RoadPaint
             _ => 0x575857
         };
         int wear = rough + (best < -curb - .08f ? 0 : -25);
-        if (gap < 0) asphalt = 0x515454;
+        if (gap < .6f)
+        {
+            int weight = (int)(Math.Clamp(.6f - gap, 0f, 1f) * 16);
+            int blend = primary.Kind == RoadKind.Local ? -14 : primary.Kind == RoadKind.Highway ? 13 : 0;
+            wear += blend * weight / 16;
+        }
         if (noise % 17 == 0 && Math.Abs(side - .6f) < .09f) wear -= 10;
         int surface = Tint(asphalt, wear);
         if (gap < .08f || atEnd && next > 0) return surface;
@@ -129,7 +157,7 @@ internal sealed class RoadPaint
         if (major && Math.Abs(best + curb + .14f) < .042f) return White;
         if (primary.Kind == RoadKind.Highway && Math.Abs(side - 1.18f) < .045f && along % 2 < 1.08f) return White;
         if (major && Math.Abs(side - .094f) < .04f) return Yellow;
-        if (primary.Kind == RoadKind.Street && side < .063f && along % 1.65f < .94f) return Yellow;
+        if (primary.Kind == RoadKind.Street && side < .063f && along % 2f < .94f) return Yellow;
         if (primary.Kind == RoadKind.Local && side < .046f && along % 2 < .78f) return 0xc4b48c;
         if (noise % 11 == 0 && best > -.55f) return Tint(asphalt, rough - 13);
         return surface;

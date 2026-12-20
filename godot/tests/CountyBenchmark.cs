@@ -48,7 +48,7 @@ public partial class CountyBenchmark : Node
                 using var image = GetViewport().GetTexture().GetImage();
                 string path = Path.Combine(folder, $"{shot + 1:00}-{game.CurrentBattle.Map.County!.Sites[shot].Name}.png");
                 if (shot == 9) path = Path.Combine(folder, "10-Redwood County.png");
-                if (shot >= 10) path = Path.Combine(folder, new[] { "11-Westbrook-146-275.png", "12-Highway.png", "13-Forest.png", "14-Lakewood.png","15-University.png","16-Lab.png","17-Mall.png","18-Gas.png" }[shot - 10]);
+                if (shot >= 10) path = Path.Combine(folder, new[] { "11-Westbrook-146-275.png", "12-Highway.png", "13-Forest.png", "14-Lakewood.png", "15-University.png", "16-Lab.png", "17-Mall.png", "18-Gas.png" }[shot - 10]);
                 GD.Print($"SHOT {shot} {WorldToCell(CanvasToWorld(game.Camera.Position))}");
                 if (image.SavePng(path) != Error.Ok) GD.PrintErr("Cannot save " + path);
                 if (++shot == 9)
@@ -59,7 +59,7 @@ public partial class CountyBenchmark : Node
                     game._Input(debug);
                     game._Input(map);
                 }
-                else if(shot>=14) game.Visit(shot+1);
+                else if (shot >= 14) game.Visit(shot + 1);
                 else if (shot >= 10)
                 {
                     game.GetNode<CanvasLayer>("HUD").Visible = false;

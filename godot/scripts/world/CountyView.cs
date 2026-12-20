@@ -11,6 +11,7 @@ internal sealed class CountyView(County w) : IDisposable
 {
     private const int Side = Chunk.Side, Width = Side * 32;
     private const float Scale = 2 * T / 48;
+    private readonly Dictionary<long, uint[]> streetTiles = new();
     private readonly RoadPaint roads = new();
     private readonly Dictionary<(Land, Stripe, int), uint[]> tiles = new();
     private readonly Dictionary<int, ImageTexture> terrain = new();
@@ -107,7 +108,14 @@ internal sealed class CountyView(County w) : IDisposable
             for (int x = -r; x < r; x++)
             {
                 int a = (2 * y + x + 1) / 2, b = (2 * y - x) / 2;
-                int value = Tint(color, rng.Next(-10, 10) + v % 8 - 4);
+                int value = Tint(color, rng.Next(-9, 10) + v % 6 - 3);
+                if (tile is Land.Woods or Land.Meadow or Land.Lawn or Land.Bank)
+                {
+                    int patch = (a - (v % 5) * 3) * (a - (v % 5) * 3) + (b - (v / 4) * 4) * (b - (v / 4) * 4);
+                    if (patch < 55 + rng.Next(22)) value = Tint(value, (v % 2 == 0 ? 1 : -1) * (75 - patch) / 6);
+                    if (v == 2 && patch < 29 + rng.Next(13)) value = Tint(0x978052, rng.Next(-11, 10));
+                    if (rng.Next(39) == 0) value = Tint(value, -18);
+                }
                 switch (tile)
                 {
                     case Land.Water:
@@ -150,20 +158,54 @@ internal sealed class CountyView(County w) : IDisposable
             for (int x = 0; x < Side; x++)
             {
                 int i = w.Index(x0 + x, y0 + y);
-                var t = Tile(w.Tiles[i], w.Marks[i], (int)(CountyGenerator.Hash(x + x0, y + y0, w.Seed) % 16));
+                var land = w.Tiles[i];
+                int variety = (int)(CountyGenerator.Hash(x + x0, y + y0, w.Seed) % 16);
+                var t = Tile(land, w.Marks[i], variety);
+                int edge = 0;
+                if (land is Land.Water or Land.Woods or Land.Wheat or Land.Crops)
+                {
+                    bool Border(int j) => w.Tiles[j] != land && !County.IsRoad(w.Tiles[j]);
+                    if (x + x0 > 0 && Border(i - 1)) edge |= 1;
+                    if (x + x0 < w.Size - 1 && Border(i + 1)) edge |= 2;
+                    if (y + y0 > 0 && Border(i - w.Size)) edge |= 4;
+                    if (y + y0 < w.Size - 1 && Border(i + w.Size)) edge |= 8;
+                }
                 bool paint = roads.Select(w, x + x0, y + y0);
+                long pattern = paint ? roads.Pattern(x + x0, y + y0) : 0;
+                uint[]? save = null;
+                if (pattern != 0)
+                {
+                    if (streetTiles.TryGetValue(pattern, out var street)) { t = street; paint = false; }
+                    else if (streetTiles.Count < 1024) streetTiles[pattern] = save = new uint[256];
+                }
                 int j = 0;
                 for (int k = 0; k < 16; k++)
                 {
                     int r = 2 * Math.Min(k, 15 - k) + 1;
                     int dst = Width / 2 + (x - y) * 16 - r + ((x + y) * 8 + k) * Width;
                     t.AsSpan(j, 2 * r).CopyTo(pixels.Slice(dst, 2 * r));
-                    if(w.Paths[i]!=0)
-                    for(int u=-r;u<r;u++)
-                    {
-                        int ink=LotAccess.Paving(w.Paths[i],(2*k+u+1)/2,(2*k-u)/2);
-                        if(ink>=0) pixels[dst+u+r]=Rgba(ink);
-                    }
+                    if (edge != 0)
+                        for (int u = -r; u < r; u++)
+                        {
+                            int a = (2 * k + u + 1) / 2, b = (2 * k - u) / 2;
+                            int d = Math.Min(Math.Min((edge & 1) != 0 ? a : 16, (edge & 2) != 0 ? 15 - a : 16),
+                                Math.Min((edge & 4) != 0 ? b : 16, (edge & 8) != 0 ? 15 - b : 16));
+                            int jitter = (int)(pixels[dst + u + r] & 15);
+                            if (d > jitter / 4 + 2) continue;
+                            int shade = land switch
+                            {
+                                Land.Water => d < 1 ? 0x95aa92 : d <= 2 ? 0x6f9490 : 0x59847c,
+                                Land.Woods => d < 2 ? 0x80814a : 0x707841,
+                                _ => d < 2 ? 0x8b7b46 : 0x998244
+                            };
+                            pixels[dst + u + r] = Rgba(Tint(shade, jitter - 8));
+                        }
+                    if (w.Paths[i] != 0)
+                        for (int u = -r; u < r; u++)
+                        {
+                            int ink = LotAccess.Paving(w.Paths[i], (2 * k + u + 1) / 2, (2 * k - u) / 2);
+                            if (ink >= 0) pixels[dst + u + r] = Rgba(ink);
+                        }
                     if (paint)
                         for (int u = -r; u < r; u++)
                         {
@@ -173,6 +215,7 @@ internal sealed class CountyView(County w) : IDisposable
                             int ink = roads.Sample(ax, ay, noise, -1);
                             if (ink >= 0) pixels[idx] = Rgba(ink);
                         }
+                    if (save != null) pixels.Slice(dst, 2 * r).CopyTo(save.AsSpan(j));
                     j += 2 * r;
                 }
             }
@@ -213,7 +256,7 @@ internal sealed class CountyView(County w) : IDisposable
             {
                 var delta = Iso(pos) - point;
                 if (depth <= Depth(pos) || delta.Y > 0) return false;
-                if (building is not Building b) return Mathf.Abs(delta.X) < 60 && delta.Y > -200;
+                if (building is not Building b) return Mathf.Abs(delta.X) < 60 && delta.Y > -235;
                 return delta.X >= -b.Lot.Size.X * T && delta.X <= b.Lot.Size.Y * T
                     && delta.Y <= -Mathf.Abs(delta.X) / 2 && delta.Y > -Mathf.Abs(delta.X) / 2 - 230;
             }
@@ -256,7 +299,7 @@ internal sealed class CountyView(County w) : IDisposable
                     var pos = CellCenter(p.Cell);
                     var screen = Iso(pos);
                     if (screen.X < view.Position.X - 130 || screen.X > view.End.X + 130 || screen.Y < view.Position.Y - 32 || screen.Y > view.End.Y + 245) continue;
-                    Place(Sprite((int)p.Kind, p.Variant, p.Mirror), screen, Depth(pos), p.Kind is Prop.Pine or Prop.Oak);
+                    Place(Sprite((int)p.Kind, p.Variant, p.Mirror), screen, Depth(pos), p.Kind is Prop.Pine or Prop.Oak or Prop.Poplar or Prop.Sapling);
                 }
             }
         foreach (var b in inFrame)

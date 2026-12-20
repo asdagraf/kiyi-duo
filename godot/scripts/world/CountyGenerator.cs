@@ -7,7 +7,7 @@ namespace AshesOfOrder;
 public sealed class CountyGenerator
 {
     private readonly County w;
-    private readonly LotAccess access=new();
+    private readonly LotAccess access = new();
     private readonly Random rng;
     private readonly bool[] used;
     private readonly List<(Vector2I Center, int Radius, District Zone)> towns = new();
@@ -224,8 +224,22 @@ public sealed class CountyGenerator
     {
         if (!w.Has(p.X, p.Y)) return;
         int i = w.Index(p.X, p.Y);
-        if (used[i] || w.Paths[i]!=0 || w.Blocked[i]) return;
+        if (used[i] || w.Paths[i] != 0 || w.Blocked[i]) return;
         if (County.IsRoad(w.Tiles[i]) && kind is not (Prop.Rail or Prop.Car or Prop.Bus or Prop.Truck or Prop.Grass or Prop.Barricade or Prop.Jeep)) return;
+        uint variety = Hash(p.X, p.Y, w.Seed + 84);
+        if (kind == Prop.Grass && !County.IsRoad(w.Tiles[i])) kind = (variety % 11) switch
+        {
+            0 => Prop.Flowers,
+            1 => Prop.Pebbles,
+            2 or 3 => Prop.Weeds,
+            4 => w.Tiles[i] == Land.Woods ? Prop.Leaves : Prop.Mud,
+            _ => kind
+        };
+        if (kind is Prop.Oak or Prop.Pine)
+        {
+            if (w.Sites.Count > 0 && p.DistanceSquaredTo(w.Start) < 24) return;
+            kind = (variety % 13) switch { 0 => Prop.Poplar, 1 => Prop.Sapling, 2 => Prop.Stump, _ => kind };
+        }
         used[i] = true;
         if (block && !County.IsRoad(w.Tiles[i])) w.Blocked[i] = true;
         w.At(p.X, p.Y).Props.Add(new(p, kind, (byte)rng.Next(6), mirror));
@@ -240,9 +254,9 @@ public sealed class CountyGenerator
             for (int x = p.X; x < lot.End.X; x++)
             {
                 int i = w.Index(x, y);
-                if (used[i] || w.Paths[i]!=0 || w.Blocked[i] || County.IsRoad(w.Tiles[i]) || w.Tiles[i] == Land.Runway) return false;
+                if (used[i] || w.Paths[i] != 0 || w.Blocked[i] || County.IsRoad(w.Tiles[i]) || w.Tiles[i] == Land.Runway) return false;
             }
-        if(!access.Connect(w,b,used)) return false;
+        if (!access.Connect(w, b, used)) return false;
         for (int y = p.Y; y < lot.End.Y; y++)
             for (int x = p.X; x < lot.End.X; x++) w.Blocked[w.Index(x, y)] = true;
         w.At(p.X, p.Y).Buildings.Add(w.Buildings.Count);
@@ -263,21 +277,21 @@ public sealed class CountyGenerator
     }
     private void Parcels()
     {
-        var campus=P(0)+new Vector2I(-46,14);
-        var lab=P(0)+new Vector2I(-34,14);
-        var mall=P(0)+new Vector2I(26,14);
-        var fuel=P(0)+new Vector2I(38,14);
-        Yard(campus,9,9,Land.Lawn);
-        Yard(mall,9,9,Land.Parking);
-        Yard(fuel,9,9,Land.Pavement);
-        Put(campus+Vector2I.One,House.University);
-        Put(lab+Vector2I.One,House.Laboratory);
-        Put(mall+Vector2I.One,House.Mall);
-        Put(fuel+new Vector2I(2,1),House.Fuel);
-        w.Sites.Add(("Redwood University",campus+new Vector2I(5,6)));
-        w.Sites.Add(("County Lab",lab+new Vector2I(4,5)));
-        w.Sites.Add(("Galleria",mall+new Vector2I(4,7)));
-        w.Sites.Add(("Route 9 Gas",fuel+new Vector2I(4,5)));
+        var campus = P(0) + new Vector2I(-46, 14);
+        var lab = P(0) + new Vector2I(-34, 14);
+        var mall = P(0) + new Vector2I(26, 14);
+        var fuel = P(0) + new Vector2I(38, 14);
+        Yard(campus, 9, 9, Land.Lawn);
+        Yard(mall, 9, 9, Land.Parking);
+        Yard(fuel, 9, 9, Land.Pavement);
+        Put(campus + Vector2I.One, House.University);
+        Put(lab + Vector2I.One, House.Laboratory);
+        Put(mall + Vector2I.One, House.Mall);
+        Put(fuel + new Vector2I(2, 1), House.Fuel);
+        w.Sites.Add(("Redwood University", campus + new Vector2I(5, 6)));
+        w.Sites.Add(("County Lab", lab + new Vector2I(4, 5)));
+        w.Sites.Add(("Galleria", mall + new Vector2I(4, 7)));
+        w.Sites.Add(("Route 9 Gas", fuel + new Vector2I(4, 5)));
         var hospital = P(0) + new Vector2I(-22, -22);
         Yard(hospital, 9, 9, Land.Parking, District.Medical);
         Put(hospital + Vector2I.One, House.Hospital);
@@ -305,7 +319,7 @@ public sealed class CountyGenerator
             Put(p + new Vector2I(-6, -6), House.Barn);
             Put(p + new Vector2I(0, -5), House.Silo);
             Put(p + new Vector2I(4, -6), House.Farmhouse);
-            Put(p + new Vector2I(9, -5),House.Carport);
+            Put(p + new Vector2I(9, -5), House.Carport);
             Put(p + new Vector2I(-11, 4), House.Greenhouse, true);
             for (int j = -9; j < 10; j++) if (Math.Abs(j) > 3) Add(p + new Vector2I(j, 3), Prop.Fence);
             for (int j = 0; j < 92; j++)
@@ -363,9 +377,9 @@ public sealed class CountyGenerator
                                 District.Village => Pick(rural),
                                 _ => Pick(homes)
                             };
-                            bool built=Put(pos, house, rng.Next(2) == 0);
-                            if(!built && zone==District.Suburb && (Hash(pos.X,pos.Y,w.Seed)%4)==0)
-                                Put(pos,House.Carport);
+                            bool built = Put(pos, house, rng.Next(2) == 0);
+                            if (!built && zone == District.Suburb && (Hash(pos.X, pos.Y, w.Seed) % 4) == 0)
+                                Put(pos, House.Carport);
                             if (built && zone == District.Suburb)
                             {
                                 Add(pos + new Vector2I(4, 1), Prop.Oak);
@@ -384,7 +398,7 @@ public sealed class CountyGenerator
             for (int x = 0; x < n; x++)
             {
                 int i = w.Index(x, y);
-                if (w.Blocked[i] || w.Paths[i]!=0 || used[i]) continue;
+                if (w.Blocked[i] || w.Paths[i] != 0 || used[i]) continue;
                 var p = new Vector2I(x, y);
                 int roll = rng.Next(1000);
                 bool flip = (roll & 1) == 0;

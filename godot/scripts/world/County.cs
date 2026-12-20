@@ -5,7 +5,7 @@ namespace AshesOfOrder;
 
 public enum Land : byte { Meadow, Woods, Crops, Wheat, Water, Lawn, Pavement, Parking, Road, Bridge, Gravel, Runway, Bank }
 public enum District : byte { Prairie, Forest, Farm, Lake, Downtown, Suburb, Village, Industry, Medical, Military, Airport }
-public enum Stripe : byte { None, Across, Along, CrossingX, CrossingY, EdgeX, EdgeY }
+public enum Stripe : byte { None, Runway }
 public enum Prop : byte
 {
     Pine, Oak, Dead, Log, Shrub, Reed, Rock, Grass, Lamp, Signal, Stop, Pole, Mail, Fence, Wire,
@@ -71,6 +71,7 @@ public readonly record struct Building(House Type, Rect2I Lot, byte Variant, boo
 public readonly record struct Detail(Vector2I Cell, Prop Kind, byte Variant, bool Mirror);
 public sealed class Chunk
 {
+    internal readonly List<RoadLine> Roads = new();
     public const int Side = 32;
     public readonly List<Detail> Props = new();
     public readonly List<int> Buildings = new();

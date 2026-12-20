@@ -16,12 +16,13 @@ public partial class WorldTests : Node
     {
         try
         {
+            RoadFixtures();
             var baseline = Run(42);
             var copy = CountyGenerator.Generate(42);
             Check(baseline.Tiles.SequenceEqual(copy.Tiles) && baseline.Zones.SequenceEqual(copy.Zones)
                 && baseline.Marks.SequenceEqual(copy.Marks) && baseline.Blocked.SequenceEqual(copy.Blocked)
                 && baseline.Sites.SequenceEqual(copy.Sites) && baseline.Buildings.SequenceEqual(copy.Buildings)
-                && baseline.Chunks.Zip(copy.Chunks).All(c => c.First.Props.SequenceEqual(c.Second.Props)), "seed replay");
+                && baseline.Chunks.Zip(copy.Chunks).All(c => c.First.Props.SequenceEqual(c.Second.Props) && c.First.Roads.SequenceEqual(c.Second.Roads)), "seed replay");
             foreach (int seed in new[] { 0, -17, 12345, int.MaxValue })
                 Check(!baseline.Tiles.SequenceEqual(Run(seed).Tiles), "different seed");
             await Scene();
@@ -34,6 +35,39 @@ public partial class WorldTests : Node
             GetTree().Quit(1);
         }
     }
+    private static void RoadFixtures()
+    {
+        var w = new County(42, 96);
+        var brush = new RoadPaint();
+        int Paint(float x, float y)
+        {
+            Check(brush.Select(w, (int)MathF.Round(x), (int)MathF.Round(y)), "missing segment");
+            return brush.Sample(x, y, 90, -1);
+        }
+        RoadLine.Add(w, new(0, 32), new(95, 32), 2, RoadKind.Highway);
+        RoadLine.Add(w, new(32, 0), new(32, 50), 1, RoadKind.Street);
+        RoadLine.Add(w, new(64, 32), new(64, 53), 1, RoadKind.Avenue);
+        RoadLine.Add(w, new(6, 62), new(51, 75), 1, RoadKind.Country);
+        RoadLine.Add(w, new(51, 75), new(90, 64), 1, RoadKind.Country);
+        foreach (int node in new[] { 32, 64 })
+            for (int j = -8; j <= 8; j++)
+                for (int k = -8; k <= 8; k++)
+                {
+                    int pixel = Paint(node + j / 8f, 32 + k / 8f);
+                    Check(pixel != -1 && pixel != RoadPaint.Yellow && pixel != RoadPaint.White, "striped junction");
+                }
+        Check(Paint(20, 32.09f) == RoadPaint.Yellow && Paint(20, 32) != RoadPaint.Yellow, "double yellow");
+        Check(Paint(64.09f, 53.5f) != RoadPaint.Yellow, "dead end");
+        for (int k = 0; k < 450; k++)
+        {
+            float x = 6 + k * .1f, y = 62 + k * 13 / 450f;
+            Check(Paint(x, y) != -1 && !w.Blocked[w.Index((int)MathF.Round(x), (int)MathF.Round(y))], "bend gap");
+            if (k > 5 && k < 445) Check(Paint(x, y + .1f) == RoadPaint.Yellow, "diagonal stripe");
+        }
+        for (int k = 0; k < 390; k++) Check(Paint(51 + k * .1f, 75 - k * 11 / 390f) != -1, "bend exit");
+        GD.Print("PASS straight, T, crossing, widths, dead end, bend and chunk seams");
+    }
+
     private async System.Threading.Tasks.Task Scene()
     {
         var tree = GetTree();
@@ -108,6 +142,12 @@ public partial class WorldTests : Node
             foreach (var d in chunk.Props) Check(!occupied[w.Index(d.Cell.X, d.Cell.Y)], "prop overlap");
         Check(w.Tiles.Contains(Land.Bridge) && w.Tiles.Contains(Land.Runway), "infrastructure");
         var map = new WorldMap(w);
+        var paint = new RoadPaint();
+        var city = w.Sites[1].Cell - new Vector2I(12, 12);
+        Check(paint.Select(w, city.X, city.Y) && paint.Sample(city.X, city.Y + .09f, 90, -1) != RoadPaint.Yellow, "city intersection");
+        for (int i = 0; i < w.Tiles.Length; i++)
+            if (County.IsRoad(w.Tiles[i])) Check(!w.Blocked[i] && paint.Select(w, i % w.Size, i / w.Size)
+                && paint.Sample(i % w.Size, i / w.Size, 90, -1) >= 0, "road or bridge gap");
         var van = w.Start + new Vector2I(2, 0);
         Check(map.Walkable(w.Start) && map.Walkable(van), "spawn");
         foreach (var site in w.Sites)

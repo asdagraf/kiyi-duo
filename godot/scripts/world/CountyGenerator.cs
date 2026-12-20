@@ -122,25 +122,18 @@ public sealed class CountyGenerator
     }
 
     private Vector2I P(int id) => towns[id].Center;
-    private void Road(Vector2I a, Vector2I b, int radius, bool dirt = false, bool markings = true)
+    private void Road(Vector2I a, Vector2I b, int radius, bool dirt = false, RoadKind? kind = null)
     {
-        int steps = Math.Max(Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
-        bool horizontal = Math.Abs(b.X - a.X) >= Math.Abs(b.Y - a.Y);
-        for (int k = 0; k <= steps; k++)
-        {
-            var p = a + (b - a) * k / Math.Max(1, steps);
-            for (int y = -radius; y <= radius; y++)
-                for (int x = -radius; x <= radius; x++)
-                {
-                    if (!w.Has(p.X + x, p.Y + y)) continue;
-                    int i = w.Index(p.X + x, p.Y + y);
-                    bool water = w.Tiles[i] is Land.Water or Land.Bridge;
-                    if (dirt && County.IsRoad(w.Tiles[i])) continue;
-                    w.Tiles[i] = water ? Land.Bridge : dirt ? Land.Gravel : Land.Road;
-                    w.Blocked[i] = false;
-                    if (x == 0 && y == 0 && !dirt && markings) w.Marks[i] = horizontal ? Stripe.Across : Stripe.Along;
-                }
-        }
+        var middle = (a + b) / 2;
+        var region = w.Zones[w.Index(middle.X, middle.Y)];
+        var style = kind ?? (dirt ? region == District.Forest ? RoadKind.Track : RoadKind.Dirt :
+            radius == 2 ? RoadKind.Highway : region switch
+            {
+                District.Suburb or District.Village => RoadKind.Local,
+                District.Downtown or District.Military or District.Airport or District.Industry => RoadKind.Street,
+                _ => RoadKind.Country
+            });
+        RoadLine.Add(w, a, b, radius, style);
     }
     private void Roads()
     {
@@ -164,8 +157,8 @@ public sealed class CountyGenerator
                 return P(id) + direction * r / Math.Max(Math.Abs(direction.X), Math.Abs(direction.Y));
             }
             if (i == 1 && j == 8) mid = new Vector2I(Scale(349), Scale(318));
-            Road(Approach(i), mid, 1, dirt);
-            Road(mid, Approach(j), 1, dirt);
+            Road(Approach(i), mid, 1, dirt, dirt ? null : RoadKind.Country);
+            Road(mid, Approach(j), 1, dirt, dirt ? null : RoadKind.Country);
         }
         foreach (var (p, r, z) in towns)
         {
@@ -173,7 +166,8 @@ public sealed class CountyGenerator
             int spacing = z switch { District.Village or District.Military or District.Airport => 24, District.Industry => 16, _ => 12 };
             for (int d = -r; d <= r; d += spacing)
             {
-                int radius = d == 0 && z == District.Downtown ? 2 : 1;
+                if (d == 0 && z == District.Downtown) continue; // Already built as county highways.
+                const int radius = 1;
                 // Local streets bend and terminate in the outer neighbourhoods.
                 int core = z == District.Downtown ? 108 : z == District.Suburb ? 36 : z == District.Village ? 0 : r;
                 if (Math.Abs(d) > core && Math.Abs(d) < r)
@@ -189,9 +183,10 @@ public sealed class CountyGenerator
                     Road(p + new Vector2I(r / 2, d + drift), p + new Vector2I(r, d), 1);
                     continue;
                 }
+                var style = d == 0 ? RoadKind.Avenue : (RoadKind?)null;
                 bool skip = z == District.Airport && d > 0 && d < r;
-                if (!skip) Road(p + new Vector2I(d, -r), p + new Vector2I(d, r), radius);
-                Road(p + new Vector2I(-r, d), p + new Vector2I(z == District.Airport && Math.Abs(d) < r ? 0 : r, d), radius);
+                if (!skip) Road(p + new Vector2I(d, -r), p + new Vector2I(d, r), radius, kind: style);
+                Road(p + new Vector2I(-r, d), p + new Vector2I(z == District.Airport && Math.Abs(d) < r ? 0 : r, d), radius, kind: style);
             }
         }
         // The airfield's east apron is free of through traffic.
@@ -200,7 +195,7 @@ public sealed class CountyGenerator
             {
                 int i = w.Index(P(9).X + x, P(9).Y + y);
                 if (!County.IsRoad(w.Tiles[i])) w.Tiles[i] = Land.Runway;
-                if (w.Tiles[i] == Land.Runway && (x == 25 || x == 21 || x == 29)) w.Marks[i] = Stripe.Along;
+                if (w.Tiles[i] == Land.Runway && (x == 25 || x == 21 || x == 29)) w.Marks[i] = Stripe.Runway;
             }
         foreach (int f in new[] { 10, 11, 12, 13, 14 })
         {
@@ -335,13 +330,6 @@ public sealed class CountyGenerator
                     {
                         Add(q, Prop.Signal);
                         if (rng.Next(3) == 0) Add(q + new Vector2I(2, 0), Prop.Hydrant);
-                        for (int k = -1; k <= 1; k++)
-                        {
-                            int a = w.Index(q.X + k - 2, q.Y);
-                            int b = w.Index(q.X, q.Y + k - 2);
-                            if (w.Tiles[a] == Land.Road) w.Marks[a] = Stripe.CrossingY;
-                            if (w.Tiles[b] == Land.Road) w.Marks[b] = Stripe.CrossingX;
-                        }
                     }
                     int stride = industrial ? 7 : step == 24 ? 10 : 5;
                     for (int v = 0; v < 2; v++)

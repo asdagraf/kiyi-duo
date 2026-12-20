@@ -11,6 +11,7 @@ internal sealed class CountyView(County w) : IDisposable
 {
     private const int Side = Chunk.Side, Width = Side * 32;
     private const float Scale = 2 * T / 48;
+    private readonly RoadPaint roads = new();
     private readonly Dictionary<(Land, Stripe, int), uint[]> tiles = new();
     private readonly Dictionary<int, ImageTexture> terrain = new();
     private readonly Queue<int> age = new();
@@ -129,16 +130,7 @@ internal sealed class CountyView(County w) : IDisposable
                     case Land.Bridge:
                     case Land.Runway:
                         if (v == 1 && Math.Abs(a - b / 2 - 3 - Math.Sin(b * 1.3)) < .7) value = 0x373936;
-                        if (mark is Stripe.CrossingX or Stripe.CrossingY)
-                        {
-                            int u = mark == Stripe.CrossingX ? a : b;
-                            if (u > 2 && u < 13 && (mark == Stripe.CrossingX ? b : a) % 4 < 2) value = 0xcac5a9;
-                        }
-                        else if (mark != Stripe.None)
-                        {
-                            int u = mark == Stripe.Across ? b : a;
-                            if (u == 6 || u == 9) value = tile == Land.Runway ? 0xddd7bc : 0xba984c;
-                        }
+                        if (mark == Stripe.Runway && (a == 6 || a == 9)) value = 0xddd7bc;
                         break;
                     default:
                         if (rng.Next(35) == 0) value = Tint(value, 23); break;
@@ -159,12 +151,22 @@ internal sealed class CountyView(County w) : IDisposable
             {
                 int i = w.Index(x0 + x, y0 + y);
                 var t = Tile(w.Tiles[i], w.Marks[i], (int)(CountyGenerator.Hash(x + x0, y + y0, w.Seed) % 16));
+                bool paint = roads.Select(w, x + x0, y + y0);
                 int j = 0;
                 for (int k = 0; k < 16; k++)
                 {
                     int r = 2 * Math.Min(k, 15 - k) + 1;
                     int dst = Width / 2 + (x - y) * 16 - r + ((x + y) * 8 + k) * Width;
                     t.AsSpan(j, 2 * r).CopyTo(pixels.Slice(dst, 2 * r));
+                    if (paint)
+                        for (int u = -r; u < r; u++)
+                        {
+                            float ax = x + x0 + (2 * k + u - 14.5f) / 32f, ay = y + y0 + (2 * k - u - 15.5f) / 32f;
+                            int idx = dst + u + r;
+                            int noise = (int)(pixels[idx] & 255);
+                            int ink = roads.Sample(ax, ay, noise, -1);
+                            if (ink >= 0) pixels[idx] = Rgba(ink);
+                        }
                     j += 2 * r;
                 }
             }

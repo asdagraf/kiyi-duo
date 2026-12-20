@@ -1,6 +1,10 @@
 # Oturum devri · 21 Aralık 2026 · v0.11.1 World Polish
 
-PR #2 ve #3 main ile birleşti. Bu çalışma `origin/main` üzerindeki `a599e92` tabanından açılan **`codex/v0.11.1-world-polish`** dalında. Son oyun kodu `e0484fb`. Dal yerel, push veya merge yapılmadı. Önceden bulunan `Battle.cs` ve `BattleEvent.cs` girinti farkları commit dışında korundu. Başlangıçta stash yoktu.
+PR #2 ve #3 main ile birleşti. Bu çalışma `origin/main` üzerindeki `a599e92` tabanından açılan **`codex/v0.11.1-world-polish`** dalında. Ana görsel çalışma `e0484fb` ile tamamlandı. Sonraki çiftlik düzeltmesi aynı dalda. Dal yerel, push veya merge yapılmadı. Önceden bulunan `Battle.cs` ve `BattleEvent.cs` girinti farkları commit dışında korundu. Başlangıçta stash yoktu.
+
+## Son düzeltme · Westbrook çiftliği
+
+Seed 42’de ahırın köşesi öndeki traktörün üstüne çiziliyordu. CountyView artık iki cephe önündeki dekorların derinliğini dünya koordinatlarında önceden hesaplıyor. Traktörün ayrı kabin, aks ve tekerlek çizimi var. Harita verisi ve çarpışma değişmedi. macOS M3’te derleme temiz, WorldTests (iki cephe ve parça sınırı dahil) ve SimulationTests 26/26 geçti. Godot görüntüleri ve Computer Use ile farklı yakınlaştırmalarda kontrol edildi. Aşağıdaki performans ölçümleri bu küçük düzeltmeden önceye ait. Windows kontrolü açık.
 
 ## Teslim ve inceleme
 

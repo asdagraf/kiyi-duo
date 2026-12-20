@@ -5,6 +5,51 @@ namespace AshesOfOrder;
 
 internal static class Scenery
 {
+    private static void Tractor(PixelCanvas c)
+    {
+        const int tire = 0x202526, rim = 0xdca441, green = 0x507638;
+        void Wheel(int x, int ground, int r, bool near)
+        {
+            int y = ground - r;
+            c.Oval(x, ground, r, 2, 0x182022, 115);
+            c.Oval(x + 2, y - 1, r - 1, r, 0x393e3b);
+            c.Oval(x, y, r - 1, r, tire);
+            if (!near) return;
+            for (int i = -r + 2; i < r; i += 3)
+            {
+                int top = (int)Math.Sqrt(r * r - i * i);
+                c.Line(x + i, y - top, x + i + 2, y - top - 1, 0x50564e);
+            }
+            c.Oval(x, y, r / 2, r / 2 + 1, 0x754e28);
+            c.Oval(x, y, r / 2, r / 2, rim);
+            c.Oval(x, y, 1, 1, 0x98612b);
+            c.Dot(x - 1, y - 1, 0xffdf81);
+        }
+
+        c.Oval(1, 0, 20, 6, 0x202728, 110);
+        Wheel(2, -8, 8, false);
+        Wheel(20, 1, 5, false);
+        c.Block(9, 4, 25, 11, 4, 0x343c32, 0x414933);
+        c.Block(10, 1, 16, 11, 7, green, 0x819749);
+        c.Line(-4, -10, 9, -4, 0xd9b650);
+        for (int i = 2; i < 10; i += 2) c.Box(10 + i, -5 - i / 2, 1, 5, 0x263830);
+        c.Box(11, -6, 2, 2, 0xead694);
+        c.Box(18, -10, 2, 2, 0xead694);
+        c.Box(8, -21, 2, 12, tire);
+        c.Box(8, -22, 3, 2, 0x485149);
+        c.Block(-5, -7, 12, 12, 12, 0x385053, 0x63834c);
+        for (int i = -11; i <= 11; i++)
+        {
+            int baseY = -7 - Math.Abs(i) / 2;
+            if (i % 6 == 0) c.Box(-5 + i, baseY - 12, 1, 12, 0x273831);
+            else c.Box(-5 + i, baseY - 11, 1, 3, i < 0 ? 0x799394 : 0x526d72);
+        }
+        c.Block(-5, -19, 14, 14, 2, green, 0x91a85f);
+        c.Block(-4, -13, 15, 3, 2, green, 0x7a944b);
+        Wheel(-12, -1, 8, true);
+        Wheel(6, 8, 5, true);
+    }
+
     public static PixelCanvas Draw(Prop kind, int v, bool flip)
     {
         var c = new PixelCanvas(116, 130, 58, 115, flip);
@@ -147,6 +192,7 @@ internal static class Scenery
             case Prop.Picnic:
                 c.Block(2, 2, 19, 4, 4, wood, 0xa78662); c.Block(6, 1, 20, 8, 8, wood, 0xb58b57);
                 c.Block(12, -3, 19, 4, 4, wood, 0xa78662); break;
+            case Prop.Tractor: Tractor(c); break;
             case Prop.Patrol:
             case Prop.Charred:
             case Prop.OpenCar:
@@ -154,7 +200,6 @@ internal static class Scenery
             case Prop.Bus:
             case Prop.Jeep:
             case Prop.Truck:
-            case Prop.Tractor:
                 int paint = kind switch
                 {
                     Prop.Patrol => 0xd2d0c2,
@@ -162,7 +207,6 @@ internal static class Scenery
                     Prop.OpenCar => 0x926849,
                     Prop.Jeep => 0x687254,
                     Prop.Bus => 0xcb8d35,
-                    Prop.Tractor => 0x5b8447,
                     _ => v switch { 0 => 0x993f30, 1 => 0x6a8290, 2 => 0xccc6b3, 3 => 0x445355, 4 => 0x896b45, _ => 0x6d4940 }
                 };
                 int len = kind == Prop.Bus ? 49 : kind == Prop.Truck ? 39 : kind is Prop.Car or Prop.OpenCar or Prop.Charred or Prop.Patrol ? 21 + v : 24;
@@ -174,9 +218,9 @@ internal static class Scenery
                 if (kind == Prop.Truck) c.Block(f - 9, len / 4 - 14, len - 10, 13, 13, 0xb9b2a2, 0xd4d0b7);
                 for (int k = 3; k < len; k += len - 7)
                 {
-                    int r = kind == Prop.Tractor && k > 4 ? 7 : 4;
+                    const int r = 4;
                     c.Oval(f - k, len / 4 - k / 2, r, r, ink);
-                    c.Oval(f - k, len / 4 - k / 2, r / 2, r / 2, kind == Prop.Tractor ? 0xdda039 : metal);
+                    c.Oval(f - k, len / 4 - k / 2, r / 2, r / 2, metal);
                 }
                 if (kind == Prop.Patrol)
                 {

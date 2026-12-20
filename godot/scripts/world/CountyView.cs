@@ -20,6 +20,34 @@ internal sealed class CountyView(County w) : IDisposable
     private readonly Dictionary<(int, int, bool), Stamp> sprites = new();
     private readonly List<(Stamp Sprite, Rect2 Bounds, bool Fade)> visible = new();
     private readonly List<Building> inFrame = new();
+    private readonly Dictionary<Vector2I, float> wallDepths = FrontCells(w.Buildings);
+
+    private static float FacadeDepth(Rect2I lot) => lot.End.X + lot.End.Y - .5f;
+    private static float InFront(Rect2I lot) => FacadeDepth(lot) + .05f;
+
+    // Cache only cells in front of a facade but shallower than its nearest corner.
+    // World coordinates keep the ordering independent of chunk traversal and culling.
+    internal static Dictionary<Vector2I, float> FrontCells(List<Building> buildings)
+    {
+        var depths = new Dictionary<Vector2I, float>();
+        foreach (var building in buildings)
+        {
+            var lot = building.Lot;
+            float front = InFront(lot);
+            void Wall(Vector2I along, Vector2I outward, int length)
+            {
+                for (int row = 0; row * 2 + 2 <= length; row++)
+                    for (int back = row + 2; back + row <= length; back++)
+                    {
+                        var cell = lot.End - along * back + outward * row;
+                        depths[cell] = Mathf.Max(front, depths.GetValueOrDefault(cell));
+                    }
+            }
+            Wall(Vector2I.Right, Vector2I.Down, lot.Size.X);
+            Wall(Vector2I.Down, Vector2I.Right, lot.Size.Y);
+        }
+        return depths;
+    }
     private readonly Vector2[] shadow = new Vector2[4];
     public string? Inspect(Vector2 mouse)
     {
@@ -307,14 +335,14 @@ internal sealed class CountyView(County w) : IDisposable
                     var front = (Vector2)b.Lot.End * T;
                     if (!near.HasPoint(Iso(front))) continue;
                     inFrame.Add(b);
-                    Place(Sprite(100 + (int)b.Type, b.Variant, b.Mirror), Iso(front) - new Vector2(0, 12), Depth(front) - .5f, true, b);
+                    Place(Sprite(100 + (int)b.Type, b.Variant, b.Mirror), Iso(front) - new Vector2(0, 12), FacadeDepth(b.Lot), true, b);
                 }
                 foreach (var p in chunk.Props)
                 {
                     var pos = CellCenter(p.Cell);
                     var screen = Iso(pos);
                     if (screen.X < view.Position.X - 130 || screen.X > view.End.X + 130 || screen.Y < view.Position.Y - 32 || screen.Y > view.End.Y + 245) continue;
-                    Place(Sprite((int)p.Kind, p.Variant, p.Mirror), screen, Depth(pos), p.Kind is Prop.Pine or Prop.Oak or Prop.Poplar or Prop.Sapling);
+                    Place(Sprite((int)p.Kind, p.Variant, p.Mirror), screen, wallDepths.GetValueOrDefault(p.Cell, Depth(pos)), p.Kind is Prop.Pine or Prop.Oak or Prop.Poplar or Prop.Sapling);
                 }
             }
         foreach (var b in inFrame)
@@ -340,7 +368,7 @@ internal sealed class CountyView(County w) : IDisposable
             var offset = pos - (Vector2)b.Lot.End;
             float sx = offset.X - offset.Y;
             if (sx < -b.Lot.Size.X || sx > b.Lot.Size.Y || (offset.X < 0 && offset.Y < 0)) continue;
-            depth = Mathf.Max(depth, b.Lot.End.X + b.Lot.End.Y - .45f);
+            depth = Mathf.Max(depth, InFront(b.Lot));
         }
         return depth;
     }

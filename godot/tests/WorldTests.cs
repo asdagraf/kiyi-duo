@@ -24,6 +24,7 @@ public partial class WorldTests : Node
                 Check(Main.HasVisibleArea(new[] { origin, origin + edge, origin + edge + up, origin + up })
                     == (width == 2f), "ambulance side at large coordinates");
             }
+            FacadeOrder();
             RoadFixtures();
             var baseline = Run(42);
             var copy = CountyGenerator.Generate(42);
@@ -43,6 +44,24 @@ public partial class WorldTests : Node
             GetTree().Quit(1);
         }
     }
+    private static void FacadeOrder()
+    {
+        // The barn and the parked tractor can belong to different chunks.
+        foreach (bool mirror in new[] { false, true })
+        {
+            var size = mirror ? new Vector2I(4, 5) : new Vector2I(5, 4);
+            var lot = new Rect2I(new Vector2I(32, 32) - size, size);
+            var barn = new Building(House.Barn, lot, 0, mirror);
+            var tractor = barn.Door + (mirror ? Vector2I.Down : Vector2I.Right);
+            var depths = CountyView.FrontCells(new() { barn });
+            float facade = lot.End.X + lot.End.Y - .5f;
+            Check(Depth(CellCenter(tractor)) < facade && depths.TryGetValue(tractor, out float d) && d > facade,
+                "parked tractor must draw in front of barn");
+            Check(!depths.ContainsKey(lot.Position - Vector2I.One) && !depths.ContainsKey(lot.End),
+                "rear objects and naturally closer objects keep their depth");
+        }
+    }
+
     private static void RoadFixtures()
     {
         var w = new County(42, 96);

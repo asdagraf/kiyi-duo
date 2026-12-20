@@ -419,28 +419,39 @@ public sealed class CountyGenerator
             }
     }
 
-    // One cardinal flood checks every road segment, including bridges and farm tracks.
+    // Verify roads first, then exclude pockets isolated by water or trees from path requests.
     private void Validate()
     {
         int start = w.Index(w.Start.X, w.Start.Y);
         if (!County.IsRoad(w.Tiles[start]) || w.Blocked[start]) throw new InvalidOperationException("Invalid spawn");
         bool[] seen = new bool[n * n];
         var queue = new Queue<int>();
+        bool roadsOnly = true;
         void Visit(int i)
         {
-            if (seen[i] || !County.IsRoad(w.Tiles[i]) || w.Blocked[i]) return;
+            if (seen[i] || w.Blocked[i] || (roadsOnly && !County.IsRoad(w.Tiles[i]))) return;
             seen[i] = true;
             queue.Enqueue(i);
         }
-        Visit(start);
-        while (queue.TryDequeue(out int i))
+        void Flood()
         {
-            if (i % n > 0) Visit(i - 1);
-            if (i % n < n - 1) Visit(i + 1);
-            if (i >= n) Visit(i - n);
-            if (i < n * n - n) Visit(i + n);
+            Visit(start);
+            while (queue.TryDequeue(out int i))
+            {
+                if (i % n > 0) Visit(i - 1);
+                if (i % n < n - 1) Visit(i + 1);
+                if (i >= n) Visit(i - n);
+                if (i < n * n - n) Visit(i + n);
+            }
         }
+        Flood();
         for (int i = 0; i < seen.Length; i++)
             if (County.IsRoad(w.Tiles[i]) && !seen[i]) throw new InvalidOperationException($"Disconnected road {i % n},{i / n}");
+
+        roadsOnly = false;
+        Array.Clear(seen);
+        Flood();
+        for (int i = 0; i < seen.Length; i++)
+            if (!seen[i]) w.Blocked[i] = true;
     }
 }

@@ -36,6 +36,7 @@ internal sealed class CountyView(County w) : IDisposable
         return hit?.Plan.Name;
     }
     private readonly record struct Stamp(ImageTexture Texture, Vector2 Anchor, Vector2 Size);
+    internal int BakedChunks { get; private set; }
     public int ChunkCount { get; private set; }
     public ImageTexture Map { get; } = Overview(w);
 
@@ -175,6 +176,7 @@ internal sealed class CountyView(County w) : IDisposable
         }
         texture = Texture(data, Width, Width / 2);
         terrain[id] = texture;
+        BakedChunks++;
         age.Enqueue(id);
         return texture;
     }

@@ -61,6 +61,7 @@ public partial class Main : Node2D
     private static int? _newSeed;
     internal CameraController Camera => _camera;
     internal string? HoverBuilding => _county?.Inspect(GetGlobalMousePosition());
+    internal int BakedChunks => _county?.BakedChunks ?? 0;
     internal int VisibleChunks => _county?.ChunkCount ?? 0;
     private Battle _battle = null!;
     private readonly List<(float Depth, int Kind, int Index)> _drawList = new();

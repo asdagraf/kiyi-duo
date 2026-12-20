@@ -9,14 +9,18 @@ Bu sıra teknik öneridir. Ürün sahibi öncelikleri belirler. [Kararlar](DECIS
 - Zombi kilitlenmesi, son sürücünün hedeflenmesi ve bomba olayı için kalıcı test var. Otomatik senaryolar ve grafik ölçümü [README’de](../README.md).
 - Windows doğrulaması ve motorun zorunlu grafik çıkışındaki ses uyarısı açık. [Sonuçlar](../HANDOFF.md).
 
-## 2. Sahada karar verme
+## 2. Sıradaki aşama · Açık dünya ve performans
+
+Proje sahibinin belirlediği sıradaki öncelik 1024×1024 açık dünya, prosedürel harita üretimi, farklı bina tipleri, 5.000–10.000 zombilik kalıcı nüfus ve performans optimizasyonu. Bireysel asker kontrolü sonraya ertelendi.
+
+## 3. Sahada karar verme
 
 Tek asker ve manga seçimi, ateşi kesme, görünür hedefler ve gürültüyü araştırma davranışı. Tarayıcı prototipindeki ateş izni ve ses kurallarını referans al. Aynı noktadan sessiz ve ateş ederek geçmenin farklı tehdit doğurduğunu göster. Tek sürücünün temas hasarını araç dengesiyle birlikte değerlendir.
 
-## 3. Kalıcı bir ikmal seferi
+## 4. Kalıcı bir ikmal seferi
 
 Küçük bir bölgede sonlu nüfus, iki farklı yoğunluk, sınırlı cephane, ilaç taşıma ve geri dönüş dene. Dalga yöneticisini test senaryosu olarak ayırmayı değerlendir. Ana senaryoda saat ilerleyince kendiliğinden stok oluşmamalı. Temizlenen alan kaydet/yükle sonrasında korunmalı. Yeni tehdit göç veya dönüşüm kaydıyla açıklanabilmeli.
 
-## 4. Bölge ve topluluk ölçeği
+## 5. Bölge ve topluluk ölçeği
 
 Yakın ve uzak sürüler arasında nüfus kaybetmeden geçişi ölç. Görünür bölgeleri çiz. Sonra konvoy ve yerleşim stokları, iş gücü, komutan geçmişi, bağımsız komşu kararları ve diplomasiye geç. Ağ modelini seçmeden önce emir ve kayıt sınırlarını sınamış ol.

@@ -1,6 +1,6 @@
 # Oturum devri · 20 Aralık 2026 · v0.10
 
-Dal `codex/v0.10-simulation-time`, taban `9952bce`. Önceki yerel dokümantasyon commit’leri `8a8bfce` ve `9952bce` korundu. Push yapılmadı. Oyun kodunun son commit’i `6930d86`. Eski v0.9 incelemesi için `git show 9952bce:HANDOFF.md`.
+Dal `codex/v0.10-simulation-time`, taban `9952bce`. Önceki yerel dokümantasyon commit’leri `8a8bfce` ve `9952bce` korundu. İnceleme hedefi `main`. Birleştirme beklemede. Oyun kodunun son commit’i `6930d86`. Eski v0.9 incelemesi için `git show 9952bce:HANDOFF.md`.
 
 ## Teslim
 
@@ -42,7 +42,11 @@ Son ölçümde tüm aralıklarda bekleyen tam adım ve kırpma 0. Kısa pencerel
 - İki zombi ve son sürücü regresyonları düzeltme öncesi başarısızdı. Arena testi başta normal manga ölünce yanlış alarm verdi. Yol takibini izole etmek için yalnız testte asker canı yükseltildi. Sekiz tohumda 6. dalgaya ulaşıldı. Yenilgi ayrıca test edildi. Penceresiz HUD testi için 64×64 sanal pencerenin içerik boyutu 1280×720 yapıldı.
 - İlk ses açılışında 60 FPS sınırında 247,69 ms kare görüldü. Dummy karşılaştırmasında tekrarlanmadı. Ses akışını başlangıca taşıdıktan sonra 60 FPS ölçümündeki en uzun kare 19,25 ms oldu.
 
-## Açık konular ve sonraki iş
+## Sonraki geliştirme önceliği
+
+Proje sahibinin belirlediği sıradaki öncelik 1024×1024 açık dünya, prosedürel harita üretimi, farklı bina tipleri, 5.000–10.000 zombilik kalıcı nüfus ve performans optimizasyonu. Bireysel asker kontrolü sonraya ertelendi.
+
+## Açık konular
 
 1. Windows’ta aynı komutları Godot .NET konsol çalıştırıcısıyla tekrarla. Farklı işletim sistemleri arasında birebir sayısal eşitlik doğrulanmadı.
 2. Grafik modunda `godot-mono --path godot --verbose --quit-after 360 -- --seed=42 --speed=8` ile motor doğrudan çıktığında AudioStreamGenerator ve AudioStreamGeneratorPlayback için iki ObjectDB uyarısı sürüyor. Normal pencere kapanışı, grafik ölçüm sahnesi ve penceresiz testlerde gözlenmedi. Sürekli bellek artışı gösterilmedi.

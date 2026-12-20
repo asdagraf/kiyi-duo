@@ -145,7 +145,7 @@ public partial class Main : Node2D
         if (e is InputEventMouseButton { Pressed: false } release)
             _pointer.Release(_battle, release.ButtonIndex, _time.TacticalPause);
         else if (e is InputEventMouseMotion motion)
-            _pointer.Motion(_battle, WorldMap.ClampToMap(WorldAt(motion.Position)), _time.TacticalPause);
+            _pointer.Motion(_battle, _map.ClampToMap(WorldAt(motion.Position)), _time.TacticalPause);
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -170,7 +170,7 @@ public partial class Main : Node2D
                 case Key.Key3: _time.SetSpeed(4); break;
                 case Key.Key4: _time.SetSpeed(8); break;
                 case Key.Q when _time.CanOrder && _battle.GrenadeCooldownLeft <= 0 && !_grenadeOrder.HasValue:
-                    _grenadeOrder = WorldMap.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
+                    _grenadeOrder = _map.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
                     _battle.Queue(new(OrderKind.Grenade, _grenadeOrder.Value));
                     break;
                 case Key.E when _time.CanOrder: _battle.Queue(new(OrderKind.ToggleBoard)); break;
@@ -181,7 +181,7 @@ public partial class Main : Node2D
         }
         if (!_time.CanOrder || e is not InputEventMouseButton { Pressed: true } mouse) return;
         Vector2 w = WorldAt(mouse.Position);
-        if (!WorldMap.InsideMap(w)) return;
+        if (!_map.InsideMap(w)) return;
         if (mouse.ButtonIndex is not (MouseButton.Left or MouseButton.Right)) return;
         _pointer.Begin(_battle, mouse.ButtonIndex, w, _time.TacticalPause);
         if (mouse.ButtonIndex == MouseButton.Left) _markerTime = 0f;

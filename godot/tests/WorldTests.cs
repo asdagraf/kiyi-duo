@@ -55,6 +55,39 @@ public partial class WorldTests : Node
         foreach (var chunk in w.Chunks)
         foreach (var d in chunk.Props) Check(!occupied[w.Index(d.Cell.X,d.Cell.Y)],"prop overlap");
         Check(w.Tiles.Contains(Land.Bridge) && w.Tiles.Contains(Land.Runway),"infrastructure");
+        var map = new WorldMap(w);
+        var van = w.Start + new Vector2I(2,0);
+        Check(map.Walkable(w.Start) && map.Walkable(van),"spawn");
+        foreach (var site in w.Sites)
+        {
+            var goal=map.WalkableCellOf(CellCenter(site.Cell));
+            timer.Restart();
+            var path=map.FindPath(van,goal);
+            timer.Stop();
+            if (site==w.Sites[1]) GD.Print($"city path={path.Count} cells {timer.Elapsed.TotalMilliseconds:F2}ms");
+            Check(path.Count>0 && path[0]==van && path[^1]==goal,site.Name);
+            for (int k=1;k<path.Count;k++)
+            {
+                var a=path[k-1];
+                var b=path[k];
+                Check(map.Walkable(b) && a.DistanceSquaredTo(b)<=2 && map.Walkable(new Vector2I(a.X,b.Y))
+                    && map.Walkable(new Vector2I(b.X,a.Y)), "blocked path");
+            }
+        }
+        var game=new Battle(map,w.Start,van,seed);
+        game.Queue(new(OrderKind.ToggleBoard));
+        game.Queue(new(OrderKind.Drive,CellCenter(w.Sites[1].Cell)));
+        bool crossed=false;
+        for (int tick=0;tick<60000;tick++)
+        {
+            game.Step();
+            var cell=WorldToCell(game.Heal.Position);
+            Check(map.Walkable(cell),"van stuck");
+            crossed |= w.Tiles[w.Index(cell.X,cell.Y)]==Land.Bridge;
+            if (game.Heal.Waypoints.Count==0) break;
+        }
+        Check(crossed && WorldToCell(game.Heal.Position)==w.Sites[1].Cell && game.Zombies.Count==0
+            && game.SoldierCount==4 && game.Heal.HasDriver,"drive to town");
         return w;
     }
 }

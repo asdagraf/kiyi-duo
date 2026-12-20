@@ -1,6 +1,6 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.11 · World Generation & Environment**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.11.1 · World Polish & Visual Overhaul**
 
 ## Proje Özeti
 
@@ -15,6 +15,10 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
+
+## v0.11.1 ile Redwood County
+
+Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapılar patika veya araç girişiyle yola bağlanır. Farklı konut cepheleri, üniversite, laboratuvar, alışveriş merkezi ve garajlar haritaya dağıtılır. Yeni ağaç silüetleri ve kıyı dokuları bölge geçişlerini yumuşatır. Hastane barikatları, yarım kalan tahliye ve terk edilmiş kamp çevre üzerinden hikâye anlatır.
 
 ## v0.10 ile zaman kontrolü
 
@@ -85,10 +89,10 @@ winget install -e --id GodotEngine.GodotEngine.Mono
 winget install -e --id Microsoft.DotNet.SDK.10
 ```
 
-**Adımlar:**
+Klonlama varsayılan dalı getirir. Yerel geliştirme sürümünün paylaşım durumunu [devir kaydından](HANDOFF.md) kontrol et.
 
 ```powershell
-git clone --branch codex/v0.11-world-generation https://github.com/asdagraf/kiyi-duo.git
+git clone https://github.com/asdagraf/kiyi-duo.git
 cd kiyi-duo
 dotnet build godot/AshesOfOrder.csproj
 ```
@@ -112,19 +116,25 @@ godot-mono --path godot --disable-vsync --max-fps 120 res://tests/CountyBenchmar
 godot-mono --path godot --disable-vsync --max-fps 60 res://tests/RenderBenchmark.tscn -- --seed=42
 ```
 
-İlk iki komut açık dünyayı ve arenayı ayrı ayrı açar. Varsayılan hız 1×, açık dünya tohumu 42. R aynı dünyayı sıfırlar. WorldTests beş tohumla üretimi, sürüşü ve sahne kontrollerini, SimulationTests arena regresyonlarını sınar. Son iki komut sırasıyla açık dünyayı ve arenayı ölçer. CountyBenchmark satırının sonuna `--shots=/mevcut/klasör` eklersen dokuz bölge ve dünya haritası PNG olarak kaydedilir.
+İlk iki komut açık dünyayı ve arenayı ayrı ayrı açar. Varsayılan hız 1×, açık dünya tohumu 42. R aynı dünyayı sıfırlar. WorldTests beş tohumla üretimi, sürüşü ve sahne kontrollerini, SimulationTests arena regresyonlarını sınar. Son iki komut sırasıyla açık dünyayı ve arenayı ölçer. Grafik modunda WorldTests çalıştırmak için `--headless` seçeneğini kaldır. Ambulansın 120 yönde çizildiğini ve günlükte hata olmadığını denetle.
 
-## v0.11 performansı ve bilinen problemler
+Yalnız görüntü kaydı için boş bir klasör oluştur. Aşağıdaki komut 18 saha görünümüyle atlası PNG olarak kaydeder. Ölçümden sonra da görüntü almak için `--gallery` seçeneğini kaldır.
 
-Tohum 42 ile 2.375 bina, 33 yapı tipi ve 229.979 çevre detayı üretildi. Apple M3 üzerinde 1280×720, Metal, VSync kapalı ve 120 FPS sınırıyla iki ölçümde üretim 287–319 ms, başlangıç belleği 259–364 MiB oldu. Öndeki pencereyle tekrarda kırsal, şehir, orman ve hızlı kamera 120 FPS, zoom 119,2 FPS verdi. Yeni zemin oluşturulan 27 karenin en uzunu 9,68 ms sürdü. Beş tohumda şehir rotası 0,21–5,04 ms aldı. [Ölçüm koşulları](HANDOFF.md)
+```sh
+mkdir -p /tmp/redwood-shots
+godot-mono --path godot res://tests/CountyBenchmark.tscn -- --seed=42 --shots=/tmp/redwood-shots --gallery
+```
 
-- Bazı yol ve kavşak geometrileri bozuk. Şeritler kavşaklarda yanlış birleşiyor, çizgiler yer yer kesiliyor veya hizadan kayıyor. Bildirilen örnek Westbrook banliyösü, tohum 42, yaklaşık 146/275.
-- İlk ölçümde kırsalda tek kare 795 ms sürdü. Tekrarlanmadı, nedeni bilinmiyor. Windows doğrulaması bekliyor.
-- Bina çeşitliliği geliştirilmeli. İç mekânlar ve kalıcı zombi nüfusu henüz uygulanmadı.
+## v0.11.1 performansı ve sınırlar
+
+Tohum 42 ile 2.346 bina, 37 yapı tipi ve 227.584 dekor kaydı üretildi. Apple M3, 1280×720, Metal, VSync kapalı, 120 FPS sınırında iki ölçümde dünya üretimi 354–355 ms, başlangıç RSS 360 MiB ve beş senaryonun ortalamaları 119,2–120 FPS oldu. [Karşılaştırma ve kare süreleri](HANDOFF.md)
+
+- Windows ve uzun oturum doğrulaması açık. v0.11’deki tek karelik 795 ms gecikmenin nedeni bilinmiyor.
+- Bina çarpışması dikdörtgen ayak izine dayanır. Dekoratif araçlar ve çitler geçişi engellemez. İç mekân, yağma ve kalıcı nüfus yoktur.
 
 ## Geliştirme yol haritası
 
-Planlanan sıra v0.11.1 dünya ve yol düzeltmeleri, v0.12 kalıcı zombi nüfusu, v0.13 zombi zekâsı ve v0.14 bireysel asker ve manga kontrolü. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
+Planlanan sıra v0.12 kalıcı zombi nüfusu, v0.13 zombi zekâsı ve v0.14 bireysel asker ve manga kontrolü. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
 
 ## Proje Mimarisi (Dosya Haritası)
 
@@ -136,7 +146,7 @@ godot/
 ├── AshesOfOrder.csproj     .NET projesi (Godot.NET.Sdk 4.8.0, net10.0)
 ├── scenes/County.tscn      Açık dünya giriş sahnesi
 ├── scenes/Main.tscn        Arena ve ortak oyun sahnesi, kamera, HUD (bilgi, dalga yazısı, minimap, duraklatma, oyun sonu kartı), ses
-├── tests/                  SimulationTests ve RenderBenchmark sahneleri ve test kodu
+├── tests/                  WorldTests, SimulationTests, CountyBenchmark ve RenderBenchmark
 └── scripts/
     ├── SimulationClock.cs   Sabit zaman, hız, iki duraklatma durumu ve gecikme sınırı
     ├── CommandQueue.cs      Tick ve giriş sırasına göre dünya emirleri

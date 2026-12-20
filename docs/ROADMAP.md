@@ -13,11 +13,14 @@ Bu sıra teknik öneridir. Ürün sahibi öncelikleri belirler. [Kararlar](DECIS
 
 Tohumlu açık dünya, 33 bina tipi ve grafik ölçüm sahnesi hazır. [Sürüm geçmişi](../CHANGELOG.md) ve [ölçümler](../HANDOFF.md).
 
+## v0.11.1 · World Polish
+
+Yedi yol sınıfı, kavşak işaretleri, kapı bağlantıları, 37 yapı tipi, yenilenen bitki örtüsü ve tahliye sahneleri uygulandı. Windows kontrolü ve büyük nüfus öncesi yük ölçümü açık. [Devir](../HANDOFF.md)
+
 ## Planlanan sürümler
 
 | Planlanan sürüm | Hedef |
 |---|---|
-| v0.11.1 · World Polish | Yol ve kavşak geometrilerini, şerit bağlantılarını ve harita üretim hatalarını düzeltmek. Bina ve çevre çeşitliliğini artırmak. |
 | v0.12 · Persistent Zombie Population | Coğrafyaya göre dağılan 5.000–10.000 kalıcı zombi, mekânsal bölümleme (spatial partitioning), uzaklığa göre simülasyon ve performans optimizasyonu. |
 | v0.13 · Zombie Intelligence | Görüş, ses, algılama ve sürü davranışları. |
 | v0.14 · RTS Selection & Command System | Bireysel asker ve manga seçimi, kontrolü ve emirler. |

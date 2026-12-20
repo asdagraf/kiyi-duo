@@ -1,7 +1,7 @@
 # Ashes of Order
 
 **İzometrik hayatta kalma ve gerçek zamanlı strateji oyunu**<br>
-Çalışma adı · Ashes of Order  |  Alternatif · No Man’s Province  |  Güncel sürüm · v0.11 Redwood County
+Çalışma adı · Ashes of Order  |  Alternatif · No Man’s Province  |  Güncel sürüm · v0.11.1 World Polish
 
 Bu belge uzun vadeli vizyonu anlatır. Redwood County şu anda keşif ve ulaşım temellerini içerir. Çalışan özellikler [README](../README.md) içinde, planlanan sürümler [yol haritasında](ROADMAP.md).
 

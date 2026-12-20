@@ -55,7 +55,7 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 | E | Ambulansa bin / in |
 | Q | İmlecin olduğu yere el bombası at |
 | WASD / Ok tuşları / Orta tık sürükle | Kamerayı kaydır |
-| Fare tekerleği | Yakınlaştır / uzaklaştır (0,5×–2×) |
+| Fare tekerleği | Yakınlaştır / uzaklaştır (açık dünya 0,18×–2,6×, arena 0,5×–2×) |
 | M | Sesi aç / kapat |
 | Space | Taktiksel duraklatma / devam |
 | 1 / 2 / 3 / 4 | 1× / 2× / 4× / 8× |
@@ -70,7 +70,7 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 - **.NET 10 SDK** (hedef çatı `net10.0`).
 - Git.
 
-macOS’ta depo kökünden aşağıdaki komutları kullan. Bu makinede `godot-mono`, `/Applications/Godot_mono.app` uygulamasını çalıştırır.
+macOS’ta Godot 4.8 Mono uygulamasını Applications klasörüne taşı, .NET 10 SDK ve Git kur. Komut takma adı yoksa `godot-mono` yerine `/Applications/Godot_mono.app/Contents/MacOS/Godot` kullan. Depo kökünden aşağıdaki komutları kullan. Bu makinede `godot-mono`, `/Applications/Godot_mono.app` uygulamasını çalıştırır.
 
 ```sh
 godot-mono --version
@@ -78,7 +78,7 @@ dotnet build godot/AshesOfOrder.csproj
 godot-mono --path godot
 ```
 
-Windows'ta winget ile:
+Windows’ta Git kuruluysa PowerShell ile aşağıdaki paketleri kur. Winget farklı sürüm sunarsa Godot arşivinden 4.8 .NET sürümünü seç.
 
 ```powershell
 winget install -e --id GodotEngine.GodotEngine.Mono
@@ -88,9 +88,9 @@ winget install -e --id Microsoft.DotNet.SDK.10
 **Adımlar:**
 
 ```powershell
-git clone https://github.com/asdagraf/kiyi-duo.git
-cd kiyi-duo/godot
-dotnet build AshesOfOrder.csproj
+git clone --branch codex/v0.11-world-generation https://github.com/asdagraf/kiyi-duo.git
+cd kiyi-duo
+dotnet build godot/AshesOfOrder.csproj
 ```
 
 1. `dotnet build` çıktısında **0 Hata / 0 Uyarı** görmelisin.
@@ -113,6 +113,18 @@ godot-mono --path godot --disable-vsync --max-fps 60 res://tests/RenderBenchmark
 ```
 
 İlk iki komut açık dünyayı ve arenayı ayrı ayrı açar. Varsayılan hız 1×, açık dünya tohumu 42. R aynı dünyayı sıfırlar. WorldTests beş tohumla üretimi, sürüşü ve sahne kontrollerini, SimulationTests arena regresyonlarını sınar. Son iki komut sırasıyla açık dünyayı ve arenayı ölçer. CountyBenchmark satırının sonuna `--shots=/mevcut/klasör` eklersen dokuz bölge ve dünya haritası PNG olarak kaydedilir.
+
+## v0.11 performansı ve bilinen problemler
+
+Tohum 42 ile 2.375 bina, 33 yapı tipi ve 229.979 çevre detayı üretildi. Apple M3 üzerinde 1280×720, Metal, VSync kapalı ve 120 FPS sınırıyla iki ölçümde üretim 287–319 ms, başlangıç belleği 259–364 MiB oldu. Öndeki pencereyle tekrarda kırsal, şehir, orman ve hızlı kamera 120 FPS, zoom 119,2 FPS verdi. Yeni zemin oluşturulan 27 karenin en uzunu 9,68 ms sürdü. Beş tohumda şehir rotası 0,21–5,04 ms aldı. [Ölçüm koşulları](HANDOFF.md)
+
+- Bazı yol ve kavşak geometrileri bozuk. Şeritler kavşaklarda yanlış birleşiyor, çizgiler yer yer kesiliyor veya hizadan kayıyor. Bildirilen örnek Westbrook banliyösü, tohum 42, yaklaşık 146/275.
+- İlk ölçümde kırsalda tek kare 795 ms sürdü. Tekrarlanmadı, nedeni bilinmiyor. Windows doğrulaması bekliyor.
+- Bina çeşitliliği geliştirilmeli. İç mekânlar ve kalıcı zombi nüfusu henüz uygulanmadı.
+
+## Geliştirme yol haritası
+
+Planlanan sıra v0.11.1 dünya ve yol düzeltmeleri, v0.12 kalıcı zombi nüfusu, v0.13 zombi zekâsı ve v0.14 bireysel asker ve manga kontrolü. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
 
 ## Proje Mimarisi (Dosya Haritası)
 
@@ -152,8 +164,4 @@ godot/
 
 Ortak talimatlar [AGENTS.md](AGENTS.md) içindedir. Oturum sonunda [HANDOFF.md](HANDOFF.md) güncellenir.
 
-- **Branch:** Yeni her özellik için `main`'den ayrı bir branch aç (`git switch -c feature/ozellik-adi`); `main`'e doğrudan commit atma, işi pull request ile birleştir.
-- **`.uid` dosyaları:** Godot her script için `Dosya.cs.uid` oluşturur. Bunları **her zaman commit'e dahil et**; sahneler script'lere bu kimliklerle bağlanır, eksik kalırsa diğer bilgisayarda referanslar kırılır.
-- **Derleme çıktıları:** `.godot/`, `.mono/`, `godot/bin/` ve `godot/obj/` `.gitignore` ile dışarıda tutulur; commit'e eklenmez. Godot ve `dotnet build` bunları her makinede yeniden oluşturur.
-- **Commit öncesi:** `dotnet build` çıktısının 0 hata / 0 uyarı olduğunu kontrol et ve oyunu Godot'da bir kez çalıştır.
-- **Satır sonları:** Windows'ta Git, LF → CRLF uyarısı verebilir; zararsızdır.
+Yeni işin tabanını seçerken [ekip rehberini](AGENTS.md) ve güncel devir kaydını birlikte kontrol et.

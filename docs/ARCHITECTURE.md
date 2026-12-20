@@ -10,6 +10,10 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - [CountyPaths](../godot/scripts/world/CountyPaths.cs) komşuları gerektiğinde hesaplar. Ağırlıklı A* yolları tercih eder ve çapraz köşeleri kesmez. En kısa yol garantisi yoktur. İki tamsayı dizisi rota çağrıları arasında paylaşılır. Arama tek iş parçacığında çalışır.
 - Battle yalnız arenada AdvanceArena çağırır. Açık dünyada dalga ikmali ve otomatik zombi doğuşu yoktur. Geliştirici ışınlaması oyun akarken doğrudan durum değiştirir ve tekrar kaydının kapsamı dışındadır.
 
+### Yol incelemesi
+
+`CountyGenerator.Road` yol yüzeyini ve `Stripe` işaretlerini üretir. `CountyView.Tile` çizgileri piksele çevirir, `Ground` sonucu parça dokusunda saklar. Bağlantı taraması geçilebilir karoları doğrular. Şeritlerin görsel sürekliliği ayrıca incelenmelidir.
+
 ## Bir görüntü karesi
 
 1. [Main](../godot/scripts/Main.cs) ve [TimeHud](../godot/scripts/TimeHud.cs) tuşları ve düğmeleri işler. Fare hedefi kamera dönüşümünün tersi ve IsoMath ile dünya koordinatına çevrilir. [PointerOrders](../godot/scripts/PointerOrders.cs) basış ve sürüklemeyi izler. Duraklatmada son konum bırakıldığında veya devam edilirken tek emir olur.

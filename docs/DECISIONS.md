@@ -20,6 +20,10 @@
 - Son sürücünün yenilmez kalmasını önlemek için yalnızca dışarıda yaşayan asker yokken temas hasarı alması seçildi. Bu denge kararı araç dayanıklılığı tasarlanırken yeniden değerlendirilebilir.
 - Dalga ve otomatik ikmal yalnızca mevcut test arenasında korunuyor. Bireysel kontrol, yeni harita, ekonomi ve sanat yenilemesi sonraki sürümlere bırakıldı.
 
+## v0.11 · Redwood County
+
+Keşif sahnesi ana giriş oldu. Dalga ve otomatik ikmal regresyon arenasında kaldı. Dünya 1024×1024 karo olarak üretildi. 32×32 parçalar mevcut teknik tercihtir. Kalıcı nüfus öncesinde yol ve çevre iyileştirmeleri planlandı. [Sürüm hedefleri](ROADMAP.md)
+
 ## Açık konular
 
 Gün süresi, örnek nüfus eğrisi, 100 bin zombi deneyi, tür dağılımları, yer adları, senaryolar, kesin tedavi, zafer koşulları, dil modeli ve ağ senkronizasyonu onay bekleyen örnek veya araştırma konularıdır. Eski sürüm tablosu teslim taahhüdü oluşturmaz. Yeni kararları tarih, gerekçe ve etkilenen sistemle kaydedin.

@@ -697,12 +697,18 @@ public partial class Main : Node2D
         if (clean.Count > 1 && clean[0].DistanceSquaredTo(clean[^1]) <= 1e-4f) clean.RemoveAt(clean.Count - 1);
         if (clean.Count < 3) return;
 
-        float twiceArea = 0f;
-        for (int i = 0; i < clean.Count; i++)
-            twiceArea += clean[i].Cross(clean[(i + 1) % clean.Count]);
-        if (Mathf.Abs(twiceArea) * 0.5f < MinPolygonArea) return;
+        var polygon = clean.ToArray();
+        if (HasVisibleArea(polygon)) DrawColoredPolygon(polygon, color);
+    }
 
-        DrawColoredPolygon(clean.ToArray(), color);
+    // Büyük dünya koordinatlarında çarpımların yuvarlanması, kenardan görülen
+    // araç yüzlerini görünür gösterebilir. Alanı ilk köşeye göre hesapla.
+    internal static bool HasVisibleArea(Vector2[] polygon)
+    {
+        float twiceArea = 0f;
+        for (int i = 2; i < polygon.Length; i++)
+            twiceArea += (polygon[i - 1] - polygon[0]).Cross(polygon[i] - polygon[0]);
+        return Mathf.Abs(twiceArea) >= 2f * MinPolygonArea;
     }
 
     private void DrawAmbulance()

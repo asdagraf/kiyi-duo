@@ -16,6 +16,14 @@ public partial class WorldTests : Node
     {
         try
         {
+            var origin = new Vector2(-16000, 12000);
+            foreach (float width in new[] { 0f, 0.125f, 2f })
+            {
+                var edge = new Vector2(width, 1.5f);
+                var up = new Vector2(0, -2.4f);
+                Check(Main.HasVisibleArea(new[] { origin, origin + edge, origin + edge + up, origin + up })
+                    == (width == 2f), "ambulance side at large coordinates");
+            }
             RoadFixtures();
             var baseline = Run(42);
             var copy = CountyGenerator.Generate(42);

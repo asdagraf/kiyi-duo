@@ -27,6 +27,7 @@ public partial class SimulationTests : Node
         Run("paused drag", Pointer);
         Run("multitick grenade events", Events);
         Run("hitch and backlog", Hitch);
+        Run("grenade range preview", GrenadePreview);
         Run("game over", GameOver);
         Run("crates and healing", Supplies);
         Run("arena progression", () =>
@@ -256,6 +257,17 @@ public partial class SimulationTests : Node
         clock.ToggleTactical();
         for (int i = 0; i < 15; i++) clock.Advance(0, b.Step);
         Check(b.Tick == 512 && b.Heal.HasDriver && clock.Backlog == 0, "lost pending ticks or order");
+    }
+
+    private void GrenadePreview()
+    {
+        var b = NewBattle();
+        var target = new Vector2(1150, 1150);
+        var marker = b.PreviewGrenade(target);
+        b.Queue(new(OrderKind.Grenade, target));
+        b.Step();
+        var g = b.Grenades.Single();
+        Check(g.To == marker && Mathf.IsEqualApprox(g.To.DistanceTo(g.From), Battle.GrenadeRange), "preview mismatch");
     }
 
     private void GameOver()

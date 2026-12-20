@@ -23,7 +23,8 @@ public partial class SynthAudio : Node
     }
 
     private readonly List<Voice> _voices = new();
-    private readonly Random _rng = new();
+    private Random _rng = new(0);
+    public void SetSeed(int seed) => _rng = new Random(seed);
     private readonly AudioStreamGenerator _stream = new() { MixRate = MixRate, BufferLength = 0.1f };
     private readonly ulong[] _nextVoice = new ulong[Enum.GetValues<Sfx>().Length];
     private AudioStreamPlayer? _player;
@@ -42,6 +43,9 @@ public partial class SynthAudio : Node
             VolumeDb = -4f,
         };
         AddChild(_player);
+        // İlk CoreAudio açılışının maliyetini ilk çatışmadan önce karşıla.
+        _player.Play();
+        _playback = (AudioStreamGeneratorPlayback)_player.GetStreamPlayback();
     }
 
     // Ses sunucusu Stop isteğini miks sırasında işler. Normal pencere kapanışında
@@ -124,13 +128,7 @@ public partial class SynthAudio : Node
 
     public override void _Process(double delta)
     {
-        if (_player == null || _closing) return;
-        if (_playback == null)
-        {
-            if (_voices.Count == 0) return;
-            _player.Play();
-            _playback = (AudioStreamGeneratorPlayback)_player.GetStreamPlayback();
-        }
+        if (_playback == null) return;
         int frames = _playback.GetFramesAvailable();
         if (frames <= 0) return;
         if (_buffer.Length != frames) _buffer = new Vector2[frames];

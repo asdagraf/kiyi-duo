@@ -11,6 +11,7 @@ public partial class TimeHud : PanelContainer
     private readonly Label _notice = new();
     private readonly Button[] _speeds = new Button[4];
     private Button _pause = null!;
+    private bool? _lastPaused;
     private static readonly Color Ink = new("19201e");
     private static readonly Color Sand = new("e5e5d8");
     private static readonly Color Mint = new("a9d3b1");
@@ -83,7 +84,11 @@ public partial class TimeHud : PanelContainer
     {
         _state.Text = clock.Finished ? "MANGA DÜŞTÜ" : clock.MenuOpen ? "MENÜ" :
             clock.TacticalPause ? "TAKTİKSEL DURAKLATMA" : "ZAMAN";
-        _state.AddThemeColorOverride("font_color", clock.Paused ? Amber : Mint);
+        if (_lastPaused != clock.Paused)
+        {
+            _state.AddThemeColorOverride("font_color", clock.Paused ? Amber : Mint);
+            _lastPaused = clock.Paused;
+        }
         _elapsed.Text = TimeSpan.FromSeconds(battle.SurvivalTime).ToString(@"hh\:mm\:ss");
         _pause.Text = clock.TacticalPause ? "Devam" : "Duraklat";
         _pause.SetPressedNoSignal(clock.TacticalPause);
@@ -99,7 +104,7 @@ public partial class TimeHud : PanelContainer
             : "";
         if (clock.Backlog > 0) note += $"   ·   Gecikme {clock.Backlog}";
         if (clock.DiscardedTicks > 0) note += $"   ·   Kırpılan {clock.DiscardedTicks}";
-        _notice.Text = note.TrimStart(' ', '·');
+        _notice.Text = note.Length == 0 ? "" : note.TrimStart(' ', '·');
         _notice.Visible = note.Length != 0;
     }
 }

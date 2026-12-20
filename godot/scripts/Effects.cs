@@ -49,7 +49,9 @@ public sealed class Effects
     private static readonly Color SparkBlood = new(0.42f, 0.30f, 0.22f);
     private static readonly Color Dust = new(0.78f, 0.74f, 0.62f);
 
-    private readonly Random _rng = new();
+    private readonly Random _rng;
+
+    public Effects(int seed) => _rng = new Random(seed);
 
     private float R(float min, float max) => min + (float)_rng.NextDouble() * (max - min);
 

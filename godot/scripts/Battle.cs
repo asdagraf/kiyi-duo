@@ -720,13 +720,11 @@ public sealed class Battle
 
     // ---------- El bombası ----------
 
-    /// <summary>
-    /// Dışarıdaki askerlerden hedefe en yakın olanı, hedefe (en fazla GrenadeRange uzağa) el bombası atar.
-    /// Bekleme süresindeyse ya da dışarıda asker yoksa false.
-    /// </summary>
-    public bool ThrowGrenade(Vector2 target)
+    public Vector2? PreviewGrenade(Vector2 target) =>
+        ResolveThrow(ref target) == null ? null : target;
+
+    private Soldier? ResolveThrow(ref Vector2 target)
     {
-        if (!GrenadeReady) return false;
         target = WorldMap.ClampToMap(target);
         Soldier? thrower = null;
         float best = float.MaxValue;
@@ -735,9 +733,14 @@ public sealed class Battle
             float d = s.Position.DistanceSquaredTo(target);
             if (s.Alive && d < best) { best = d; thrower = s; }
         }
-        if (thrower == null) return false;
+        if (thrower != null) target = thrower.Position + (target - thrower.Position).LimitLength(GrenadeRange);
+        return thrower;
+    }
+
+    internal bool ThrowGrenade(Vector2 target)
+    {
+        if (!GrenadeReady || ResolveThrow(ref target) is not Soldier thrower) return false;
         Vector2 delta = target - thrower.Position;
-        if (delta.Length() > GrenadeRange) target = thrower.Position + delta.Normalized() * GrenadeRange;
         if (delta.LengthSquared() > 0.01f) thrower.Facing = Mathf.Atan2(delta.Y, delta.X);
         Grenades.Add(new Grenade(thrower.Position, target));
         GrenadeCooldownLeft = GrenadeCooldown;

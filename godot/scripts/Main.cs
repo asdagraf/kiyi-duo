@@ -69,7 +69,7 @@ public partial class Main : Node2D
     private Label _waveBanner = null!;
     private SynthAudio _audio = null!;
     private Minimap _minimap = null!;
-    private readonly Effects _fx = new();
+    private Effects _fx = null!;
     private readonly SimulationClock _time = new();
     internal SimulationClock Clock => _time;
     internal Battle CurrentBattle => _battle;
@@ -108,6 +108,8 @@ public partial class Main : Node2D
                 _time.SetSpeed(speed);
         }
         _battle = new Battle(_map, StartCell, HealCell, seed);
+        _fx = new Effects(seed ^ 0x257E);
+        _audio.SetSeed(seed ^ 0x53A1);
         _step = Step;
         GD.Print($"Ashes of Order v0.10 | seed={seed} | speed={_time.Speed}x");
         _minimap.Setup(_battle, _map, this);
@@ -322,13 +324,14 @@ public partial class Main : Node2D
             }
         }
 
-        DrawTracers(px);
+        if (!_battle.SquadDown) DrawTracers(px);
         DrawGrenades();
         DrawSparks(px);
         DrawCrateIndicators(px);
         if (_pointer.MoveTarget is Vector2 move) DrawIsoEllipse(Iso(move), 16f, PathColor, false, 2 * px);
         if (_pointer.DriveTarget is Vector2 drive) DrawIsoEllipse(Iso(drive), 22f, AmmoGold, false, 2 * px);
-        if (_grenadeOrder is Vector2 aim) DrawIsoEllipse(Iso(aim), Battle.GrenadeRadius, GrenadeWarn, false, 2 * px);
+        if (_grenadeOrder is Vector2 aim && _battle.PreviewGrenade(aim) is Vector2 landing)
+            DrawIsoEllipse(Iso(landing), Battle.GrenadeRadius, GrenadeWarn, false, 2 * px);
     }
 
     // ---------- El bombası ----------

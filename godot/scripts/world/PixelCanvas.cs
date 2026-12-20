@@ -17,10 +17,11 @@ internal sealed class PixelCanvas(int width, int height, int ox, int oy, bool mi
     }
     public static int Tint(int rgb, int v) =>
         Math.Clamp((rgb >> 16) + v, 0, 255) << 16 | Math.Clamp(((rgb >> 8) & 255) + v, 0, 255) << 8 | Math.Clamp((rgb & 255) + v, 0, 255);
+    public int ShiftX, ShiftY;
     public void Dot(int x, int y, int rgb, int alpha = 255)
     {
-        x = ox + Light * x;
-        y += oy;
+        x = ox + Light * (x + ShiftX);
+        y += oy + ShiftY;
         if ((uint)x >= width || (uint)y >= height) return;
         int i = (x + y * width) * 4;
         pixels[i] = (byte)(rgb >> 16);

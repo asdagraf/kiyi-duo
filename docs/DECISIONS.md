@@ -24,6 +24,10 @@
 
 Keşif sahnesi ana giriş oldu. Dalga ve otomatik ikmal regresyon arenasında kaldı. Dünya 1024×1024 karo olarak üretildi. 32×32 parçalar mevcut teknik tercihtir. Kalıcı nüfus öncesinde yol ve çevre iyileştirmeleri planlandı. [Sürüm hedefleri](ROADMAP.md)
 
+## v0.11.1 · 21 Aralık 2026
+
+Kalıcı nüfustan önce ulaşımın ve keşfin okunabilirliği ele alındı. Tahliye ve terk edilmiş araç sahneleri görsel katmanda kaldı. Bu sürüm yağma, iç mekân, ekonomi veya yeni savaş kuralları getirmiyor. [Uygulama](ARCHITECTURE.md)
+
 ## Açık konular
 
 Gün süresi, örnek nüfus eğrisi, 100 bin zombi deneyi, tür dağılımları, yer adları, senaryolar, kesin tedavi, zafer koşulları, dil modeli ve ağ senkronizasyonu onay bekleyen örnek veya araştırma konularıdır. Eski sürüm tablosu teslim taahhüdü oluşturmaz. Yeni kararları tarih, gerekçe ve etkilenen sistemle kaydedin.

@@ -1,18 +1,21 @@
-# v0.11 · Dünya, simülasyon ve zaman
+# v0.11.1 · Dünya, simülasyon ve zaman
 
 Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../godot/scenes/County.tscn), arena ve ortak sahne [Main.tscn](../godot/scenes/Main.tscn). [README](../README.md) dosya haritası ve çalıştırma komutlarını, [HANDOFF](../HANDOFF.md) son ölçümleri içerir.
 
 ## Redwood County
 
 - [CountyGenerator](../godot/scripts/world/CountyGenerator.cs) tohumdan arazi, su, tarla, bölge, yol, parsel, yapı ve çevre ayrıntılarını üretir. Merkezler bir bölgesel şablon çevresinde değişir. İki bağlantı taraması yol ağını doğrular ve erişilemeyen cepleri rota hedeflerinden çıkarır.
-- [County](../godot/scripts/world/County.cs) tüm haritayı bellekte tutar. Karo başına dört tek baytlık dizi alanı vardır. 32×32 parçalar yapı indekslerini ve dekor kayıtlarını tutar. Planlardan kat, giriş, hasar, yön ve görünüm türetilir. Tekil karo ve dekor düğümleri yoktur.
+- [County](../godot/scripts/world/County.cs) tüm haritayı bellekte tutar. Karo başına beş bayt kullanır (`Tiles`, `Zones`, `Marks`, `Blocked`, `Paths`). 32×32 parçalar yapı indekslerini, yol parçalarını ve dekor kayıtlarını tutar. Planlardan kat, giriş, hasar, yön ve görünüm türetilir. Tekil karo ve dekor düğümleri yoktur.
 - [CountyView](../godot/scripts/world/CountyView.cs) görünür alanı ters projeksiyonla seçer. En çok 64 zemin dokusu ve tür, varyasyon, yön başına bir piksel çizimi saklar. Atlas ve mini harita aynı üstten görünümü kullanır. Birimler duvar kenarlarına göre sıralanır, örten yapılar ve ağaçlar saydamlaşır.
 - [CountyPaths](../godot/scripts/world/CountyPaths.cs) komşuları gerektiğinde hesaplar. Ağırlıklı A* yolları tercih eder ve çapraz köşeleri kesmez. En kısa yol garantisi yoktur. İki tamsayı dizisi rota çağrıları arasında paylaşılır. Arama tek iş parçacığında çalışır.
 - Battle yalnız arenada AdvanceArena çağırır. Açık dünyada dalga ikmali ve otomatik zombi doğuşu yoktur. Geliştirici ışınlaması oyun akarken doğrudan durum değiştirir ve tekrar kaydının kapsamı dışındadır.
 
-### Yol incelemesi
+### Yollar, parseller ve çizim
 
-`CountyGenerator.Road` yol yüzeyini ve `Stripe` işaretlerini üretir. `CountyView.Tile` çizgileri piksele çevirir, `Ground` sonucu parça dokusunda saklar. Bağlantı taraması geçilebilir karoları doğrular. Şeritlerin görsel sürekliliği ayrıca incelenmelidir.
+- [RoadLine](../godot/scripts/world/Roads.cs) yol eksenini, uzunluğunu, genişliğini ve sınıfını kesişen parçalarla paylaşır. Karolar geçişi tanımlar. `Stripe` yalnız pist içindir. `RoadPaint` zemin dokusu hazırlanırken dünya koordinatını eksene izdüşürür. Böylece parça değişince merkez ve çizgi aralıkları sıfırlanmaz. Birleşimlerde komşu yolların genişliği kavşak içindeki boyayı sınırlar.
+- `CountyView` düz ve tekrar eden yol desenlerinden en fazla 1.024 tanesini saklar. Viraj ve kavşak örnekleri yerel geometriye göre çizilir. Su ve bitki geçişleri de zemin dokusuna işlenir.
+- [LotAccess](../godot/scripts/world/LotAccess.cs) kapıdan başlayarak 24 karo yarıçaplı kare içinde yola genişlik öncelikli arama yapar. Bağlanamayan yapıyı üretici reddeder. `Paths` yön bitlerini ve araç girişi bilgisini saklar. Sonraki bina ve dekorlar girişleri boş bırakır.
+- [Architecture](../godot/scripts/world/Architecture.cs), [Vegetation](../godot/scripts/world/Vegetation.cs) ve [Scenery](../godot/scripts/world/Scenery.cs) görsel varyasyonları üretir. Çıkmalar ve kanatlar dikdörtgen yapı ayak izi içinde çizilir. Enkaz ve tahliye sahneleri dekor kaydıdır. Araç ve sandık yüzleri büyük koordinatlarda hassasiyet kaybını azaltmak için göreli alan denetiminden sonra doğrudan dörtgen olarak çizilir.
 
 ## Bir görüntü karesi
 

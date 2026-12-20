@@ -1,5 +1,12 @@
 # Sürüm geçmişi
 
+## v0.11.1 · World Polish & Visual Overhaul · 21 Aralık 2026
+
+- Yedi yol sınıfı için kesintisiz eksenler, kavşak boşlukları, şeritler, geçitler ve bordürler eklendi.
+- Kapılar yola bağlandı. Konutlar, bahçeler ve kurum cepheleri çeşitlendi. Üniversite, laboratuvar, alışveriş merkezi ve müstakil garaj eklendi.
+- Ağaçlar, tarla sınırları ve kıyılar yenilendi. Tahliye kuyruğu, hastane barikatları ve terk edilmiş kamp gibi sahneler eklendi.
+- Ambulans dönüşlerinde çizim hatası giderildi. Dünya testleri genişletildi. Ölçüm sahnesi 19 görüntü kaydedebiliyor.
+
 ## v0.11 · Redwood County · 20 Aralık 2026
 
 - Varsayılan sahne tohumla üretilen 1024×1024 açık dünyaya taşındı. 24×24 dalga arenası ayrı sahnede korundu.

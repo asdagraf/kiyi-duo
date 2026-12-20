@@ -71,11 +71,12 @@ public partial class Atlas : Control
         DrawTextureRect(_image, Chart, false);
         DrawRect(Chart, fg, false, 1);
         Vector2 Plot(Vector2 p) => Chart.Position + p / _world.Size * Chart.Size;
-        foreach (var item in _world.Sites)
+        for (int i = 0; i < _world.Sites.Count; i++)
         {
+            var item = _world.Sites[i];
             var p = Plot(item.Cell);
             DrawCircle(p, 3, fg);
-            if (item == _world.Sites[3] || item == _world.Sites[4]) continue;
+            if (i is 3 or 4 or >= 15) continue;
             DrawStringOutline(font, p + new Vector2(4, -5), item.Name, HorizontalAlignment.Left, -1, 13, 4, bg);
             DrawString(font, p + new Vector2(4, -5), item.Name, HorizontalAlignment.Left, -1, 13, fg);
         }

@@ -143,7 +143,7 @@ public partial class Main : Node2D
         _fx = new Effects(seed ^ 0x257E);
         _audio.SetSeed(seed ^ 0x53A1);
         _step = Step;
-        GD.Print($"Ashes of Order v0.11 | seed={seed} | speed={_time.Speed}x");
+        GD.Print($"Ashes of Order v0.11.1 | seed={seed} | speed={_time.Speed}x");
         _minimap.Setup(_battle, _map, this);
         _camera.Position = Iso(CellCenter(start));
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
@@ -524,12 +524,12 @@ public partial class Main : Node2D
         var lift = new Vector2(0, drop);
         Vector2 a = Iso(c.Position.X - hs, c.Position.Y - hs), b = Iso(c.Position.X + hs, c.Position.Y - hs);
         Vector2 cc = Iso(c.Position.X + hs, c.Position.Y + hs), d = Iso(c.Position.X - hs, c.Position.Y + hs);
-        SafeDrawPolygon(new[] { d - lift, cc - lift, cc - up, d - up }, bodyColor.Darkened(0.12f));
-        SafeDrawPolygon(new[] { b - lift, cc - lift, cc - up, b - up }, bodyColor.Darkened(0.30f));
-        SafeDrawPolygon(new[] { a - up, b - up, cc - up, d - up }, bodyColor.Lightened(0.06f));
+        DrawFace(new[] { d - lift, cc - lift, cc - up, d - up }, bodyColor.Darkened(0.12f));
+        DrawFace(new[] { b - lift, cc - lift, cc - up, b - up }, bodyColor.Darkened(0.30f));
+        DrawFace(new[] { a - up, b - up, cc - up, d - up }, bodyColor.Lightened(0.06f));
         // Yan şerit
-        SafeDrawPolygon(FaceQuad(d - lift, cc - lift, 0f, 1f, 4.5f, 7.5f), accent);
-        SafeDrawPolygon(FaceQuad(b - lift, cc - lift, 0f, 1f, 4.5f, 7.5f), accent);
+        DrawFace(FaceQuad(d - lift, cc - lift, 0f, 1f, 4.5f, 7.5f), accent);
+        DrawFace(FaceQuad(b - lift, cc - lift, 0f, 1f, 4.5f, 7.5f), accent);
         Vector2 top = Iso(c.Position) - up;
         if (c.Kind == CrateKind.Medical)
         {
@@ -680,29 +680,22 @@ public partial class Main : Node2D
     // Yüz 0 = ön, 1 = sağ yan, 2 = arka, 3 = sol yan.
     private const float MinPolygonArea = 1f;   // px² — bunun altındaki poligonlar çizilmez
 
-    /// <summary>
-    /// DrawColoredPolygon'un güvenli sürümü: ardışık çakışık noktaları ayıklar, imzalı alanı (shoelace)
-    /// hesaplar; yandan görülen yüz gibi dejenere/çok ince poligonlarda çizimi atlar
-    /// (Godot'nun "triangulation failed" hatasını önler).
-    /// </summary>
-    private void SafeDrawPolygon(Vector2[] pts, Color color)
+    // Sandık ve araç yüzleri dışbükey dörtgenlerdir. Genel çokgen üçgenlemesi
+    // dünya koordinatlarında dar yüzlerde hassasiyet kaybedebilir.
+    private void DrawFace(Vector2[] pts, Color color)
     {
-        if (pts.Length < 3) return;
-        var clean = new System.Collections.Generic.List<Vector2>(pts.Length);
-        foreach (Vector2 p in pts)
-        {
-            if (!float.IsFinite(p.X) || !float.IsFinite(p.Y)) return;
-            if (clean.Count == 0 || clean[^1].DistanceSquaredTo(p) > 1e-4f) clean.Add(p);
-        }
-        if (clean.Count > 1 && clean[0].DistanceSquaredTo(clean[^1]) <= 1e-4f) clean.RemoveAt(clean.Count - 1);
-        if (clean.Count < 3) return;
+        if (!HasVisibleArea(pts)) return;
+        DrawPrimitive(pts, stackalloc Color[] { color, color, color, color }, System.ReadOnlySpan<Vector2>.Empty, null);
+    }
 
+    // Büyük dünya koordinatlarında çarpımların yuvarlanması, kenardan görülen
+    // araç yüzlerini görünür gösterebilir. Alanı ilk köşeye göre hesapla.
+    internal static bool HasVisibleArea(Vector2[] polygon)
+    {
         float twiceArea = 0f;
-        for (int i = 0; i < clean.Count; i++)
-            twiceArea += clean[i].Cross(clean[(i + 1) % clean.Count]);
-        if (Mathf.Abs(twiceArea) * 0.5f < MinPolygonArea) return;
-
-        DrawColoredPolygon(clean.ToArray(), color);
+        for (int i = 2; i < polygon.Length; i++)
+            twiceArea += (polygon[i - 1] - polygon[0]).Cross(polygon[i] - polygon[0]);
+        return Mathf.Abs(twiceArea) >= 2f * MinPolygonArea;
     }
 
     private void DrawAmbulance()
@@ -721,18 +714,18 @@ public partial class Main : Node2D
 
         var shadow = new Vector2[4];
         for (int i = 0; i < 4; i++) shadow[i] = Iso(wc[i] + new Vector2(5f, 6f));
-        SafeDrawPolygon(shadow, new Color(0, 0, 0, 0.22f));
+        DrawFace(shadow, new Color(0, 0, 0, 0.22f));
 
         Vector2[] normals = { new(ca, sa), new(-sa, ca), new(-ca, -sa), new(sa, -ca) };
         for (int i = 0; i < 4; i++)
         {
             if (normals[i].X + normals[i].Y <= 0f) continue;   // arkaya bakan yüz görünmez
             float shade = 0.18f - 0.10f * (normals[i].Y - normals[i].X) / 1.414f;
-            SafeDrawPolygon(FaceQ(i, 0f, 1f, 0f, 1f), AmbBody.Darkened(shade));
-            SafeDrawPolygon(FaceQ(i, 0f, 1f, 0.38f, 0.52f), AmbRed);                    // şerit
+            DrawFace(FaceQ(i, 0f, 1f, 0f, 1f), AmbBody.Darkened(shade));
+            DrawFace(FaceQ(i, 0f, 1f, 0.38f, 0.52f), AmbRed);                    // şerit
             if (i == 0)
             {
-                SafeDrawPolygon(FaceQ(0, 0.12f, 0.88f, 0.58f, 0.88f), AmbGlass);       // ön cam
+                DrawFace(FaceQ(0, 0.12f, 0.88f, 0.58f, 0.88f), AmbGlass);       // ön cam
                 Color lamp = heal.HasDriver ? new Color(1f, 0.95f, 0.75f) : new Color(0.55f, 0.53f, 0.46f);
                 DrawCircle(Face(0, 0.18f, 0.22f), 2.2f, lamp);                             // farlar
                 DrawCircle(Face(0, 0.82f, 0.22f), 2.2f, lamp);
@@ -745,17 +738,17 @@ public partial class Main : Node2D
             {
                 bool frontAtStart = i == 1;   // yüz 1 önden arkaya, yüz 3 arkadan öne gider
                 float g0 = frontAtStart ? 0.06f : 0.74f, g1 = frontAtStart ? 0.26f : 0.94f;
-                SafeDrawPolygon(FaceQ(i, g0, g1, 0.58f, 0.88f), AmbGlass);             // kabin camı
+                DrawFace(FaceQ(i, g0, g1, 0.58f, 0.88f), AmbGlass);             // kabin camı
                 float cc = frontAtStart ? 0.6f : 0.4f;
-                SafeDrawPolygon(FaceQ(i, cc - 0.035f, cc + 0.035f, 0.56f, 0.94f), AmbRed); // yan haç
-                SafeDrawPolygon(FaceQ(i, cc - 0.08f, cc + 0.08f, 0.70f, 0.80f), AmbRed);
+                DrawFace(FaceQ(i, cc - 0.035f, cc + 0.035f, 0.56f, 0.94f), AmbRed); // yan haç
+                DrawFace(FaceQ(i, cc - 0.08f, cc + 0.08f, 0.70f, 0.80f), AmbRed);
                 foreach (float t in new[] { 0.2f, 0.8f }) DrawCircle(Face(i, t, 0f), 4.5f, new Color(0.15f, 0.14f, 0.12f));
             }
         }
 
-        SafeDrawPolygon(new[] { Top(1, -1), Top(1, 1), Top(-1, 1), Top(-1, -1) }, AmbBody.Lightened(0.05f));
-        SafeDrawPolygon(new[] { Top(-0.05f, -0.22f), Top(-0.05f, 0.22f), Top(-0.75f, 0.22f), Top(-0.75f, -0.22f) }, AmbRed);
-        SafeDrawPolygon(new[] { Top(-0.22f, -0.65f), Top(-0.22f, 0.65f), Top(-0.58f, 0.65f), Top(-0.58f, -0.65f) }, AmbRed);
+        DrawFace(new[] { Top(1, -1), Top(1, 1), Top(-1, 1), Top(-1, -1) }, AmbBody.Lightened(0.05f));
+        DrawFace(new[] { Top(-0.05f, -0.22f), Top(-0.05f, 0.22f), Top(-0.75f, 0.22f), Top(-0.75f, -0.22f) }, AmbRed);
+        DrawFace(new[] { Top(-0.22f, -0.65f), Top(-0.22f, 0.65f), Top(-0.58f, 0.65f), Top(-0.58f, -0.65f) }, AmbRed);
 
         // Tepe lambası: sürücü varken yanıp söner (kırmızı/mavi), tedavi sırasında daha hızlı
         Color lampColor = new(0.40f, 0.22f, 0.20f);
@@ -764,7 +757,7 @@ public partial class Main : Node2D
             bool phase = Mathf.Sin(_clock * (heal.Active ? 14f : 7f)) > 0f;
             lampColor = phase ? new Color(0.92f, 0.38f, 0.32f) : new Color(0.40f, 0.55f, 0.85f);
         }
-        SafeDrawPolygon(new[] { Top(0.62f, -0.5f), Top(0.62f, 0.5f), Top(0.42f, 0.5f), Top(0.42f, -0.5f) }, lampColor);
+        DrawFace(new[] { Top(0.62f, -0.5f), Top(0.62f, 0.5f), Top(0.42f, 0.5f), Top(0.42f, -0.5f) }, lampColor);
         if (heal.HasDriver) DrawCircle(Top(0.52f, 0f), 7f, lampColor with { A = 0.25f });
 
         Vector2[] topOutline = { Top(1, -1), Top(1, 1), Top(-1, 1), Top(-1, -1), Top(1, -1) };

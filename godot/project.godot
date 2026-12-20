@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Ashes of Order"
-config/description="v0.11 World Generation & Environment"
+config/description="v0.11.1 World Polish"
 run/main_scene="res://scenes/County.tscn"
 config/features=PackedStringArray("4.8", "C#", "Forward Plus")
 

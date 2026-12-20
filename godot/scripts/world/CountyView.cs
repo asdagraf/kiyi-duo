@@ -11,12 +11,43 @@ internal sealed class CountyView(County w) : IDisposable
 {
     private const int Side = Chunk.Side, Width = Side * 32;
     private const float Scale = 2 * T / 48;
+    private readonly Dictionary<long, uint[]> streetTiles = new();
+    private readonly RoadPaint roads = new();
     private readonly Dictionary<(Land, Stripe, int), uint[]> tiles = new();
+    private readonly byte[] groundBuffer = new byte[Width * Width * 2];
     private readonly Dictionary<int, ImageTexture> terrain = new();
     private readonly Queue<int> age = new();
     private readonly Dictionary<(int, int, bool), Stamp> sprites = new();
     private readonly List<(Stamp Sprite, Rect2 Bounds, bool Fade)> visible = new();
     private readonly List<Building> inFrame = new();
+    private readonly Dictionary<Vector2I, float> wallDepths = FrontCells(w.Buildings);
+
+    private static float FacadeDepth(Rect2I lot) => lot.End.X + lot.End.Y - .5f;
+    private static float InFront(Rect2I lot) => FacadeDepth(lot) + .05f;
+
+    // Cache only cells in front of a facade but shallower than its nearest corner.
+    // World coordinates keep the ordering independent of chunk traversal and culling.
+    internal static Dictionary<Vector2I, float> FrontCells(List<Building> buildings)
+    {
+        var depths = new Dictionary<Vector2I, float>();
+        foreach (var building in buildings)
+        {
+            var lot = building.Lot;
+            float front = InFront(lot);
+            void Wall(Vector2I along, Vector2I outward, int length)
+            {
+                for (int row = 0; row * 2 + 2 <= length; row++)
+                    for (int back = row + 2; back + row <= length; back++)
+                    {
+                        var cell = lot.End - along * back + outward * row;
+                        depths[cell] = Mathf.Max(front, depths.GetValueOrDefault(cell));
+                    }
+            }
+            Wall(Vector2I.Right, Vector2I.Down, lot.Size.X);
+            Wall(Vector2I.Down, Vector2I.Right, lot.Size.Y);
+        }
+        return depths;
+    }
     private readonly Vector2[] shadow = new Vector2[4];
     public string? Inspect(Vector2 mouse)
     {
@@ -106,7 +137,14 @@ internal sealed class CountyView(County w) : IDisposable
             for (int x = -r; x < r; x++)
             {
                 int a = (2 * y + x + 1) / 2, b = (2 * y - x) / 2;
-                int value = Tint(color, rng.Next(-10, 10) + v % 8 - 4);
+                int value = Tint(color, rng.Next(-9, 10) + v % 6 - 3);
+                if (tile is Land.Woods or Land.Meadow or Land.Lawn or Land.Bank)
+                {
+                    int patch = (a - (v % 5) * 3) * (a - (v % 5) * 3) + (b - (v / 4) * 4) * (b - (v / 4) * 4);
+                    if (patch < 55 + rng.Next(22)) value = Tint(value, (v % 2 == 0 ? 1 : -1) * (75 - patch) / 6);
+                    if (v == 2 && patch < 29 + rng.Next(13)) value = Tint(0x978052, rng.Next(-11, 10));
+                    if (rng.Next(39) == 0) value = Tint(value, -18);
+                }
                 switch (tile)
                 {
                     case Land.Water:
@@ -129,16 +167,7 @@ internal sealed class CountyView(County w) : IDisposable
                     case Land.Bridge:
                     case Land.Runway:
                         if (v == 1 && Math.Abs(a - b / 2 - 3 - Math.Sin(b * 1.3)) < .7) value = 0x373936;
-                        if (mark is Stripe.CrossingX or Stripe.CrossingY)
-                        {
-                            int u = mark == Stripe.CrossingX ? a : b;
-                            if (u > 2 && u < 13 && (mark == Stripe.CrossingX ? b : a) % 4 < 2) value = 0xcac5a9;
-                        }
-                        else if (mark != Stripe.None)
-                        {
-                            int u = mark == Stripe.Across ? b : a;
-                            if (u == 6 || u == 9) value = tile == Land.Runway ? 0xddd7bc : 0xba984c;
-                        }
+                        if (mark == Stripe.Runway && (a == 6 || a == 9)) value = 0xddd7bc;
                         break;
                     default:
                         if (rng.Next(35) == 0) value = Tint(value, 23); break;
@@ -152,19 +181,76 @@ internal sealed class CountyView(County w) : IDisposable
     private ImageTexture Ground(int id, int x0, int y0)
     {
         if (terrain.TryGetValue(id, out var texture)) return texture;
-        var data = new byte[Width * Width * 2];
+        var data = groundBuffer;
+        Array.Clear(data);
         var pixels = MemoryMarshal.Cast<byte, uint>(data.AsSpan());
         for (int y = 0; y < Side; y++)
             for (int x = 0; x < Side; x++)
             {
                 int i = w.Index(x0 + x, y0 + y);
-                var t = Tile(w.Tiles[i], w.Marks[i], (int)(CountyGenerator.Hash(x + x0, y + y0, w.Seed) % 16));
+                var land = w.Tiles[i];
+                int variety = (int)(CountyGenerator.Hash(x + x0, y + y0, w.Seed) % 16);
+                var t = Tile(land, w.Marks[i], variety);
+                int edge = 0;
+                if (land is Land.Water or Land.Woods or Land.Wheat or Land.Crops)
+                {
+                    bool Border(int j) => w.Tiles[j] != land && !County.IsRoad(w.Tiles[j]);
+                    if (x + x0 > 0 && Border(i - 1)) edge |= 1;
+                    if (x + x0 < w.Size - 1 && Border(i + 1)) edge |= 2;
+                    if (y + y0 > 0 && Border(i - w.Size)) edge |= 4;
+                    if (y + y0 < w.Size - 1 && Border(i + w.Size)) edge |= 8;
+                }
+                bool paint = roads.Select(w, x + x0, y + y0);
+                long pattern = paint ? roads.Pattern(x + x0, y + y0) : 0;
+                uint[]? save = null;
+                if (pattern != 0)
+                {
+                    if (streetTiles.TryGetValue(pattern, out var street)) { t = street; paint = false; }
+                    else
+                    {
+                        // Fix noise per geometry so the first visiting camera cannot change a tile.
+                        t = Tile(land, Stripe.None, (int)((pattern * 31 ^ pattern >> 7) & 15));
+                        if (streetTiles.Count < 1024) streetTiles[pattern] = save = new uint[256];
+                    }
+                }
                 int j = 0;
                 for (int k = 0; k < 16; k++)
                 {
                     int r = 2 * Math.Min(k, 15 - k) + 1;
                     int dst = Width / 2 + (x - y) * 16 - r + ((x + y) * 8 + k) * Width;
                     t.AsSpan(j, 2 * r).CopyTo(pixels.Slice(dst, 2 * r));
+                    if (edge != 0)
+                        for (int u = -r; u < r; u++)
+                        {
+                            int a = (2 * k + u + 1) / 2, b = (2 * k - u) / 2;
+                            int d = Math.Min(Math.Min((edge & 1) != 0 ? a : 16, (edge & 2) != 0 ? 15 - a : 16),
+                                Math.Min((edge & 4) != 0 ? b : 16, (edge & 8) != 0 ? 15 - b : 16));
+                            int jitter = (int)(pixels[dst + u + r] & 15);
+                            if (d > jitter / 4 + 2) continue;
+                            int shade = land switch
+                            {
+                                Land.Water => d < 1 ? 0x95aa92 : d <= 2 ? 0x6f9490 : 0x59847c,
+                                Land.Woods => d < 2 ? 0x80814a : 0x707841,
+                                _ => d < 2 ? 0x8b7b46 : 0x998244
+                            };
+                            pixels[dst + u + r] = Rgba(Tint(shade, jitter - 8));
+                        }
+                    if (w.Paths[i] != 0)
+                        for (int u = -r; u < r; u++)
+                        {
+                            int ink = LotAccess.Paving(w.Paths[i], (2 * k + u + 1) / 2, (2 * k - u) / 2);
+                            if (ink >= 0) pixels[dst + u + r] = Rgba(ink);
+                        }
+                    if (paint)
+                        for (int u = -r; u < r; u++)
+                        {
+                            float ax = x + x0 + (2 * k + u - 14.5f) / 32f, ay = y + y0 + (2 * k - u - 15.5f) / 32f;
+                            int idx = dst + u + r;
+                            int noise = (int)(pixels[idx] & 255);
+                            int ink = roads.Sample(ax, ay, noise, -1);
+                            if (ink >= 0) pixels[idx] = Rgba(ink);
+                        }
+                    if (save != null) pixels.Slice(dst, 2 * r).CopyTo(save.AsSpan(j));
                     j += 2 * r;
                 }
             }
@@ -189,6 +275,17 @@ internal sealed class CountyView(County w) : IDisposable
         sprites[(kind, v, mirror)] = stamp;
         return stamp;
     }
+    internal static bool Covers(Vector2 delta, Building? building)
+    {
+        if (delta.Y > 0) return false;
+        if (building is not Building b) return Mathf.Abs(delta.X) < 72 && delta.Y > -240;
+        float height = b.Plan.Roof is Roof.Tower or Roof.Round ? 230 :
+            b.Plan.Floors * b.Plan.FloorHeight * Scale + 75;
+        float distance = -delta.Y - Mathf.Abs(delta.X) / 2;
+        return delta.X >= -b.Lot.Size.X * T && delta.X <= b.Lot.Size.Y * T &&
+            distance >= 0 && distance < height + Mathf.Min(b.Lot.Size.X, b.Lot.Size.Y) * T / 2;
+    }
+
     public void Prepare(CanvasItem canvas, Battle game, Rect2 view, List<(float, int, int)> order)
     {
         visible.Clear();
@@ -204,10 +301,7 @@ internal sealed class CountyView(County w) : IDisposable
             bool Behind(Vector2 pos)
             {
                 var delta = Iso(pos) - point;
-                if (depth <= Depth(pos) || delta.Y > 0) return false;
-                if (building is not Building b) return Mathf.Abs(delta.X) < 60 && delta.Y > -200;
-                return delta.X >= -b.Lot.Size.X * T && delta.X <= b.Lot.Size.Y * T
-                    && delta.Y <= -Mathf.Abs(delta.X) / 2 && delta.Y > -Mathf.Abs(delta.X) / 2 - 230;
+                return depth > Depth(pos) && Covers(delta, building);
             }
             bool fade = false;
             if (solid)
@@ -241,14 +335,14 @@ internal sealed class CountyView(County w) : IDisposable
                     var front = (Vector2)b.Lot.End * T;
                     if (!near.HasPoint(Iso(front))) continue;
                     inFrame.Add(b);
-                    Place(Sprite(100 + (int)b.Type, b.Variant, b.Mirror), Iso(front) - new Vector2(0, 12), Depth(front) - .5f, true, b);
+                    Place(Sprite(100 + (int)b.Type, b.Variant, b.Mirror), Iso(front) - new Vector2(0, 12), FacadeDepth(b.Lot), true, b);
                 }
                 foreach (var p in chunk.Props)
                 {
                     var pos = CellCenter(p.Cell);
                     var screen = Iso(pos);
                     if (screen.X < view.Position.X - 130 || screen.X > view.End.X + 130 || screen.Y < view.Position.Y - 32 || screen.Y > view.End.Y + 245) continue;
-                    Place(Sprite((int)p.Kind, p.Variant, p.Mirror), screen, Depth(pos), p.Kind is Prop.Pine or Prop.Oak);
+                    Place(Sprite((int)p.Kind, p.Variant, p.Mirror), screen, wallDepths.GetValueOrDefault(p.Cell, Depth(pos)), p.Kind is Prop.Pine or Prop.Oak or Prop.Poplar or Prop.Sapling);
                 }
             }
         foreach (var b in inFrame)
@@ -274,7 +368,7 @@ internal sealed class CountyView(County w) : IDisposable
             var offset = pos - (Vector2)b.Lot.End;
             float sx = offset.X - offset.Y;
             if (sx < -b.Lot.Size.X || sx > b.Lot.Size.Y || (offset.X < 0 && offset.Y < 0)) continue;
-            depth = Mathf.Max(depth, b.Lot.End.X + b.Lot.End.Y - .45f);
+            depth = Mathf.Max(depth, InFront(b.Lot));
         }
         return depth;
     }

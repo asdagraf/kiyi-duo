@@ -91,6 +91,65 @@ internal static class Scenery
                     c.Dot(x, y - 4, ink);
                 }
                 break;
+            case Prop.Medic:
+            case Prop.ArmyTruck:
+                bool rescue = kind == Prop.Medic;
+                int livery = rescue ? 0xd2cfc2 : 0x606749;
+                c.Block(10, 7, 34, 15, 11, livery, metal);
+                c.Block(10, -3, 10, 15, 8, 0x3a5057, livery);
+                c.Block(-1, 0, 23, 15, 18, livery, Tint(livery, 21));
+                if (rescue)
+                {
+                    for (int k = 0; k < 34; k++) c.Box(10 - k, -k / 2, 1, 3, red);
+                    c.Box(-14, -21, 4, 11, red); c.Box(-17, -18, 10, 4, red);
+                    c.Block(11, -13, 4, 10, 2, red, 0xd54836);
+                }
+                else for (int k = 0; k < 23; k += 6) c.Box(-1 - k, -19 - k / 2, 2, 16, 0x414b37);
+                for (int j = -18; j <= 7; j += 12)
+                {
+                    c.Oval(j, j / 2 + 1, 4, 5, ink); c.Oval(j, j / 2 + 1, 2, 2, metal);
+                }
+                break;
+            case Prop.TippedTruck:
+                c.Oval(4, 1, 32, 10, 0x212428, 140);
+                c.Block(14, 9, 43, 16, 15, ink, 0x957259);
+                c.Block(14, 8, 11, 15, 12, 0x9a4632, 0xb76446);
+                for (int k = 0; k < 3; k++)
+                {
+                    int tx = k == 0 ? 9 : -16 - (k - 1) * 9;
+                    c.Oval(tx, tx / 2 - 6, 5, 5, ink); c.Oval(tx, tx / 2 - 6, 3, 3, metal);
+                }
+                c.Line(-27, -19, 2, -4, 0xb88c62); break;
+            case Prop.Crates:
+            case Prop.Luggage:
+                for (int k = 0; k < 4; k++)
+                {
+                    int x = rng.Next(-13, 10), y = rng.Next(-5, 7);
+                    int color = k switch { 0 => 0xbb693f, 1 => 0x747e64, 2 => 0x836447, _ => 0x454f58 };
+                    int d = kind == Prop.Crates ? 10 : 6;
+                    c.Block(x, y, d, 5, d - 2, color, Tint(color, 28));
+                    c.Box(x - 3, y - d, 1, d - 2, ink);
+                }
+                c.Box(9, 3, 4, 2, cream); c.Box(-8, 7, 3, 2, cream); break;
+            case Prop.Tent:
+                for (int i = -16; i <= 16; i++)
+                    for (int j = 0; j < 23; j++)
+                    {
+                        int level = 16 - Math.Abs(i);
+                        c.Box(i - j + 10, i / 2 - j / 2 - level, 1, 3, Tint(i < 0 ? 0x937340 : 0x555637, j % 11 == 0 ? 27 : 0));
+                        if (j == 0) c.Box(i + 10, i / 2 - level + 2, 1, level, Math.Abs(i) < 7 ? ink : 0x787443);
+                    }
+                break;
+            case Prop.Shed:
+                c.Block(0, 4, 18, 16, 17, 0x866649, 0x465354);
+                c.Block(0, -13, 20, 18, 3, 0x423c37, 0x576564);
+                for (int j = 0; j < 9; j++) c.Box(-5 - j, -11 - j / 2, 1, 13, wood); break;
+            case Prop.Picnic:
+                c.Block(2, 2, 19, 4, 4, wood, 0xa78662); c.Block(6, 1, 20, 8, 8, wood, 0xb58b57);
+                c.Block(12, -3, 19, 4, 4, wood, 0xa78662); break;
+            case Prop.Patrol:
+            case Prop.Charred:
+            case Prop.OpenCar:
             case Prop.Car:
             case Prop.Bus:
             case Prop.Jeep:
@@ -98,12 +157,15 @@ internal static class Scenery
             case Prop.Tractor:
                 int paint = kind switch
                 {
+                    Prop.Patrol => 0xd2d0c2,
+                    Prop.Charred => 0x433a36,
+                    Prop.OpenCar => 0x926849,
                     Prop.Jeep => 0x687254,
                     Prop.Bus => 0xcb8d35,
                     Prop.Tractor => 0x5b8447,
                     _ => v switch { 0 => 0x993f30, 1 => 0x6a8290, 2 => 0xccc6b3, 3 => 0x445355, 4 => 0x896b45, _ => 0x6d4940 }
                 };
-                int len = kind == Prop.Bus ? 49 : kind == Prop.Truck ? 39 : kind == Prop.Car ? 21 + v : 24;
+                int len = kind == Prop.Bus ? 49 : kind == Prop.Truck ? 39 : kind is Prop.Car or Prop.OpenCar or Prop.Charred or Prop.Patrol ? 21 + v : 24;
                 int f = len / 2 - 5;
                 c.Oval(1, -2, len / 2 + 10, 8, 0x202728, 110);
                 c.Block(f, len / 4, len, 13, 9, paint, Tint(paint, 20));
@@ -116,6 +178,23 @@ internal static class Scenery
                     c.Oval(f - k, len / 4 - k / 2, r, r, ink);
                     c.Oval(f - k, len / 4 - k / 2, r / 2, r / 2, kind == Prop.Tractor ? 0xdda039 : metal);
                 }
+                if (kind == Prop.Patrol)
+                {
+                    c.Block(4, -12, 4, 8, 3, ink, red); c.Box(6, -18, 5, 2, 0x4a7299);
+                    for (int j = 1; j < len; j++) c.Box(f - j, len / 4 - j / 2 - 8, 1, 3, ink);
+                }
+                if (kind == Prop.OpenCar)
+                {
+                    c.Block(0, -1, 3, 10, 11, paint, metal); c.Box(-2, -10, 3, 4, ink);
+                }
+                if (kind == Prop.Charred)
+                {
+                    for (int j = 0; j < 45; j++)
+                    {
+                        int cx = rng.Next(-12, 12);
+                        c.Box(cx, cx / 2 - rng.Next(1, 17), 3, 2, j % 4 == 0 ? 0x77412a : 0x282526);
+                    }
+                }
                 c.Box(f + 2, len / 4 - 8, 3, 2, cream); c.Box(f + 9, len / 4 - 11, 3, 2, cream);
                 break;
             case Prop.Container:
@@ -126,7 +205,7 @@ internal static class Scenery
             case Prop.Hydrant: c.Box(-3, -11, 6, 11, red); c.Box(-5, -7, 10, 3, red); c.Box(-2, -11, 3, 1, cream); break;
             case Prop.Pump:
                 Post(1, 21); c.Block(-5, 0, 6, 5, 12, red, cream); c.Block(9, 2, 6, 5, 12, red, cream);
-                c.Block(6, -15, 28, 17, 4, red, cream); break;
+                c.Block(6, -15, 31, 20, 5, red, cream); c.Line(-24, -29, 6, -14, 0xf29b48); break;
             case Prop.Billboard:
                 Post(-11, 31); Post(9, 31); c.Box(-22, -40, 44, 24, wood);
                 c.Box(-21, -39, 42, 22, 0x447371); c.Oval(7, -29, 8, 8, 0xd09849); c.Box(-20, -24, 40, 6, 0x30473b); break;

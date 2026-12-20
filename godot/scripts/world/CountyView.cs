@@ -14,6 +14,7 @@ internal sealed class CountyView(County w) : IDisposable
     private readonly Dictionary<long, uint[]> streetTiles = new();
     private readonly RoadPaint roads = new();
     private readonly Dictionary<(Land, Stripe, int), uint[]> tiles = new();
+    private readonly byte[] groundBuffer = new byte[Width * Width * 2];
     private readonly Dictionary<int, ImageTexture> terrain = new();
     private readonly Queue<int> age = new();
     private readonly Dictionary<(int, int, bool), Stamp> sprites = new();
@@ -152,7 +153,8 @@ internal sealed class CountyView(County w) : IDisposable
     private ImageTexture Ground(int id, int x0, int y0)
     {
         if (terrain.TryGetValue(id, out var texture)) return texture;
-        var data = new byte[Width * Width * 2];
+        var data = groundBuffer;
+        Array.Clear(data);
         var pixels = MemoryMarshal.Cast<byte, uint>(data.AsSpan());
         for (int y = 0; y < Side; y++)
             for (int x = 0; x < Side; x++)
@@ -176,7 +178,12 @@ internal sealed class CountyView(County w) : IDisposable
                 if (pattern != 0)
                 {
                     if (streetTiles.TryGetValue(pattern, out var street)) { t = street; paint = false; }
-                    else if (streetTiles.Count < 1024) streetTiles[pattern] = save = new uint[256];
+                    else
+                    {
+                        // Fix noise per geometry so the first visiting camera cannot change a tile.
+                        t = Tile(land, Stripe.None, (int)((pattern * 31 ^ pattern >> 7) & 15));
+                        if (streetTiles.Count < 1024) streetTiles[pattern] = save = new uint[256];
+                    }
                 }
                 int j = 0;
                 for (int k = 0; k < 16; k++)
@@ -240,6 +247,17 @@ internal sealed class CountyView(County w) : IDisposable
         sprites[(kind, v, mirror)] = stamp;
         return stamp;
     }
+    internal static bool Covers(Vector2 delta, Building? building)
+    {
+        if (delta.Y > 0) return false;
+        if (building is not Building b) return Mathf.Abs(delta.X) < 72 && delta.Y > -240;
+        float height = b.Plan.Roof is Roof.Tower or Roof.Round ? 230 :
+            b.Plan.Floors * b.Plan.FloorHeight * Scale + 75;
+        float distance = -delta.Y - Mathf.Abs(delta.X) / 2;
+        return delta.X >= -b.Lot.Size.X * T && delta.X <= b.Lot.Size.Y * T &&
+            distance >= 0 && distance < height + Mathf.Min(b.Lot.Size.X, b.Lot.Size.Y) * T / 2;
+    }
+
     public void Prepare(CanvasItem canvas, Battle game, Rect2 view, List<(float, int, int)> order)
     {
         visible.Clear();
@@ -255,10 +273,7 @@ internal sealed class CountyView(County w) : IDisposable
             bool Behind(Vector2 pos)
             {
                 var delta = Iso(pos) - point;
-                if (depth <= Depth(pos) || delta.Y > 0) return false;
-                if (building is not Building b) return Mathf.Abs(delta.X) < 60 && delta.Y > -235;
-                return delta.X >= -b.Lot.Size.X * T && delta.X <= b.Lot.Size.Y * T
-                    && delta.Y <= -Mathf.Abs(delta.X) / 2 && delta.Y > -Mathf.Abs(delta.X) / 2 - 230;
+                return depth > Depth(pos) && Covers(delta, building);
             }
             bool fade = false;
             if (solid)

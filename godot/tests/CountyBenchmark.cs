@@ -26,15 +26,19 @@ public partial class CountyBenchmark : Node
         foreach (var arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--shots=")) folder = arg[8..];
         gallery = Array.Exists(OS.GetCmdlineUserArgs(), s => s == "--gallery");
-        if (gallery) phase = Names.Length - 1;
+        if (gallery)
+        {
+            phase = Names.Length;
+            game.GetNode<CanvasLayer>("HUD").Visible = false;
+            game.Visit(0);
+        }
         start = previous = Time.GetTicksUsec();
     }
     public override void _Process(double delta)
     {
         ulong now = Time.GetTicksUsec();
         double t = (now - start) / 1e6;
-        if (gallery && phase < Names.Length) { }
-        else if (phase < 0)
+        if (phase < 0)
         {
             if (t < 1) return;
             using var proc = Process.GetCurrentProcess();
@@ -42,16 +46,17 @@ public partial class CountyBenchmark : Node
         }
         else if (phase == Names.Length)
         {
-            if (folder != null && shot < 18)
+            if (folder != null && shot < 19)
             {
                 if (t < .24) return;
                 using var image = GetViewport().GetTexture().GetImage();
                 string path = Path.Combine(folder, $"{shot + 1:00}-{game.CurrentBattle.Map.County!.Sites[shot].Name}.png");
                 if (shot == 9) path = Path.Combine(folder, "10-Redwood County.png");
-                if (shot >= 10) path = Path.Combine(folder, new[] { "11-Westbrook-146-275.png", "12-Highway.png", "13-Forest.png", "14-Lakewood.png", "15-University.png", "16-Lab.png", "17-Mall.png", "18-Gas.png" }[shot - 10]);
+                if (shot >= 10) path = Path.Combine(folder, new[] { "11-Westbrook-146-275.png", "12-Highway.png", "13-Forest.png", "14-Lakewood.png", "15-University.png", "16-Lab.png", "17-Mall.png", "18-Gas.png", "19-County-Line.png" }[shot - 10]);
                 GD.Print($"SHOT {shot} {WorldToCell(CanvasToWorld(game.Camera.Position))}");
                 if (image.SavePng(path) != Error.Ok) GD.PrintErr("Cannot save " + path);
-                if (++shot == 9)
+                if (++shot == 19) return;
+                if (shot == 9)
                 {
                     game.GetNode<CanvasLayer>("HUD").Visible = true;
                     using var debug = new InputEventKey { PhysicalKeycode = Key.Tab, Pressed = true };

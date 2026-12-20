@@ -29,6 +29,7 @@ public sealed class CountyGenerator
         g.Settlements();
         g.Roads();
         g.Parcels();
+        g.SetPieces();
         g.Decorate();
         g.Validate();
         return g.w;
@@ -225,7 +226,7 @@ public sealed class CountyGenerator
         if (!w.Has(p.X, p.Y)) return;
         int i = w.Index(p.X, p.Y);
         if (used[i] || w.Paths[i] != 0 || w.Blocked[i]) return;
-        if (County.IsRoad(w.Tiles[i]) && kind is not (Prop.Rail or Prop.Car or Prop.Bus or Prop.Truck or Prop.Grass or Prop.Barricade or Prop.Jeep)) return;
+        if (County.IsRoad(w.Tiles[i]) && kind is not (Prop.Rail or Prop.Car or Prop.Bus or Prop.Truck or Prop.Grass or Prop.Barricade or Prop.Jeep or Prop.OpenCar or Prop.Charred or Prop.TippedTruck or Prop.Patrol or Prop.ArmyTruck or Prop.Luggage)) return;
         uint variety = Hash(p.X, p.Y, w.Seed + 84);
         if (kind == Prop.Grass && !County.IsRoad(w.Tiles[i])) kind = (variety % 11) switch
         {
@@ -342,7 +343,7 @@ public sealed class CountyGenerator
                     if (z == District.Airport && x >= 0) continue;
                     var q = p + new Vector2I(x + 2, y + 2);
                     var zone = w.Zones[w.Index(q.X, q.Y)];
-                    if (zone == District.Medical) continue;
+                    if (zone == District.Medical || q == campus || q == mall || q == lab || q == fuel) continue;
                     if (zone is District.Suburb or District.Village or District.Downtown && Math.Abs(x) + Math.Abs(y) > 48
                         && Hash(q.X, q.Y, w.Seed + 17) % 13 == 0)
                     {
@@ -377,6 +378,8 @@ public sealed class CountyGenerator
                                 District.Village => Pick(rural),
                                 _ => Pick(homes)
                             };
+                            if (zone == District.Suburb && (house is House.Burnt or House.Ruin) && Hash(pos.X / 21, pos.Y / 21, w.Seed + 547) % 4 != 0)
+                                house = (pos.X & 1) == 0 ? House.Cottage : House.Colonial;
                             bool built = Put(pos, house, rng.Next(2) == 0);
                             if (!built && zone == District.Suburb && (Hash(pos.X, pos.Y, w.Seed) % 4) == 0)
                                 Put(pos, House.Carport);
@@ -392,6 +395,90 @@ public sealed class CountyGenerator
         }
     }
 
+    // Reserve small scenes before the ambient pass. All pieces still use normal occupancy checks.
+    private void SetPieces()
+    {
+        var exit = P(0) + new Vector2I(-137, 1);
+        w.Sites.Add(("County Line", exit));
+        for (int j = 0; j < 9; j++)
+        {
+            Add(exit + new Vector2I(j * 2 - 8, 0), j switch
+            {
+                0 => Prop.Bus,
+                3 => Prop.OpenCar,
+                5 => Prop.Truck,
+                8 => Prop.Charred,
+                _ => Prop.Car
+            });
+            if (j == 3 || j == 5) Add(exit + new Vector2I(j * 2 - 8, 1), Prop.Luggage);
+        }
+        Add(exit + new Vector2I(10, -2), Prop.TippedTruck, true);
+        Add(exit + new Vector2I(11, -1), Prop.Luggage);
+        for (int j = -2; j < 2; j++) Add(exit + new Vector2I(12, j), Prop.Barricade, true);
+        Add(exit + new Vector2I(14, -2), Prop.Patrol);
+
+        var camp = P(8);
+        Add(camp + new Vector2I(0, -4), Prop.ArmyTruck, true);
+        Add(camp + new Vector2I(0, -2), Prop.Jeep, true);
+        Add(camp + new Vector2I(0, 2), Prop.ArmyTruck, true);
+        Add(camp + new Vector2I(2, 0), Prop.Barricade, true);
+        Add(camp + new Vector2I(6, 4), Prop.Crates);
+
+        foreach (var b in w.Buildings)
+        {
+            int X = b.Lot.Position.X, Y = b.Lot.Position.Y;
+            uint district = Hash(X / 21, Y / 21, w.Seed + 547);
+            void Front(int along, int row, Prop kind)
+            {
+                var p = b.Lot.Position + (b.Mirror ? new Vector2I(b.Lot.Size.X + row, along) : new Vector2I(along, b.Lot.Size.Y + row));
+                if (!w.Has(p.X, p.Y)) return;
+                var land = w.Tiles[w.Index(p.X, p.Y)];
+                if (County.IsRoad(land) && kind != Prop.Patrol || land is Land.Runway or Land.Bridge) return;
+                Add(p, kind, b.Mirror);
+            }
+            switch (b.Type)
+            {
+                case House.Hospital:
+                    Front(0, 0, Prop.Medic); Front(2, 1, Prop.Medic); Front(5, 1, Prop.Luggage);
+                    for (int k = 0; k < 7; k++) if (k != 3 && k != 4) Front(k, 2, Prop.Barricade);
+                    break;
+                case House.Fuel:
+                    Front(2, 1, Prop.Pump); Front(0, 2, Prop.OpenCar); Front(1, 2, Prop.Luggage);
+                    Front(3, 2, Prop.Charred); Front(-1, 2, Prop.Barricade);
+                    break;
+                case House.Police:
+                    Front(2, 0, Prop.Patrol); Front(3, 0, Prop.Barricade);
+                    break;
+                case House.Mall:
+                    Front(0, 0, Prop.OpenCar); Front(0, 1, Prop.Luggage); Front(5, 1, Prop.Bus);
+                    break;
+                case House.Mill:
+                case House.Depot:
+                    Front(3, 0, Prop.Crates); Front(4, 1, Prop.Container); break;
+                case House.Ruin:
+                case House.Burnt:
+                    Front(2, 0, Prop.Pebbles); Front(1, 1, Prop.Charred); break;
+                case House.Cottage:
+                case House.Colonial:
+                case House.Villa:
+                case House.Farmhouse:
+                    Front(-1, 0, Prop.Shrub);
+                    Front(2, 0, b.Variant switch { 0 => Prop.Bench, 1 => Prop.Flowers, 2 => Prop.Bin, _ => Prop.Mail });
+                    Front(1, -b.Plan.Depth - 1, b.Variant == 2 ? Prop.Shed : Prop.Picnic);
+                    if (b.Variant == 1) Front(2, 1, Prop.Car);
+                    break;
+                case House.Cabin when district % 3 == 0:
+                    Front(2, 1, Prop.Tent); Front(1, 1, Prop.Luggage); Front(1, 2, Prop.Log); break;
+                case House.Market when district % 4 == 1:
+                    Front(2, 0, Prop.Crates); Front(-1, 1, Prop.OpenCar); break;
+            }
+        }
+        var clearing = w.Start + new Vector2I(-18, -6);
+        Add(clearing, Prop.Tent);
+        Add(clearing + Vector2I.Right, Prop.Luggage);
+        Add(clearing + Vector2I.Down, Prop.Log);
+    }
+
     private void Decorate()
     {
         for (int y = 0; y < n; y++)
@@ -403,7 +490,8 @@ public sealed class CountyGenerator
                 int roll = rng.Next(1000);
                 bool flip = (roll & 1) == 0;
                 Land t = w.Tiles[i];
-                if (t == Land.Road && w.Zones[i] is District.Suburb or District.Village && w.Marks[i] == Stripe.None && roll < 25)
+                if (x > 0 && t == Land.Road && w.Zones[i] is District.Suburb or District.Village && roll < 12 &&
+                    !County.IsRoad(w.Tiles[i - 1]))
                     Add(p, Prop.Grass);
                 if (t == Land.Bridge)
                 {
@@ -413,13 +501,12 @@ public sealed class CountyGenerator
                 else if (County.IsRoad(t))
                 {
                     if (p.DistanceSquaredTo(w.Start) < 36 || t == Land.Gravel) continue;
-                    if (roll < 10)
+                    if (roll < 6 && w.Zones[i] != District.Military)
                     {
                         Add(p, roll < 2 ? Prop.Bus : roll < 4 ? Prop.Truck : Prop.Car, flip);
                         if (roll == 0) Add(p + Vector2I.Right, Prop.Car, !flip);
                     }
-                    else if (roll < 14) Add(p, Prop.Barricade, flip);
-                    else if (roll < 29) Add(p, Prop.Grass);
+                    else if (roll < 10 && Hash(x / 21, y / 21, w.Seed + 547) % 6 == 0) Add(p, Prop.Barricade, flip);
                 }
                 else if ((y > 0 && w.Tiles[i - n] == Land.Water) || (y < n - 1 && w.Tiles[i + n] == Land.Water) ||
                          (x > 0 && w.Tiles[i - 1] == Land.Water) || (x < n - 1 && w.Tiles[i + 1] == Land.Water))

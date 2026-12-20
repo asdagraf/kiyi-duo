@@ -141,10 +141,11 @@ internal sealed class RoadPaint
         if (gap < .6f)
         {
             int weight = (int)(Math.Clamp(.6f - gap, 0f, 1f) * 16);
-            int blend = primary.Kind == RoadKind.Local ? -14 : primary.Kind == RoadKind.Highway ? 13 : 0;
+            int blend = primary.Kind switch { RoadKind.Local => -16, RoadKind.Highway => 13, RoadKind.Avenue => 3, RoadKind.Country => -7, _ => -2 };
             wear += blend * weight / 16;
         }
         if (noise % 17 == 0 && Math.Abs(side - .6f) < .09f) wear -= 10;
+        if (noise == 55) wear -= 24;
         int surface = Tint(asphalt, wear);
         if (gap < .08f || atEnd && next > 0) return surface;
         if (pavement && primary.Kind >= RoadKind.Street && gap < .87f)

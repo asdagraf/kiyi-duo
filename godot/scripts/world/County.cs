@@ -9,7 +9,7 @@ public enum Stripe : byte { None, Runway }
 public enum Prop : byte
 {
     Pine, Oak, Dead, Log, Shrub, Reed, Rock, Grass, Lamp, Signal, Stop, Pole, Mail, Fence, Wire,
-    Car, Truck, Bus, Tractor, Jeep, Container, Bin, Bench, Hydrant, Barricade, Pump, Billboard, Rail, Poplar, Sapling, Stump, Flowers, Leaves, Pebbles, Mud, Weeds
+    Car, Truck, Bus, Tractor, Jeep, Container, Bin, Bench, Hydrant, Barricade, Pump, Billboard, Rail, Poplar, Sapling, Stump, Flowers, Leaves, Pebbles, Mud, Weeds, Medic, ArmyTruck, TippedTruck, Patrol, Charred, OpenCar, Luggage, Crates, Tent, Shed, Picnic
 }
 public enum House : byte
 {

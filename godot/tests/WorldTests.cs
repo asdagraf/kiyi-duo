@@ -38,6 +38,9 @@ public partial class WorldTests : Node
     private static void RoadFixtures()
     {
         var w = new County(42, 96);
+        var office = new Building(House.Office, new Rect2I(0, 0, 4, 4), 0, false);
+        Check(CountyView.Covers(new Vector2(0, -250), office) &&
+            !CountyView.Covers(new Vector2(0, 30), office) && !CountyView.Covers(new Vector2(240, -30), office), "unit visibility");
         var brush = new RoadPaint();
         int Paint(float x, float y)
         {
@@ -162,7 +165,7 @@ public partial class WorldTests : Node
             {
                 int i = w.Index(d.Cell.X, d.Cell.Y);
                 Check(!occupied[i] && w.Paths[i] == 0 && w.Tiles[i] != Land.Water, "prop overlap");
-                if (County.IsRoad(w.Tiles[i])) Check(d.Kind is not (Prop.Pine or Prop.Oak or Prop.Dead), "tree on road");
+                if (County.IsRoad(w.Tiles[i])) Check(d.Kind is not (Prop.Pine or Prop.Oak or Prop.Dead or Prop.Poplar or Prop.Sapling or Prop.Stump), "tree on road");
                 occupied[i] = true;
             }
         Check(w.Tiles.Contains(Land.Bridge) && w.Tiles.Contains(Land.Runway), "infrastructure");

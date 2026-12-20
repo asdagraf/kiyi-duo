@@ -7,6 +7,7 @@ namespace AshesOfOrder;
 public abstract class Unit
 {
     public Vector2 Position;
+    public Vector2 PreviousPosition;
     public float Hp;
     public readonly float MaxHp;
     public float Facing;                         // dünya açısı (radyan)
@@ -14,7 +15,7 @@ public abstract class Unit
 
     protected Unit(Vector2 position, float maxHp)
     {
-        Position = position;
+        PreviousPosition = Position = position;
         MaxHp = maxHp;
         Hp = maxHp;
     }

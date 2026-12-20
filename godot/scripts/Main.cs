@@ -5,12 +5,12 @@ using static AshesOfOrder.IsoMath;
 namespace AshesOfOrder;
 
 /// <summary>
-/// v0.9 · Taktik minimap ve el bombası: girdi, derinlik sıralı çizim, efektler ve HUD.
+/// v0.10 · Simülasyon ve zaman: girdi, derinlik sıralı çizim, efektler ve HUD.
 /// Oyun mantığı Battle / WaveDirector / HealStation'da, efekt durumu Effects'te, ses SynthAudio'da.
 /// </summary>
 public partial class Main : Node2D
 {
-    private const string Hint = "Sol tık: Yürü · E: Ambulansa Bin/İn · Sağ tık: Ambulansı Sür · Q/Space: El Bombası · WASD/Orta tık: Kamera · Tekerlek: Zoom · M: Ses · Esc/P: Duraklat · R: Yeniden başlat";
+    private const string Hint = "Sol tık: Yürü · E: Ambulansa Bin/İn · Sağ tık: Ambulansı Sür · Q: El Bombası · Space: Taktik · WASD/Orta tık: Kamera · Tekerlek: Zoom · M: Ses · Esc: Menü · R: Yeniden başlat";
 
     private static readonly Color Background = new(0.098f, 0.106f, 0.094f);
     private static readonly Color GroundA = new(0.349f, 0.376f, 0.290f);
@@ -67,9 +67,13 @@ public partial class Main : Node2D
     private SynthAudio _audio = null!;
     private Minimap _minimap = null!;
     private readonly Effects _fx = new();
-    private bool _paused;
+    private readonly SimulationClock _time = new();
+    private System.Func<bool> _step = null!;
+    private Vector2? _moveOrder, _driveOrder, _grenadeOrder;
+    private Vector2 _lastPointer;
+    private bool _restarting;
     private float _clock;
-    private string _infoHeader = "";
+
     private bool _following;   // sol tık basılı: manga sürükleme
     private bool _driving;     // sağ tık basılı: ambulans sürüşü
     private float _markerTime = 1f;
@@ -87,101 +91,142 @@ public partial class Main : Node2D
         _waveBanner = GetNode<Label>("HUD/WaveBanner");
 
         // R sahneyi yeniden yükler: harita, dalga, tedavi stoğu ve birimler sıfırdan kurulur
-        _battle = new Battle(_map, StartCell, HealCell, (int)Time.GetTicksUsec());
+        int seed = (int)Time.GetTicksUsec();
+        foreach (string arg in OS.GetCmdlineUserArgs())
+        {
+            if (arg.StartsWith("--seed=") && int.TryParse(arg[7..], out int value)) seed = value;
+            if (arg.StartsWith("--speed=") && int.TryParse(arg[8..], out int speed) && speed is 1 or 2 or 4 or 8)
+                _time.SetSpeed(speed);
+        }
+        _battle = new Battle(_map, StartCell, HealCell, seed);
+        _step = Step;
+        GD.Print($"Ashes of Order v0.10 | seed={seed} | speed={_time.Speed}x");
         _minimap.Setup(_battle, _map, this);
         _camera.Position = Iso(CellCenter(StartCell));
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
-        _infoHeader = $"OS: {OS.GetName()}  ·  Godot {Engine.GetVersionInfo()["string"].AsString()}  ·  .NET {System.Environment.Version}";
     }
 
     // ---------- Girdi ----------
-    public override void _UnhandledInput(InputEvent @event)
+    public override void _UnhandledInput(InputEvent e)
     {
-        if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.R })
+        if (_restarting) return;
+        if (e is InputEventKey { Pressed: true, Echo: false } key)
         {
-            GetTree().ReloadCurrentScene();   // sahneyi her zaman tamamen sıfırlar
-            return;
-        }
-        if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Escape or Key.P })
-        {
-            if (!_battle.SquadDown) _paused = !_paused;
-            GetViewport().SetInputAsHandled();
-            return;
-        }
-        if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.M })
-        {
-            _audio.ToggleMute();
-            GetViewport().SetInputAsHandled();
-            return;
-        }
-        if (_paused) return;   // duraklatılmışken oyun emirleri alınmaz (kamera serbest)
-        if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Q or Key.Space })
-        {
-            _battle.ThrowGrenade(CanvasToWorld(GetGlobalMousePosition()));
-            GetViewport().SetInputAsHandled();
-            return;
-        }
-        if (@event is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.E })
-        {
-            _battle.ToggleBoard();
-            GetViewport().SetInputAsHandled();
-            return;
-        }
-        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
-        {
-            Vector2 w = CanvasToWorld(GetGlobalMousePosition());
-            if (WorldMap.InsideMap(w))
+            switch (key.PhysicalKeycode)
             {
-                _battle.DriveAmbulance(w, force: true);
-                _driving = true;
+                case Key.R:
+                    _restarting = true;
+                    GetTree().ReloadCurrentScene();
+                    return;
+                case Key.M: _audio.ToggleMute(); break;
+                case Key.Escape: case Key.P:
+                    EndPointerOrders();
+                    _time.ToggleMenu();
+                    break;
+                case Key.Space: ToggleTactical(); break;
+                case Key.Key1: _time.SetSpeed(1); break;
+                case Key.Key2: _time.SetSpeed(2); break;
+                case Key.Key3: _time.SetSpeed(4); break;
+                case Key.Key4: _time.SetSpeed(8); break;
+                case Key.Q when _time.CanOrder:
+                    _grenadeOrder = WorldMap.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
+                    _battle.Queue(new(OrderKind.Grenade, _grenadeOrder.Value));
+                    break;
+                case Key.E when _time.CanOrder: _battle.Queue(new(OrderKind.ToggleBoard)); break;
+                default: return;
             }
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+        if (!_time.CanOrder || e is not InputEventMouseButton { Pressed: true } mouse) return;
+        Vector2 w = CanvasToWorld(GetCanvasTransform().AffineInverse() * mouse.Position);
+        if (!WorldMap.InsideMap(w)) return;
+        switch (mouse.ButtonIndex)
         {
-            Vector2 w = CanvasToWorld(GetGlobalMousePosition());
-            if (!WorldMap.InsideMap(w)) return;
-            if (_battle.CommandMove(w)) _markerTime = 0f;
-            _following = true;
-            GetViewport().SetInputAsHandled();
+            case MouseButton.Left:
+                _following = true;
+                _moveOrder = w;
+                _battle.Queue(new(OrderKind.Move, w));
+                _markerTime = 0f;
+                break;
+            case MouseButton.Right:
+                _driving = true;
+                _driveOrder = w;
+                _battle.Queue(new(OrderKind.Drive, w));
+                break;
+            default: return;
+        }
+        _lastPointer = w;
+        GetViewport().SetInputAsHandled();
+    }
+
+    private void ToggleTactical()
+    {
+        EndPointerOrders();
+        _time.ToggleTactical();
+    }
+
+    private void EndPointerOrders()
+    {
+        if (_following) _battle.Queue(new(OrderKind.EndDrag, _lastPointer));
+        _following = _driving = false;
+    }
+
+    private void UpdatePointer()
+    {
+        if (!_time.CanOrder || (!_following && !_driving)) return;
+        Vector2 w = WorldMap.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
+        if (_following && !Input.IsMouseButtonPressed(MouseButton.Left))
+        {
+            _battle.Queue(new(OrderKind.EndDrag, _lastPointer));
+            _following = false;
+        }
+        if (_driving && !Input.IsMouseButtonPressed(MouseButton.Right)) _driving = false;
+        if (_lastPointer.IsEqualApprox(w)) return;
+        _lastPointer = w;
+        if (_following)
+        {
+            _moveOrder = w;
+            _battle.Queue(new(OrderKind.Drag, w));
+        }
+        if (_driving)
+        {
+            _driveOrder = w;
+            _battle.Queue(new(OrderKind.Steer, w));
         }
     }
 
     public override void _Process(double delta)
     {
-        float dt = (float)delta;
-        if (!_paused) Simulate(dt);
+        if (_restarting) return;
+        UpdatePointer();
+        long discarded = _time.DiscardedTicks;
+        _time.Advance(delta, _step);
+        if (_time.DiscardedTicks != discarded)
+            GD.PushWarning($"Simülasyon zaman sınırı: {_time.DiscardedTicks} tick karşılığı süre kırpıldı.");
+        if (!_time.Paused)
+        {
+            float dt = (float)delta;
+            _fx.Update(dt);
+            _clock += dt;
+            if (_markerTime < 1f) _markerTime += dt;
+        }
         UpdateHud();
         QueueRedraw();
         _minimap.QueueRedraw();
     }
 
-    private void Simulate(float dt)
+    private bool Step()
     {
-        // Yönlendirme yalnızca sol tıkla: basış = tık emri, basılı tutma = sürükleme
-        // (Battle hedefi kısıtlı aralıkla günceller), bırakma = 2×2 dizilimi oturt.
-        if (_following)
-        {
-            Vector2 w = WorldMap.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
-            if (Input.IsMouseButtonPressed(MouseButton.Left)) _battle.DragTo(w);
-            else { _battle.EndDrag(w); _following = false; }
-        }
-        // Sağ tık basılıyken ambulans hedefi (kısıtlı aralıkla) fareyi izler; sol tık bundan bağımsızdır
-        if (_driving)
-        {
-            Vector2 w = WorldMap.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
-            if (Input.IsMouseButtonPressed(MouseButton.Right)) _battle.DriveAmbulance(w, force: false);
-            else _driving = false;
-        }
-
-        _battle.Update(dt);
+        _moveOrder = _driveOrder = _grenadeOrder = null;
+        bool running = _battle.Step();
         _fx.Consume(_battle.Events);
         _audio.Consume(_battle.Events);
-        _fx.Update(dt);
-        _clock += dt;
-        if (_markerTime < 1f) _markerTime += dt;
+        return running;
     }
+
+    private Vector2 RenderPosition(Unit u) => u.PreviousPosition.Lerp(u.Position, _time.Alpha);
+    private Vector2 VehiclePosition => _battle.Heal.PreviousPosition.Lerp(_battle.Heal.Position, _time.Alpha);
 
     private void UpdateHud()
     {
@@ -189,20 +234,20 @@ public partial class Main : Node2D
         string waveInfo = waves.InBreather
             ? $"Dalga {waves.Wave} · {waves.BreatherLeft:0.0} sn sonra"
             : $"Dalga {waves.Wave}   ·   Kalan zombi {_battle.ZombiesRemaining}";
-        _info.Text = $"{_infoHeader}\n" +
+        _info.Text = $"{(_time.TacticalPause ? "DURAKLATILDI" : "AKTİF")} · {_time.Speed}× · {_battle.Commands.Count} emir\n" +
                      $"{waveInfo}   ·   Tedavi stoğu {_battle.Heal.Stock:0} HP   ·   Asker {_battle.SoldierCount}/4   ·   {AmbulanceStatus()}   ·   " +
                      $"Öldürülen {_battle.Kills}   ·   {GrenadeInfo()}   ·   {OverdriveInfo()}Ses {(_audio.Muted ? "kapalı" : "açık")}   ·   Zoom {_camera.Zoom.X:0.00}x\n" +
                      Hint;
-        _pausePanel.Visible = _paused;
+        _pausePanel.Visible = _time.MenuOpen;
         _gameOverCard.Visible = _battle.SquadDown;
         if (_battle.SquadDown)
         {
             int reached = waves.InBreather && waves.Wave > 1 ? waves.Wave - 1 : waves.Wave;
-            int t = Mathf.FloorToInt(_battle.SurvivalTime);
+            int t = (int)_battle.SurvivalTime;
             _gameOverStats.Text = $"Ulaşılan Dalga: {reached}\nÖldürülen Zombi: {_battle.Kills}\n" +
                                   $"Hayatta Kalma Süresi: {t / 60}:{t % 60:00}";
         }
-        _waveBanner.Visible = waves.InBreather && !_battle.SquadDown && !_paused;
+        _waveBanner.Visible = waves.InBreather && !_battle.SquadDown && !_time.Paused;
         if (_waveBanner.Visible)
         {
             string head = waves.Wave == 1 ? "" : $"Dalga {waves.Wave - 1} temizlendi  ·  +{HealStation.RefillPerWave:0} tedavi stoğu\n";
@@ -259,9 +304,9 @@ public partial class Main : Node2D
         for (int x = 0; x < N; x++)
         for (int y = 0; y < N; y++)
             if (_map.Height(x, y) > 0) _drawList.Add((x + y + 1f, 0, x * N + y));
-        for (int i = 0; i < _battle.Soldiers.Count; i++) _drawList.Add((Depth(_battle.Soldiers[i].Position), 1, i));
-        for (int i = 0; i < _battle.Zombies.Count; i++) _drawList.Add((Depth(_battle.Zombies[i].Position), 2, i));
-        _drawList.Add((Depth(_battle.Heal.Position), 3, 0));
+        for (int i = 0; i < _battle.Soldiers.Count; i++) _drawList.Add((Depth(RenderPosition(_battle.Soldiers[i])), 1, i));
+        for (int i = 0; i < _battle.Zombies.Count; i++) _drawList.Add((Depth(RenderPosition(_battle.Zombies[i])), 2, i));
+        _drawList.Add((Depth(VehiclePosition), 3, 0));
         for (int i = 0; i < _battle.Crates.Count; i++) _drawList.Add((Depth(_battle.Crates[i].Position), 4, i));
         _drawList.Sort((a, b) => a.Depth.CompareTo(b.Depth));
         foreach (var item in _drawList)
@@ -280,6 +325,9 @@ public partial class Main : Node2D
         DrawGrenades();
         DrawSparks(px);
         DrawCrateIndicators(px);
+        if (_moveOrder is Vector2 move) DrawIsoEllipse(Iso(move), 16f, PathColor, false, 2 * px);
+        if (_driveOrder is Vector2 drive) DrawIsoEllipse(Iso(drive), 22f, AmmoGold, false, 2 * px);
+        if (_grenadeOrder is Vector2 aim) DrawIsoEllipse(Iso(aim), Battle.GrenadeRadius, GrenadeWarn, false, 2 * px);
     }
 
     // ---------- El bombası ----------
@@ -460,7 +508,7 @@ public partial class Main : Node2D
         bool stocked = heal.Stock > 0f;
         float pulse = heal.Active ? 0.5f + 0.5f * Mathf.Sin(_clock * 6f) : 0f;
         Color c = stocked ? HealColor : new Color(0.5f, 0.5f, 0.46f);
-        Vector2 center = Iso(heal.Center);
+        Vector2 center = Iso(VehiclePosition);
         DrawIsoEllipse(center, HealStation.Radius, c with { A = 0.10f + 0.08f * pulse }, true, 1f);
         DrawIsoEllipse(center, HealStation.Radius, c with { A = 0.55f + 0.3f * pulse }, false, 2f * px);
         DrawIsoEllipse(center, HealStation.Radius - 6f, c with { A = 0.2f }, false, 1f * px);
@@ -512,7 +560,7 @@ public partial class Main : Node2D
     private void DrawAmbulance()
     {
         HealStation heal = _battle.Heal;
-        Vector2 ctr = heal.Position;
+        Vector2 ctr = VehiclePosition;
         float l = HealStation.HalfLength, w = HealStation.HalfWidth, h = 24f;
         float ca = Mathf.Cos(heal.Facing), sa = Mathf.Sin(heal.Facing);
         Vector2 W(float u, float v) => new(ctr.X + u * ca - v * sa, ctr.Y + u * sa + v * ca);
@@ -643,7 +691,7 @@ public partial class Main : Node2D
     private void DrawSoldier(Soldier s)
     {
         float fl = s.HitFlash;
-        Vector2 p = Iso(s.Position);
+        Vector2 p = Iso(RenderPosition(s));
         DrawIsoEllipse(p, 8f, Shadow, true, 1f);
         DrawRect(new Rect2(p.X - 4.5f, p.Y - 9f, 3.4f, 9f), Flash(BodyDark, fl));
         DrawRect(new Rect2(p.X + 1.1f, p.Y - 9f, 3.4f, 9f), Flash(BodyDark, fl));
@@ -697,7 +745,7 @@ public partial class Main : Node2D
         var baseLook = z.Kind switch { ZombieKind.Runner => RunnerLook, ZombieKind.Tank => TankLook, _ => NormalLook };
         var look = (Body: Flash(baseLook.Body, z.HitFlash), Dark: Flash(baseLook.Dark, z.HitFlash), Skin: Flash(baseLook.Skin, z.HitFlash));
         float k = z.Stats.Size;
-        Vector2 p = Iso(z.Position);
+        Vector2 p = Iso(RenderPosition(z));
         Vector2 dir = IsoDir(z.Facing);
         float lean = (z.Kind == ZombieKind.Runner ? 5f : 3f) + z.Lean;
         float halfW = (z.Kind == ZombieKind.Tank ? 7.5f : 6f) * k;

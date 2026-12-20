@@ -9,9 +9,9 @@ Bu sıra teknik öneridir. Ürün sahibi öncelikleri belirler. [Kararlar](DECIS
 - Zombi kilitlenmesi, son sürücünün hedeflenmesi ve bomba olayı için kalıcı test var. Otomatik senaryolar ve grafik ölçümü [README’de](../README.md).
 - Windows doğrulaması ve motorun zorunlu grafik çıkışındaki ses uyarısı açık. [Sonuçlar](../HANDOFF.md).
 
-## 2. Sıradaki aşama · Açık dünya ve performans
+## 2. v0.11 · Redwood County ve sonraki ölçek hedefi
 
-Proje sahibinin belirlediği sıradaki öncelik 1024×1024 açık dünya, prosedürel harita üretimi, farklı bina tipleri, 5.000–10.000 zombilik kalıcı nüfus ve performans optimizasyonu. Bireysel asker kontrolü sonraya ertelendi.
+1024×1024 açık dünya, tohumlu üretim, 33 yapı tipi ve grafik ölçüm sahnesi eklendi. Açık hedefler 5.000–10.000 zombilik kalıcı nüfus ve yük altında performans optimizasyonu. v0.11 ölçümleri bu nüfusu içermiyor. Bireysel asker kontrolü sonraya ertelendi.
 
 ## 3. Sahada karar verme
 

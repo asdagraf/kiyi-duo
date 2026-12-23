@@ -5,41 +5,35 @@ using static AshesOfOrder.IsoMath;
 namespace AshesOfOrder;
 
 /// <summary>
-/// Sürülebilir ambulans / mobil tedavi alanı. Yalnızca içinde sürücü varken A* rotasında yumuşak yönelmeyle
-/// hareket eder. Dururken (veya yavaşken) çemberdeki yaralı askerleri ortak tedavi stoğundan iyileştirir;
-/// her temizlenen dalgada stoğa takviye eklenir.
+/// Sürülebilir ambulans / mobil tedavi alanı (en çok 4 kişi). Dururken çemberdeki dışarıdaki yaralıları ortak stoktan
+/// iyileştirir. Ayrıca içerideki en yaralı askeri iyileştirir: dururken en az 2, hareket halindeyken en az 3 kişi gerekir
+/// (sürücü + tedavi eden + yaralı). Her temizlenen dalgada stoğa takviye eklenir.
 /// </summary>
-public sealed class HealStation
+public sealed class HealStation : Vehicle
 {
     public const float StartStock = 250f;
     public const float RefillPerWave = 75f;
     public const float HealPerSecond = 25f;
     public const float Radius = 1.7f * T;
-    public const float DriveSpeed = 155f;          // dünya birimi / sn (askerlerden hızlı)
+    public const float DriveSpeed = 155f;          // yürüme hızının (120) %129'u, Jeep'ten yavaş
     public const float TurnRate = 4.5f;            // radyan / sn
-    public const float HealMaxSpeed = 25f;         // bu hızın üstünde tedavi yapılmaz
+    public const float HealMaxSpeed = MovingSpeed; // bu hızın üstünde dışarıya tedavi yapılmaz
     public const float HalfLength = 23f;
     public const float HalfWidth = 13f;
     public const float BodyRadius = 24f;           // birimler bu mesafeden yakına giremez
-
-    public Vector2 Position;
-    public Vector2 PreviousPosition;
-    public float Facing;                           // dünya açısı (radyan)
-    public float CurrentSpeed { get; private set; }
-    public readonly List<Vector2> Waypoints = new();
-    public Soldier? Driver;
-    public bool HasDriver => Driver != null;
+    public const int ParkedCrewToHeal = 2;         // dururken içeride tedavi için en az kişi
+    public const int MovingCrewToHeal = 3;         // hareket halindeyken en az kişi
 
     public Vector2 Center => Position;
     public float Stock { get; private set; } = StartStock;
-    /// <summary>Bu karede en az bir asker iyileştiyse true (çizim için).</summary>
+    /// <summary>Bu karede en az bir dışarıdaki asker iyileştiyse true (çizim için).</summary>
     public bool Active { get; private set; }
-    public bool Moving => CurrentSpeed > HealMaxSpeed;
+    /// <summary>Bu karede içerideki bir asker iyileştiyse true; <see cref="Patient"/> o askerdir.</summary>
+    public bool CrewHealing { get; private set; }
+    public Soldier? Patient { get; private set; }
+    public override string Name => "Ambulans";
 
-    public HealStation(Vector2 position)
-    {
-        PreviousPosition = Position = position;
-    }
+    public HealStation(Vector2 position) : base(0, position, DriveSpeed, TurnRate, HalfLength, HalfWidth, BodyRadius) { }
 
     public void Refill() => Stock += RefillPerWave;
 
@@ -47,33 +41,8 @@ public sealed class HealStation
 
     public bool Contains(Vector2 w) => w.DistanceTo(Position) <= Radius;
 
-    public void Stop() => Waypoints.Clear();
-
-    public void UpdateMovement(float dt)
-    {
-        Vector2 before = Position;
-        if (Driver != null)
-        {
-            while (Waypoints.Count > 0 && Position.DistanceTo(Waypoints[0]) < 0.5f) Waypoints.RemoveAt(0);
-            if (Waypoints.Count > 0)
-            {
-                Vector2 delta = Waypoints[0] - Position;
-                float d = delta.Length();
-                // Yumuşak yönelme: burun hedefe sınırlı hızla döner, keskin dönüşte araç yavaşlar
-                float desired = Mathf.Atan2(delta.Y, delta.X);
-                float diff = Mathf.Min(Mathf.Abs(Mathf.AngleDifference(Facing, desired)), Mathf.Pi / 2f);
-                Facing = Mathf.RotateToward(Facing, desired, TurnRate * dt);
-                float step = Mathf.Min(DriveSpeed * Mathf.Max(0.25f, Mathf.Cos(diff)) * dt, d);
-                Position += delta / d * step;
-                if (step >= d - 0.001f) Waypoints.RemoveAt(0);
-            }
-        }
-        else
-        {
-            Waypoints.Clear();
-        }
-        CurrentSpeed = dt > 0f ? Position.DistanceTo(before) / dt : 0f;
-    }
+    /// <summary>İçerideki tedavi için gereken en az mürettebat (hareket durumuna göre).</summary>
+    public int CrewNeededToHeal => Moving ? MovingCrewToHeal : ParkedCrewToHeal;
 
     public void UpdateHealing(float dt, List<Soldier> soldiers)
     {
@@ -88,5 +57,25 @@ public sealed class HealStation
             s.HealGlow = 0.35f;
             Active = true;
         }
+
+        // İçeride: en yaralı tek asker (eşitlikte küçük kimlik)
+        CrewHealing = false;
+        Patient = null;
+        foreach (var s in Crew) if (s.HealGlow > 0f) s.HealGlow = Mathf.Max(0f, s.HealGlow - dt);
+        if (Crew.Count < CrewNeededToHeal || Stock <= 0f) return;
+        Soldier? patient = null;
+        foreach (var s in Crew)
+        {
+            if (!s.Alive || s.Hp >= s.MaxHp) continue;
+            if (patient == null || s.MaxHp - s.Hp > patient.MaxHp - patient.Hp ||
+                (s.MaxHp - s.Hp == patient.MaxHp - patient.Hp && s.Id < patient.Id)) patient = s;
+        }
+        if (patient == null) return;
+        float heal = Mathf.Min(HealPerSecond * dt, Mathf.Min(patient.MaxHp - patient.Hp, Stock));
+        patient.Hp += heal;
+        Stock = Mathf.Max(0f, Stock - heal);
+        patient.HealGlow = 0.35f;
+        Patient = patient;
+        CrewHealing = true;
     }
 }

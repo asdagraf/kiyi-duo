@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 
 namespace AshesOfOrder;
@@ -14,7 +15,7 @@ public sealed class PointerOrders
     private bool _dragged;
     private Vector2 _target;
     private int[] _ids = [];
-    private bool _vehicle;
+    private int[] _vehicles = [];
 
     public Vector2? MoveTarget { get; private set; }
     public Vector2? DriveTarget { get; private set; }
@@ -24,8 +25,8 @@ public sealed class PointerOrders
     public bool Begin(Battle battle, Vector2 target, bool paused, UnitSelection selection)
     {
         _ids = [.. selection.SelectedSoldierIds];
-        _vehicle = selection.VehicleSelected && battle.Heal.HasDriver;
-        if (_ids.Length == 0 && !_vehicle) return false;
+        _vehicles = [.. selection.SelectedVehicleIds.Where(i => i < battle.Vehicles.Count && battle.Vehicles[i].HasDriver)];
+        if (_ids.Length == 0 && _vehicles.Length == 0) return false;
         _held = true;
         _dragged = false;
         _target = target;
@@ -41,7 +42,7 @@ public sealed class PointerOrders
         UpdateMarkers();
         if (paused) return;
         _dragged = true;
-        if (_vehicle) battle.Queue(new(OrderKind.Steer, target));
+        if (_vehicles.Length > 0) battle.Queue(BattleOrder.DriveVehicles(_vehicles, target, steer: true));
     }
 
     public void Release(Battle battle, MouseButton button, bool paused)
@@ -59,13 +60,13 @@ public sealed class PointerOrders
     private void Issue(Battle battle, Vector2 target)
     {
         if (_ids.Length > 0) battle.Queue(BattleOrder.MoveUnits(_ids, target));
-        if (_vehicle) battle.Queue(new(OrderKind.Drive, target));
+        if (_vehicles.Length > 0) battle.Queue(BattleOrder.DriveVehicles(_vehicles, target));
     }
 
     private void UpdateMarkers()
     {
         if (_ids.Length > 0) MoveTarget = _target;
-        if (_vehicle) DriveTarget = _target;
+        if (_vehicles.Length > 0) DriveTarget = _target;
     }
 
     public void ClearMarkers() => MoveTarget = DriveTarget = null;

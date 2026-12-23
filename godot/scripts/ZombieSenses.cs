@@ -111,9 +111,12 @@ public sealed partial class Battle
     }
 
     /// <summary>Görülen en yakın dışarıdaki asker; yoksa ve dışarıda asker kalmamışsa görülen sürücü.</summary>
+    private Vehicle? SeenVehicle;
+
     private Soldier? Perceive(Zombie z, out bool vanSeen)
     {
         vanSeen = false;
+        SeenVehicle = null;
         Soldier? best = null;
         float bestD = float.MaxValue;
         foreach (var s in Soldiers)
@@ -122,9 +125,19 @@ public sealed partial class Battle
             float d = z.Position.DistanceSquaredTo(s.Position);
             if (d < bestD && Sees(z, s.Position)) { bestD = d; best = s; }
         }
-        if (best != null || Heal.Driver is not { Alive: true } driver) return best;
-        vanSeen = Sees(z, Heal.Position);
-        return vanSeen && Soldiers.Count == 0 ? driver : null;
+        if (best != null) return best;
+        // Görülen en yakın mürettebatlı araç: dışarıda asker kalmadıysa sürücüsü hedeftir
+        Vehicle? van = null;
+        float vanD = float.MaxValue;
+        foreach (var v in Vehicles)
+        {
+            if (v.Driver is not { Alive: true }) continue;
+            float d = z.Position.DistanceSquaredTo(v.Position);
+            if (d < vanD && Sees(z, v.Position)) { vanD = d; van = v; }
+        }
+        vanSeen = van != null;
+        SeenVehicle = van;
+        return van != null && Soldiers.Count == 0 ? van.Driver : null;
     }
 
     /// <summary>Açık dünya zombisinin bir adımı (fırlatma sonrası). Arenadaki agresif takip <see cref="Engage"/> ile ortak.</summary>
@@ -137,12 +150,12 @@ public sealed partial class Battle
             {
                 z.Mind = ZombieMind.Chase;
                 z.Target = seen;
-                z.Goal = seen == Heal.Driver ? Heal.Position : seen.Position;
+                z.Goal = seen.Riding?.Position ?? seen.Position;
                 z.LastSeenTick = Tick;
                 z.Searching = false;
             }
             else if (vanSeen && z.Mind != ZombieMind.Chase)
-                Alert(z, Heal.Position);  // dışarıda asker varken sürücü korunur: araç izlenir ama saldırılmaz
+                Alert(z, SeenVehicle!.Position);  // dışarıda asker varken sürücü korunur: araç izlenir ama saldırılmaz
             else if (z.Mind == ZombieMind.Chase && Tick - z.LastSeenTick > ChaseMemoryTicks)
             {
                 z.Target = null;
@@ -153,13 +166,13 @@ public sealed partial class Battle
         switch (z.Mind)
         {
             case ZombieMind.Chase:
-                if (z.Target is not { Alive: true } target || (target != Heal.Driver && !Soldiers.Contains(target)))
+                if (z.Target is not { Alive: true } target || (target.Riding == null && !Soldiers.Contains(target)))
                 {
                     z.Target = null;
                     Alert(z, z.Goal, force: true);
                     break;
                 }
-                float dist = target == Heal.Driver ? z.Position.DistanceTo(Heal.Position) : z.Position.DistanceTo(target.Position);
+                float dist = target.Riding is Vehicle riding ? z.Position.DistanceTo(riding.Position) : z.Position.DistanceTo(target.Position);
                 Engage(z, target, dist, dt, false);
                 break;
             case ZombieMind.Investigate:

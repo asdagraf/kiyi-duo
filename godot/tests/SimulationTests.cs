@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.IO;
 using Godot;
+using static AshesOfOrder.IsoMath;
 
 namespace AshesOfOrder.Tests;
 
@@ -43,6 +44,12 @@ public partial class SimulationTests : Node
         Run("soldier path and vehicle crew", Movement);
         Run("repath with separation", Repath);
         Run("last driver", LastDriver);
+        Run("jeep four seats and boarding", JeepCrew);
+        Run("vehicle speeds", VehicleSpeeds);
+        Run("ambulance four seats", AmbulanceSeats);
+        Run("ambulance crew healing", CrewHealing);
+        Run("jeep selection and drive replay", JeepDrive);
+        Run("vehicle orders survive selection changes", VehicleOrderPersists);
         try
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -114,21 +121,25 @@ public partial class SimulationTests : Node
         }
         w.Write(b.Tick); w.Write(b.Kills); w.Write(b.Waves.Wave); w.Write(b.Waves.ToSpawn);
         w.Write(b.Waves.BreatherLeft); w.Write(b.GrenadeCooldownLeft); w.Write(b.OverdriveLeft);
-        w.Write(b.Heal.Stock); Point(b.Heal.Position); w.Write(b.Heal.Facing); w.Write(b.Heal.CurrentSpeed);
-        w.Write(b.Heal.Waypoints.Count);
-        foreach (var p in b.Heal.Waypoints) Point(p);
-        w.Write(b.Heal.HasDriver);
-        if (b.Heal.Driver is Soldier driver) { Body(driver); w.Write((int)driver.Role); }
+        w.Write(b.Heal.Stock);
+        foreach (var v in b.Vehicles)
+        {
+            Point(v.Position); w.Write(v.Facing); w.Write(v.CurrentSpeed);
+            w.Write(v.Waypoints.Count);
+            foreach (var p in v.Waypoints) Point(p);
+            w.Write(v.Crew.Count);
+            foreach (var c in v.Crew) { Body(c); w.Write(c.Id); }
+        }
         w.Write(b.Soldiers.Count);
         foreach (var s in b.Soldiers)
         {
-            Body(s); w.Write((int)s.Role); Point(s.SlotOffset); w.Write(s.FireCooldown); w.Write(s == b.Boarding);
+            Body(s); w.Write((int)s.Role); Point(s.SlotOffset); w.Write(s.FireCooldown); w.Write(s.BoardTarget?.Index ?? -1);
         }
         w.Write(b.Zombies.Count);
         foreach (var z in b.Zombies)
         {
             Body(z); w.Write((int)z.Kind); w.Write(z.RepathTimer); w.Write(z.RamCooldown); Point(z.Knockback);
-            w.Write(z.Target == null ? -1 : z.Target == b.Heal.Driver ? -2 : b.Soldiers.IndexOf(z.Target));
+            w.Write(z.Target == null ? -1 : z.Target.Id);
         }
         w.Write(b.Crates.Count);
         foreach (var c in b.Crates) { Point(c.Position); w.Write((int)c.Kind); w.Write(c.Age); }
@@ -233,6 +244,211 @@ public partial class SimulationTests : Node
         Check(b.SquadPath().Last() == new Vector2(800, 600), "wrong paused target");
         Check(new PointerOrders().Begin(b, new(500, 500), false, new UnitSelection()) == false && b.Commands.Count == 0,
             "order without selection");
+    }
+
+    // ---------- Araçlar: Jeep, hızlar, ambulans koltukları ve içeride tedavi ----------
+
+    private Vector2I NearCell(Vector2I from, int minDist)
+    {
+        for (int r = minDist; r < 8; r++)
+        for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+            var c = from + new Vector2I(dx, dy);
+            if (_map.Walkable(c) && _map.Walkable(c + Vector2I.Right) && _map.Walkable(c + Vector2I.Down)) return c;
+        }
+        throw new InvalidOperationException("no free cell");
+    }
+
+    private (Battle B, Jeep J) JeepBattle()
+    {
+        var b = NewBattle();
+        b.Heal.Position = b.Heal.PreviousPosition = b.SquadCenter() + new Vector2(0, 9 * T);   // ambulans uzakta
+        var jeep = b.AddJeep(NearCell(new Vector2I(11, 12), 1));
+        return (b, jeep);
+    }
+
+    private void JeepCrew()
+    {
+        var (b, jeep) = JeepBattle();
+        Check(jeep.Index == 1 && b.Vehicles.Count == 2 && Vehicle.Capacity == 4, "jeep registration");
+        b.Queue(BattleOrder.Board(new[] { 0, 1, 2, 3 }, Array.Empty<int>()));
+        b.Step();
+        Check(jeep.Crew.Count == 4 && b.Soldiers.Count == 0 && b.SoldierCount == 4 && !b.SquadDown && !b.Heal.HasDriver
+              && jeep.Crew.All(c => c.Riding == jeep && c.Position == jeep.Position) && jeep.Driver!.Id == 0, "four soldiers in jeep");
+        var extra = new Soldier(9, jeep.Position, Vector2.Zero, 100, SoldierRole.Rifleman);
+        b.Soldiers.Add(extra);
+        Check(!b.Embark(extra, jeep) && jeep.Crew.Count == 4, "fifth seat");
+        b.Soldiers.Remove(extra);
+
+        b.Queue(BattleOrder.Board(Array.Empty<int>(), new[] { jeep.Index }));
+        b.Step();
+        Check(!jeep.HasDriver && b.Soldiers.Count == 4 && b.Soldiers.All(s => s.Riding == null && _map.Walkable(s.Position)
+              && s.Position.DistanceTo(jeep.Position) >= jeep.Body - 1f), "unload");
+        Check(b.Soldiers.Select(s => s.Position).Distinct().Count() == 4, "crew unloaded on top of each other");
+
+        // Uzaktaki askerler yürüyerek biner; seçim yokken E yalnızca yakındakileri bindirir
+        jeep.Position = jeep.PreviousPosition = b.SquadCenter() + new Vector2(5 * T, 0);
+        if (!_map.Walkable(jeep.Position)) jeep.Position = jeep.PreviousPosition = CellCenter(NearCell(new Vector2I(11, 12), 4));
+        b.Queue(BattleOrder.Board(Array.Empty<int>(), Array.Empty<int>()));
+        b.Step();
+        Check(jeep.Crew.Count == 0 && b.Soldiers.All(s => s.BoardTarget == null), "far soldiers boarded without selection");
+        b.Queue(BattleOrder.Board(new[] { 1, 2 }, Array.Empty<int>()));
+        for (int t = 0; t < 600 && jeep.Crew.Count < 2; t++) b.Step();
+        Check(jeep.Crew.Select(c => c.Id).OrderBy(i => i).SequenceEqual(new[] { 1, 2 }) && b.Soldiers.Count == 2, "walking boarders");
+    }
+
+    private void VehicleSpeeds()
+    {
+        float walk = Battle.SoldierSpeed;
+        Check(Jeep.DriveSpeed / walk is >= 1.35f and <= 1.45f && HealStation.DriveSpeed / walk is >= 1.25f and <= 1.30f, "speed ratios");
+        float Drive(Vehicle v)
+        {
+            v.Crew.Add(new Soldier(0, v.Position, Vector2.Zero, 100, SoldierRole.Rifleman));
+            v.Waypoints.Add(v.Position + new Vector2(5000, 0));
+            Vector2 start = v.Position;
+            for (int t = 0; t < 120; t++) v.UpdateMovement(SimulationClock.StepSeconds);
+            return v.Position.DistanceTo(start);
+        }
+        float jeep = Drive(new Jeep(1, Vector2.Zero)), van = Drive(new HealStation(Vector2.Zero));
+        var soldier = new Soldier(0, Vector2.Zero, Vector2.Zero, 100, SoldierRole.Rifleman);
+        soldier.Waypoints.Add(new Vector2(5000, 0));
+        for (int t = 0; t < 120; t++) soldier.FollowWaypoints(walk, SimulationClock.StepSeconds);
+        float feet = soldier.Position.Length();
+        Check(jeep > van && van > feet && Mathf.IsEqualApprox(jeep, 2 * Jeep.DriveSpeed) && Mathf.IsEqualApprox(feet, 2 * walk),
+            $"speed order jeep={jeep} ambulance={van} walk={feet}");
+    }
+
+    private void AmbulanceSeats()
+    {
+        var b = NewBattle();
+        b.Queue(BattleOrder.Board(new[] { 0, 1, 2, 3 }, Array.Empty<int>()));
+        b.Step();
+        Check(b.Heal.Crew.Count == 4 && b.Soldiers.Count == 0 && b.SoldierCount == 4, "four soldiers in ambulance");
+        var extra = new Soldier(9, b.Heal.Position, Vector2.Zero, 100, SoldierRole.Rifleman);
+        Check(!b.Embark(extra, b.Heal), "fifth ambulance seat");
+        // Eski E akışı (arena) tek sürücüyü korur
+        var legacy = NewBattle();
+        legacy.Queue(new(OrderKind.ToggleBoard));
+        legacy.Step();
+        Check(legacy.Heal.Crew.Count == 1 && legacy.Soldiers.Count == 3, "legacy toggle board");
+    }
+
+    private void CrewHealing()
+    {
+        // Duruyor: tek kişi iyileşmez, iki kişide en yaralı iyileşir
+        var b = NewBattle();
+        var s = b.Soldiers.ToArray();
+        b.Embark(s[0], b.Heal);
+        s[0].Hp = 40f;
+        for (int t = 0; t < 30; t++) b.Step();
+        Check(s[0].Hp == 40f && !b.Heal.CrewHealing, "single parked crew healed");
+        b.Embark(s[1], b.Heal);
+        s[1].Hp = 70f;
+        float stock = b.Heal.Stock;
+        b.Step();
+        Check(b.Heal.CrewHealing && b.Heal.Patient == s[0] && s[0].Hp > 40f && s[1].Hp == 70f
+              && Math.Abs((stock - b.Heal.Stock) - (s[0].Hp - 40f)) < 1e-3f, "parked pair: most wounded only");
+        for (int t = 0; t < 59; t++) b.Step();
+        Check(Math.Abs(s[0].Hp - 65f) < 0.01f && s[1].Hp == 70f, "parked healing rate");
+
+        // Hareket halinde: iki kişi yetmez, üç kişide iyileşir
+        var target = b.Heal.Position + new Vector2(-6 * T, 0);
+        if (!_map.Walkable(target)) target = CellCenter(NearCell(WorldToCell(b.Heal.Position), 5));
+        b.Queue(new(OrderKind.Drive, target));
+        float before = s[0].Hp;
+        int movingTicks = 0;
+        for (int t = 0; t < 40; t++)
+        {
+            b.Step();
+            if (!b.Heal.Moving) continue;
+            movingTicks++;
+            Check(!b.Heal.CrewHealing, "moving pair healed");
+        }
+        Check(movingTicks > 20 && s[0].Hp == before, "moving pair");
+        b.Embark(s[2], b.Heal);
+        s[2].Hp = 20f;
+        b.Queue(new(OrderKind.Drive, b.Heal.Position + new Vector2(6 * T, 0)));
+        bool healedWhileMoving = false;
+        for (int t = 0; t < 40; t++)
+        {
+            b.Step();
+            if (b.Heal.Moving && b.Heal.CrewHealing) healedWhileMoving |= b.Heal.Patient == s[2];
+        }
+        Check(healedWhileMoving && s[2].Hp > 20f && b.Heal.Crew.Count == 3, "moving trio");
+    }
+
+    private void JeepDrive()
+    {
+        byte[] Play()
+        {
+            var (b, jeep) = JeepBattle();
+            var sel = new UnitSelection();
+            var mouse = new PointerOrders();
+            using var stream = new MemoryStream();
+            using var w = new BinaryWriter(stream);
+            Vector2 van = b.Heal.Position;
+            b.Queue(BattleOrder.Board(new[] { 0, 1 }, Array.Empty<int>()));
+            b.Step();
+            Check(jeep.Crew.Count == 2, "two in jeep");
+            sel.Click(b, IsoMath.Iso(jeep.Position) - new Vector2(0, 8), Feet, IsoMath.Iso(b.Heal.Position));
+            Check(sel.IsSelected(jeep) && sel.SelectedVehicleIds.SequenceEqual(new[] { jeep.Index }) && sel.SelectedSoldierIds.Count == 0, "jeep click");
+            Vector2 target = CellCenter(NearCell(new Vector2I(11, 12), 5));
+            Check(mouse.Begin(b, target, false, sel), "jeep order");
+            mouse.Release(b, MouseButton.Right, false);
+            Check(b.Commands.Count == 1, "one drive order");
+            for (int t = 0; t < 360; t++) { b.Step(); Record(w, b); }
+            Check(jeep.Position.DistanceTo(target) < 1f && b.Heal.Position == van && jeep.Crew.All(c => c.Position == jeep.Position), "jeep drive");
+            // Boş Jeep seçilemez
+            b.Queue(BattleOrder.Board(Array.Empty<int>(), new[] { jeep.Index }));
+            b.Step();
+            sel.Prune(b);
+            sel.Click(b, IsoMath.Iso(jeep.Position) - new Vector2(0, 8), Feet, IsoMath.Iso(b.Heal.Position));
+            Check(!sel.VehicleSelected, "empty jeep selected");
+            return stream.ToArray();
+        }
+        Check(Play().SequenceEqual(Play()), "jeep replay");
+    }
+
+    private void VehicleOrderPersists()
+    {
+        var (b, jeep) = JeepBattle();
+        var sel = new UnitSelection();
+        var mouse = new PointerOrders();
+        b.Queue(BattleOrder.Board(new[] { 0, 1 }, Array.Empty<int>()));
+        b.Step();
+        Soldier walker = b.Soldiers[0];
+        b.Embark(b.Soldiers[1], b.Heal);
+        Check(jeep.Crew.Count == 2 && b.Heal.Crew.Count == 1 && b.Soldiers.Count == 1, "crew setup");
+
+        Vector2 jeepGoal = CellCenter(NearCell(new Vector2I(11, 12), 5));
+        Vector2 vanGoal = CellCenter(NearCell(WorldToCell(b.Heal.Position), 3));
+        sel.Click(b, IsoMath.Iso(jeep.Position) - new Vector2(0, 8), Feet, IsoMath.Iso(b.Heal.Position));
+        Check(mouse.Begin(b, jeepGoal, false, sel), "jeep order");
+        mouse.Release(b, MouseButton.Right, false);
+        sel.Click(b, IsoMath.Iso(b.Heal.Position) - new Vector2(0, 10), Feet, IsoMath.Iso(b.Heal.Position));
+        Check(sel.IsSelected(b.Heal) && !sel.IsSelected(jeep), "ambulance selected instead");
+        Check(mouse.Begin(b, vanGoal, false, sel), "ambulance order");
+        mouse.Release(b, MouseButton.Right, false);
+        for (int t = 0; t < 20; t++) b.Step();
+        Check(jeep.Moving && jeep.Waypoints.Count > 0 && b.Heal.Waypoints.Count > 0, "both vehicles moving");
+
+        // Boşluğa tık seçimi temizler; araçlar yoluna devam eder
+        sel.Click(b, new Vector2(-99999, -99999), Feet, IsoMath.Iso(b.Heal.Position));
+        sel.Prune(b);
+        Check(!sel.Any, "selection cleared");
+        int before = jeep.Waypoints.Count;
+        for (int t = 0; t < 20; t++) b.Step();
+        Check(jeep.Moving && jeep.Waypoints.Count > 0 && jeep.Waypoints.Count <= before, "jeep stopped after clearing selection");
+
+        // Başka bir birim seçilip yönlendirilince de araçlar etkilenmez
+        sel.Click(b, Feet(walker), Feet, IsoMath.Iso(b.Heal.Position));
+        Check(sel.SelectedSoldierIds.SequenceEqual(new[] { walker.Id }) && !sel.VehicleSelected, "soldier selected");
+        Check(mouse.Begin(b, walker.Position + new Vector2(2 * T, 0), false, sel), "soldier order");
+        mouse.Release(b, MouseButton.Right, false);
+        for (int t = 0; t < 600 && (jeep.Waypoints.Count > 0 || b.Heal.Waypoints.Count > 0); t++) b.Step();
+        Check(jeep.Position.DistanceTo(jeepGoal) < 1f && b.Heal.Position.DistanceTo(vanGoal) < 1f, "vehicles reached their goals");
     }
 
     private static Vector2 Feet(Soldier s) => IsoMath.Iso(s.Position);

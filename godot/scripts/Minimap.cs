@@ -93,6 +93,13 @@ public partial class Minimap : Control
         DrawRect(new Rect2(ap.X - 1.2f, ap.Y - 1.2f, 2.4f, 2.4f), AmbRed);
         if (h.HasDriver) DrawArc(ap, 6.5f, 0f, Mathf.Tau, 16, AmbWhite with { A = 0.5f }, 1f);
 
+        if (_battle.Jeep is Jeep jeep)
+        {
+            Vector2 jp = M(jeep.Position);
+            DrawRect(new Rect2(jp.X - 2.5f, jp.Y - 2.5f, 5f, 5f), new Color(0.55f, 0.6f, 0.35f));
+            if (jeep.HasDriver) DrawArc(jp, 6f, 0f, Mathf.Tau, 16, AmbWhite with { A = 0.5f }, 1f);
+        }
+
         // Askerler
         foreach (Soldier s in _battle.Soldiers)
         {

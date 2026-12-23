@@ -3,7 +3,7 @@ using Godot;
 namespace AshesOfOrder;
 
 /// <summary>
-/// WASD / ok tuşları, orta fare ve (Main üzerinden) Z + sol tık sürükleme ile kaydırma,
+/// WASD / ok tuşları, orta fare ve (Main üzerinden) Ctrl + sol tık sürükleme ile kaydırma,
 /// tekerlekle fare imlecine sabitlenmiş yumuşak zoom.
 /// </summary>
 public partial class CameraController : Camera2D
@@ -20,7 +20,7 @@ public partial class CameraController : Camera2D
     public float WorldLimit { get; set; }
     internal void SetZoom(float z) { _targetZoom = z; Zoom = Vector2.One * z; }
 
-    /// <summary>Ekran pikseli cinsinden fare hareketiyle kaydırır (Z + sol tık sürükleme).</summary>
+    /// <summary>Ekran pikseli cinsinden fare hareketiyle kaydırır (Ctrl + sol tık sürükleme).</summary>
     public void PanScreen(Vector2 relative)
     {
         Position -= relative / Zoom.X;

@@ -146,21 +146,91 @@ public partial class WorldTests : Node
         Press(Key.Tab);
         Press(Key.X);
         Check(WorldToCell(CanvasToWorld(game.Camera.Position)) == world.Sites[1].Cell, "debug visit");
+        // Z, X gibi basıldığı anda önceki konuma gider (bırakma beklemez)
+        Press(Key.Z);
+        Check(WorldToCell(CanvasToWorld(game.Camera.Position)) == world.Sites[0].Cell, "Z visit on press");
+        Press(Key.X);
+        // Ctrl + sol sürükleme kamerayı kaydırır, kutu seçimi başlatmaz ve seçimi değiştirmez
+        {
+            int[] selected = [.. game.Selection.SelectedSoldierIds];
+            Vector2 before = game.Camera.Position;
+            using (var down = new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, Position = new Vector2(640, 360), CtrlPressed = true })
+                tree.Root.PushInput(down, true);
+            for (int k = 1; k <= 4; k++)
+            {
+                using var drag = new InputEventMouseMotion { Position = new Vector2(640 - 30 * k, 360 - 20 * k), Relative = new Vector2(-30, -20), CtrlPressed = true, ButtonMask = MouseButtonMask.Left };
+                tree.Root.PushInput(drag, true);
+            }
+            using (var up = new InputEventMouseButton { Pressed = false, ButtonIndex = MouseButton.Left, Position = new Vector2(520, 280), CtrlPressed = true })
+                tree.Root.PushInput(up, true);
+            await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            Check(game.Camera.Position.DistanceTo(before) > 50f && game.Selection.SelectedSoldierIds.SequenceEqual(selected), "ctrl drag pan");
+            // Ctrl olmadan aynı sürükleme kamerayı oynatmaz
+            Vector2 still = game.Camera.Position;
+            using (var down = new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, Position = new Vector2(640, 360) })
+                tree.Root.PushInput(down, true);
+            using (var drag = new InputEventMouseMotion { Position = new Vector2(540, 300), Relative = new Vector2(-100, -60), ButtonMask = MouseButtonMask.Left })
+                tree.Root.PushInput(drag, true);
+            using (var up = new InputEventMouseButton { Pressed = false, ButtonIndex = MouseButton.Left, Position = new Vector2(540, 300) })
+                tree.Root.PushInput(up, true);
+            await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            Check(game.Camera.Position.DistanceTo(still) < 1f, "plain drag panned");
+            game.Selection.SelectAll(battle);
+        }
         Chart(MouseButton.Left);
         Check(WorldToCell(CanvasToWorld(game.Camera.Position)) == bridge && WorldToCell(battle.SquadCenter()) == world.Start, "camera teleport");
         Press(Key.Space);
         Chart(MouseButton.Right);
         Check(game.Clock.TacticalPause && WorldToCell(battle.SquadCenter()) == world.Start, "paused teleport");
         Press(Key.Space);
+        // Açık dünyada E: seçili dört asker en yakın boş koltuğa (ambulans 3 karo içinde) biner
+        Check(battle.Jeep is Jeep startJeep && battle.Map.Walkable(startJeep.Position) && startJeep.Position.DistanceTo(battle.Heal.Position) > 1.5f * T
+            && startJeep.Position.DistanceTo(CellCenter(world.Start)) < ZombiePopulation.SpawnClearanceCells * T, "jeep at start");
         Press(Key.E);
         battle.Step();
+        Check(battle.Heal.Crew.Count == 4 && battle.Soldiers.Count == 0 && battle.SoldierCount == 4, "E did not board the squad");
         Chart(MouseButton.Right);
-        Check(WorldToCell(battle.SquadCenter()) == bridge && battle.Heal.HasDriver && battle.Map.Walkable(battle.Heal.Position)
-            && battle.Heal.Position.DistanceTo(CellCenter(bridge)) <= 2 * T && battle.Commands.Count == 0, "team teleport");
+        Check(battle.Heal.HasDriver && battle.Map.Walkable(battle.Heal.Position) && battle.Heal.Crew.All(c => c.Position == battle.Heal.Position)
+            && battle.Heal.Position.DistanceTo(CellCenter(bridge)) <= 2 * T && battle.Jeep!.Position.DistanceTo(CellCenter(bridge)) <= 3 * T
+            && battle.Commands.Count == 0, "team teleport");
         Press(Key.N);
         for (int k = 0; k < 10 && (tree.CurrentScene == game || tree.CurrentScene == null); k++)
             await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         Check(tree.CurrentScene is Main fresh && fresh.CurrentBattle.Seed != battle.Seed && fresh.CurrentBattle.SoldierCount == 4, "regenerate");
+
+        // Gerçek fare olaylarıyla: Jeep'e sağ tıkla emir, sonra boşluğa sol tık ve başka asker seçimi; Jeep durmaz
+        {
+            var game2 = (Main)tree.CurrentScene!;
+            var b2 = game2.CurrentBattle;
+            var jeep = b2.Jeep!;
+            Check(b2.Embark(b2.Soldiers[0], jeep) && b2.Embark(b2.Soldiers[0], jeep), "jeep crew");
+            game2.Camera.Position = IsoMath.Iso(jeep.Position);
+            await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            async System.Threading.Tasks.Task Mouse(MouseButton button, Vector2 at)
+            {
+                Vector2 screen = game2.GetCanvasTransform() * IsoMath.Iso(at);
+                foreach (bool down in new[] { true, false })
+                {
+                    using var ev = new InputEventMouseButton { Pressed = down, ButtonIndex = button, Position = screen };
+                    tree.Root.PushInput(ev, true);
+                    await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                }
+            }
+            await Mouse(MouseButton.Left, jeep.Position);
+            Check(game2.Selection.IsSelected(jeep), "jeep click selection");
+            Vector2 goal = jeep.Position + new Vector2(0, 8 * T);
+            await Mouse(MouseButton.Right, goal);
+            for (int k = 0; k < 6; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            int route = jeep.Waypoints.Count;
+            Vector2 last = route > 0 ? jeep.Waypoints[^1] : jeep.Position;
+            await Mouse(MouseButton.Left, jeep.Position + new Vector2(-6 * T, -6 * T));
+            using (var move = new InputEventMouseMotion { Position = new Vector2(40, 400) })   // sağ tuş basılı değil
+                tree.Root.PushInput(move, true);
+            await Mouse(MouseButton.Left, b2.Soldiers[0].Position);
+            for (int k = 0; k < 10; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            Check(route > 0 && !game2.Selection.IsSelected(jeep) && game2.Selection.SelectedSoldierIds.Count == 1
+                  && jeep.Waypoints.Count > 0 && jeep.Waypoints[^1] == last && jeep.CurrentSpeed > 100f, "jeep kept its order after selection change");
+        }
         GD.Print("PASS County scene, atlas, pause, teleport, seed reload");
     }
 
@@ -440,6 +510,20 @@ public partial class WorldTests : Node
         }
         Check(engine && listener.Mind is ZombieMind.Investigate or ZombieMind.Chase, "engine not heard");
 
+        // Jeep motoru da ses üretir
+        var jeepGame = NewGame();
+        var jeep = jeepGame.AddJeep(row + new Vector2I(2, -2));
+        var jeepEar = Add(jeepGame, jeep.Position + new Vector2(-8 * T, 0), ZombieKind.Normal, Mathf.Pi, 21);
+        Check(jeepGame.Embark(jeepGame.Soldiers[0], jeep), "jeep boarding");
+        jeepGame.Queue(BattleOrder.DriveVehicles(new[] { jeep.Index }, At(30)));
+        bool jeepNoise = false;
+        for (int t = 0; t < 240 && !jeepNoise; t++)
+        {
+            jeepGame.Step();
+            jeepNoise = jeepGame.Noises.Any(n => n.Kind == NoiseKind.Engine && n.Position == jeep.Position);
+        }
+        Check(jeepNoise && jeep.Moving && jeepEar.Mind is ZombieMind.Investigate or ZombieMind.Chase, "jeep engine not heard");
+
         // Kalıcı nüfusta sesi duyan seyrek zombi kaynağa yürür
         var pop = ZombiePopulation.Generate(map, w.Seed, new[] { CellCenter(w.Start) });
         var world = new Battle(map, row, row + new Vector2I(0, 2), w.Seed);
@@ -454,7 +538,7 @@ public partial class WorldTests : Node
         for (int t = 0; t < 120; t++) world.Step();
         float after = roamers.Where(z => z.Alive).Average(z => z.Position.DistanceTo(world.Soldiers[0].Position));
         Check(after < before - 2 * T, "roaming zombies did not approach the noise");
-        GD.Print($"PASS zombie behaviour: sight, buildings ({blocked}), chase/investigate/wander, gun/grenade/engine noise, roaming {roamers.Count}");
+        GD.Print($"PASS zombie behaviour: sight, buildings ({blocked}), chase/investigate/wander, gun/grenade/ambulance/jeep noise, roaming {roamers.Count}");
     }
 
     private const int SenseIntervalTicks = Battle.SenseInterval;

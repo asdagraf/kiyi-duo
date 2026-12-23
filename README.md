@@ -9,12 +9,21 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 **Redwood County** 1024×1024 karoluk bir keşif haritası. Dört asker ve bir ambulansla Westbrook çiftliğinde başlarsın. E ile bir asker sürücü olur, sağ tıkla ambulansı sürersin. Diğer üç asker yürüyerek hareket eder. Haritada tohumdan üretilen 5.000–10.000 kalıcı zombi yaşar. Ölen zombi geri gelmez, dalga yoktur. Dalga çatışması için 24×24 arenayı aç.
 
 - WASD veya orta tuşla kamerayı gezdir, Shift ile hızlan, tekerlekle yakınlaş. C mangaya döner, V ambulans takibini açar veya kapatır.
-- Tab veya F1 geliştirici panelini açar. X ve kısa Z basışı konumlar arasında gezdirir (Z ile sürükleme yapılırsa konum değişmez). İmleci binanın üstüne getirerek türünü incele. H arayüzü gizler. N yeni bir tohumla oyunu sıfırlar.
+- Tab veya F1 geliştirici panelini açar. X ve Z basıldığı anda konumlar arasında ileri / geri gezdirir. İmleci binanın üstüne getirerek türünü incele. H arayüzü gizler. N yeni bir tohumla oyunu sıfırlar.
 - Panel açıkken G dünya haritasını açar. Sol tık kamerayı, oyun akarken sağ tık tüm ekibi taşır ve bekleyen emirleri temizler. G veya Esc haritayı kapatır.
 
 [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
+
+## Jeep ve ambulans mekanikleri (`feat/jeep-and-ambulance-mechanics`)
+
+- **Jeep (yalnız açık dünya):** Başlangıçta ambulansın yanında, güvenli alanda zeytin yeşili, açık kasalı 4 kişilik Jeep durur. Hızı 168 (yürüme 120’nin %140’ı), dönüşü 5,5 rad/sn.
+- **Biniş:** Açık dünyada E, seçili askerleri (seçim yoksa bir araca 3 karodan yakın olanları) en yakın boş koltuğa bindirir: 3 karo içindeyse anında, uzaktaysa yürüyerek. Seçili mürettebatlı araç varsa E onu boşaltır. Arenada E eski tek sürücü akışını korur.
+- **Sürüş:** İçinde en az 1 asker olan araç sol tık veya kutuyla seçilir, sağ tıkla `CommandQueue` üzerinden deterministik sürülür. Birden fazla araç hedef çevresine yayılır. Hareket eden her mürettebatlı araç motor sesi üretir (10 karo).
+- **Ambulans:** 4 kişi alır, hızı 155 (%129). Dururken çemberdeki dışarıdaki yaralıları iyileştirmeye devam eder. Ayrıca içerideki en yaralı tek askeri 25 HP/sn ile ortak stoktan iyileştirir: dururken en az 2, hareket halindeyken en az 3 kişi gerekir. Tedavi sırasında aracın üstünde yeşil artı nabız atar.
+- **Görünür mürettebat:** Jeep açık kasalıdır; binen askerler ön sol (sürücü), ön sağ, arka sol ve arka sağ koltukta aracın yönüne göre rol şeritleriyle çizilir. Araçlar son emirlerini seçim değişse veya temizlense de korur.
+- **Göstergeler:** Ambulansın üstünde 4 koltuk noktası, HUD’da `Ambulans n/4` ve `Jeep n/4`, mini haritada Jeep karesi.
 
 ## v0.13 ile zombi zekâsı
 
@@ -68,12 +77,12 @@ Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapıl
 
 | Kontrol | İşlev |
 |---|---|
-| Sol tık | Askeri veya sürücülü ambulansı seç; boş yere tık seçimi temizler (Shift ile ekle / çıkar) |
-| Sol tık sürükle | Kutu seçimi: dikdörtgendeki askerler ve sürücülü ambulans seçilir |
-| Sağ tık | Yalnızca seçili birimleri yönlendir. Tek asker tam noktaya, birden fazla asker hedef çevresinde 2×2 dizilime gider. Seçili ambulans sürülür (basılı tutup sürükleyebilirsin) |
-| E | Ambulansa bin / in |
+| Sol tık | Askeri veya içinde asker olan aracı (ambulans, Jeep) seç; boş yere tık seçimi temizler (Shift ile ekle / çıkar) |
+| Sol tık sürükle | Kutu seçimi: dikdörtgendeki askerler ve mürettebatlı araçlar seçilir |
+| Sağ tık | Yalnızca seçili birimleri yönlendir. Tek asker tam noktaya, birden fazla asker hedef çevresinde 2×2 dizilime gider. Seçili araçlar sürülür (basılı tutup sürükleyebilirsin) |
+| E | Açık dünya: seçili askerler en yakın boş koltuğa biner, seçili araç boşalır. Arena: ambulansa bin / in |
 | Q | İmlecin olduğu yere el bombası at |
-| WASD / Ok tuşları / Orta tık sürükle / Z + sol tık sürükle | Kamerayı kaydır (Z basılıyken kutu seçimi başlamaz) |
+| WASD / Ok tuşları / Orta tık sürükle / Ctrl + sol tık sürükle | Kamerayı kaydır (Ctrl basılıyken kutu seçimi başlamaz) |
 | Fare tekerleği | Yakınlaştır / uzaklaştır (açık dünya 0,18×–2,6×, arena 0,5×–2×) |
 | M | Sesi aç / kapat |
 | Space | Taktiksel duraklatma / devam |
@@ -183,7 +192,8 @@ godot/
     ├── Waves.cs            Dalga yöneticisi, zombi tipleri ve dalgaya göre ölçeklenen istatistikler
     ├── ZombiePopulation.cs  Açık dünya kalıcı nüfusu: tohumlu üretim, mekânsal ızgara, uzaklık katmanları
     ├── ZombieSenses.cs      Zombi görüşü, ses yayılımı ve Gezinme / Araştırma / Takip durum makinesi
-    ├── HealStation.cs      Sürülebilir ambulans: hareket, sürücü ve mobil tedavi stoğu
+    ├── Vehicle.cs          Araç tabanı (4 koltuk, rota, yumuşak dönüş) ve Jeep
+    ├── HealStation.cs      Ambulans: Vehicle + alan tedavisi ve içeride koşullu tedavi
     ├── SupplyCrate.cs      İkmal sandığı ve tipleri (Sağlık, Mühimmat)
     ├── Grenade.cs          Uçuştaki el bombası (parabolik yay, iniş zamanı)
     ├── BattleEvent.cs      Simülasyonun her adımda ürettiği olaylar (efekt ve ses tetikleyicisi)

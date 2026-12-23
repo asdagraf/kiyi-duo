@@ -1,5 +1,15 @@
 # Sürüm geçmişi
 
+## Jeep ve ambulans mekanikleri (`feat/jeep-and-ambulance-mechanics`, yayımlanmadı)
+
+- Ortak `Vehicle` tabanı: 4 koltuk, mürettebat listesi (ilki sürücü), A* rotasında yumuşak dönüş. Ambulans bu tabana taşındı.
+- Açık dünyada ambulansın yanında 4 kişilik Jeep (hız 168, yürümenin %140’ı). Ambulans 155 (%129) olarak kaldı.
+- Açık dünyada E seçili askerleri en yakın boş koltuğa bindirir veya seçili aracı boşaltır. Mürettebatlı araçlar tık ve kutuyla seçilip sağ tıkla sürülür. Hareket eden her araç motor sesi çıkarır.
+- Ambulans içerideki en yaralı askeri iyileştirir: dururken ≥2, seyirde ≥3 kişi. Yeşil artı geri bildirimi, ambulans üstünde koltuk göstergesi.
+- Harita kaydırma Ctrl + sol sürüklemeye taşındı (Z + sol sürükleme kaldırıldı). Geliştirici Z konum gezmesi X gibi basıldığı anda çalışır.
+- Jeep’teki askerler dört koltukta dışarıdan görünür. Araçlar seçim değişince son emrini korur; açık kalan sağ sürükleme sol tıkta, sağ tuşsuz fare hareketinde ve odak kaybında kapanır.
+- Jeep kapasitesi, hız sırası, ambulans kapasitesi, tedavi koşulları, Jeep seçimi ve sürüş tekrarı ile Jeep motor sesi testleri.
+
 ## v0.13 · Zombie Intelligence (`feat/v0.13-zombie-ai`, yayımlanmadı)
 
 - Açık dünya zombileri Gezinme, Araştırma ve Takip durumlarıyla davranıyor. Arena dalga zombileri değişmedi.

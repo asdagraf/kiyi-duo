@@ -61,6 +61,11 @@ public sealed class Soldier : Unit
     public float HitFlash;
     public float FlashGap;                       // sürekli ısırılırken parlamayı nabız gibi tekrarlar
     public float HealGlow;                       // tedavi efekti (sn)
+    /// <summary>Binmek için yürüdüğü araç (manga emirlerine katılmaz); null ise yürümüyor.</summary>
+    public Vehicle? BoardTarget;
+    public float BoardRepath;
+    /// <summary>İçinde bulunduğu araç; dışarıdaysa null.</summary>
+    public Vehicle? Riding;
 
     public Soldier(int id, Vector2 position, Vector2 slotOffset, float maxHp, SoldierRole role) : base(position, maxHp)
     {

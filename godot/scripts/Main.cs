@@ -33,6 +33,10 @@ public partial class Main : Node2D
     private static readonly Color AmbBody = new(0.80f, 0.78f, 0.72f);
     private static readonly Color AmbRed = new(0.62f, 0.29f, 0.25f);
     private static readonly Color AmbGlass = new(0.22f, 0.25f, 0.28f);
+    private static readonly Color JeepBody = new(0.42f, 0.45f, 0.27f);     // zeytin yeşili
+    private static readonly Color JeepDark = new(0.25f, 0.27f, 0.16f);
+    private static readonly Color JeepSeat = new(0.19f, 0.17f, 0.13f);
+    private static readonly Color Tire = new(0.13f, 0.12f, 0.11f);
     private static readonly Color PathColor = new(0.851f, 0.827f, 0.761f, 0.75f);
     private static readonly Color Shadow = new(0f, 0f, 0f, 0.32f);
     private static readonly Color HpGood = new(0.56f, 0.64f, 0.48f);
@@ -75,16 +79,12 @@ public partial class Main : Node2D
     private readonly PointerOrders _pointer = new();
     private readonly UnitSelection _selection = new();
     internal UnitSelection Selection => _selection;
-    // Sol tık: tık = seçim, sürükleme = kutu seçimi. Z basılıyken sol sürükleme kamerayı kaydırır.
+    // Sol tık: tık = seçim, sürükleme = kutu seçimi. Ctrl basılıyken sol sürükleme kamerayı kaydırır.
     private bool _leftDown;
     private bool _boxActive;
     private Vector2 _boxStartScreen;
     private Vector2 _boxStartCanvas;
     private bool _panning;
-    private bool _zPanned;
-    private bool _zHeld;
-    private ulong _zDownMsec;
-    private const ulong ZTapMsec = 400;   // Z kısa basış (konum gezme) sınırı
     private static readonly Color SelectColor = new(0.55f, 0.85f, 1f);
     private Control _gameOverCard = null!;
     private Label _gameOverStats = null!;
@@ -155,8 +155,9 @@ public partial class Main : Node2D
         _battle = new Battle(_map, start, heal, seed);
         if (OpenWorld)
         {
+            var jeep = _battle.AddJeep(JeepCell(_map, start, heal));
             ulong begin = Time.GetTicksUsec();
-            var population = ZombiePopulation.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal) });
+            var population = ZombiePopulation.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal), jeep.Position });
             _battle.AttachPopulation(population);
             GD.Print($"Kalıcı nüfus: {population.Count} zombi, üretim {(Time.GetTicksUsec() - begin) / 1000}ms");
         }
@@ -170,6 +171,21 @@ public partial class Main : Node2D
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
         UpdateHud();
         _lastUsec = Time.GetTicksUsec();
+    }
+
+    /// <summary>Jeep için ambulansın yanında, ambulans ve manga karosundan ayrı, çevresi açık bir karo.</summary>
+    internal static Vector2I JeepCell(WorldMap map, Vector2I start, Vector2I heal)
+    {
+        Vector2I[] offsets = { new(2, 0), new(0, 2), new(0, -2), new(2, 2), new(2, -2), new(-2, 2), new(4, 0), new(0, 3), new(-2, -2) };
+        foreach (bool strict in new[] { true, false })
+            foreach (var o in offsets)
+            {
+                Vector2I c = heal + o;
+                if (c == start || !map.Walkable(c)) continue;
+                if (strict && !(map.Walkable(c + Vector2I.Right) && map.Walkable(c + Vector2I.Left) && map.Walkable(c + Vector2I.Up) && map.Walkable(c + Vector2I.Down))) continue;
+                return c;
+            }
+        return map.WalkableCellOf(CellCenter(heal) + new Vector2(0, 2 * T));
     }
 
     private void CloseGame()
@@ -217,7 +233,7 @@ public partial class Main : Node2D
                     return true;
                 case Key.Escape when _atlas.Expanded: _atlas.Expanded = false; return true;
                 case Key.X when _atlas.Debug: Visit(_site + 1); return true;
-                case Key.Z: return false;   // Z: kısa basış konum gezer (bkz. HandleZ), basılı + sürükleme kaydırır
+                case Key.Z when _atlas.Debug: Visit(_site - 1); return true;
                 case Key.N when _atlas.Debug:
                     _newSeed = unchecked((int)Time.GetTicksUsec());
                     _restarting = true;
@@ -255,7 +271,19 @@ public partial class Main : Node2D
                 _battle.Commands.Clear();
                 _battle.Heal.Stop();
                 _battle.Heal.Position = _battle.Heal.PreviousPosition = CellCenter(van);
-                if (_battle.Heal.Driver is Soldier driver) driver.Position = driver.PreviousPosition = CellCenter(van);
+                foreach (var crew in _battle.Heal.Crew) crew.Position = crew.PreviousPosition = CellCenter(van);
+                if (_battle.Jeep is Jeep jeep)
+                {
+                    jeep.Stop();
+                    foreach (var offset in new[] { Vector2I.Down, Vector2I.Up, Vector2I.Left, Vector2I.Right })
+                    {
+                        var c = target + offset * 2;
+                        if (c == van || !_map.Walkable(c)) continue;
+                        jeep.Position = jeep.PreviousPosition = CellCenter(c);
+                        foreach (var crew in jeep.Crew) crew.Position = crew.PreviousPosition = CellCenter(c);
+                        break;
+                    }
+                }
                 foreach (var soldier in _battle.Soldiers)
                 {
                     soldier.Waypoints.Clear();
@@ -274,7 +302,6 @@ public partial class Main : Node2D
     public override void _Input(InputEvent e)
     {
         if (_restarting || _closing) return;
-        if (HandleZ(e)) { GetViewport().SetInputAsHandled(); return; }
         if (_atlas != null)
         {
             // A seed change detaches this scene before Explore returns.
@@ -287,7 +314,6 @@ public partial class Main : Node2D
             if (e is InputEventMouseMotion pan)
             {
                 _camera.PanScreen(pan.Relative);
-                _zPanned = true;
                 _follow = false;
                 GetViewport().SetInputAsHandled();
                 return;
@@ -312,32 +338,16 @@ public partial class Main : Node2D
         {
             if (_leftDown && !_boxActive && motion.Position.DistanceTo(_boxStartScreen) >= UnitSelection.BoxThreshold)
                 _boxActive = true;
-            _pointer.Motion(_battle, _map.ClampToMap(WorldAt(motion.Position)), _time.TacticalPause);
+            // Sağ tuş bırakılmışsa (bırakma olayı kaçtıysa) sürükleme biter: araç son emrini korur, fareyi izlemez
+            if (_pointer.Held && (motion.ButtonMask & MouseButtonMask.Right) == 0) _pointer.Finish(_battle, _time.TacticalPause);
+            else _pointer.Motion(_battle, _map.ClampToMap(WorldAt(motion.Position)), _time.TacticalPause);
         }
-    }
-
-    /// <summary>
-    /// Z tuşu iki işe ayrılır: basılıyken sol sürükleme kamerayı kaydırır; geliştirici panelinde kısa (400 ms altı)
-    /// ve sürüklemesiz tek basış bırakıldığında önceki konuma gider. Kaydırma yapılan basış konum atlatmaz.
-    /// </summary>
-    private bool HandleZ(InputEvent e)
-    {
-        if (e is not InputEventKey { PhysicalKeycode: Key.Z, Echo: false } z) return false;
-        if (z.Pressed)
-        {
-            _zHeld = true;
-            _zDownMsec = Time.GetTicksMsec();
-            _zPanned = false;
-            return true;
-        }
-        _zHeld = false;
-        bool tap = !_zPanned && !_panning && Time.GetTicksMsec() - _zDownMsec < ZTapMsec;
-        if (tap && _atlas is { Debug: true } && !_time.MenuOpen) Visit(_site - 1);
-        return true;
     }
 
     private Vector2 CanvasAt(Vector2 screen) => GetCanvasTransform().AffineInverse() * screen;
     private Vector2 SoldierFeet(Soldier s) => Iso(RenderPosition(s));
+    private Vector2 VehicleFeet(Vehicle v) => Iso(VehicleRender(v));
+    private Vector2 VehicleRender(Vehicle v) => v.PreviousPosition.Lerp(v.Position, _time.Alpha);
 
     private void FinishSelection(Vector2 screen, bool additive)
     {
@@ -345,9 +355,8 @@ public partial class Main : Node2D
         _leftDown = false;
         _boxActive = false;
         if (!_time.CanOrder) return;
-        Vector2 vehicle = Iso(VehiclePosition);
-        if (box) _selection.Box(_battle, new Rect2(_boxStartCanvas, CanvasAt(screen) - _boxStartCanvas), SoldierFeet, vehicle, additive);
-        else _selection.Click(_battle, CanvasAt(screen), SoldierFeet, vehicle, additive);
+        if (box) _selection.Box(_battle, new Rect2(_boxStartCanvas, CanvasAt(screen) - _boxStartCanvas), SoldierFeet, VehicleFeet, additive);
+        else _selection.Click(_battle, CanvasAt(screen), SoldierFeet, VehicleFeet, additive);
     }
 
     private void CancelSelectionDrag()
@@ -382,16 +391,19 @@ public partial class Main : Node2D
                     _grenadeOrder = _map.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
                     _battle.Queue(new(OrderKind.Grenade, _grenadeOrder.Value));
                     break;
-                case Key.E when _time.CanOrder: _battle.Queue(new(OrderKind.ToggleBoard)); break;
+                // Açık dünyada seçili (yoksa yakındaki) askerler en yakın boş koltuğa biner, seçili araç boşalır
+                case Key.E when _time.CanOrder:
+                    _battle.Queue(OpenWorld ? BattleOrder.Board(_selection.SelectedSoldierIds, _selection.SelectedVehicleIds) : new(OrderKind.ToggleBoard));
+                    break;
                 default: return;
             }
             GetViewport().SetInputAsHandled();
             return;
         }
         if (e is not InputEventMouseButton { Pressed: true } mouse) return;
-        if (mouse.ButtonIndex == MouseButton.Left && _zHeld)
+        if (mouse.ButtonIndex == MouseButton.Left && mouse.CtrlPressed)
         {
-            // Z basılı: sol sürükleme yalnızca kamerayı kaydırır, kutu seçimi başlamaz
+            // Ctrl basılı: sol sürükleme yalnızca kamerayı kaydırır, kutu seçimi başlamaz
             _panning = true;
             GetViewport().SetInputAsHandled();
             return;
@@ -399,6 +411,8 @@ public partial class Main : Node2D
         if (!_time.CanOrder) return;
         if (mouse.ButtonIndex == MouseButton.Left)
         {
+            // Seçim değişikliği verilmiş emirleri etkilemez; açık kalan sağ sürükleme burada kapanır
+            _pointer.Finish(_battle, _time.TacticalPause);
             _leftDown = true;
             _boxActive = false;
             _boxStartScreen = mouse.Position;
@@ -411,6 +425,12 @@ public partial class Main : Node2D
         if (!_map.InsideMap(w)) return;
         if (_pointer.Begin(_battle, _map.ClampToMap(w), _time.TacticalPause, _selection)) _markerTime = 0f;
         GetViewport().SetInputAsHandled();
+    }
+
+    public override void _Notification(int what)
+    {
+        // Pencere odağı kaybolunca sağ tuş bırakma olayı gelmeyebilir; sürükleme emri son hedefte bitirilir
+        if (what == NotificationApplicationFocusOut && IsNodeReady()) EndPointerOrders();
     }
 
     private void ToggleTactical()
@@ -481,14 +501,14 @@ public partial class Main : Node2D
         _info.Text = $"DALGA {waves.Wave:00}    {threat}     /     Manga {_battle.SoldierCount}/4     /     Öldürülen {_battle.Kills}";
         _supplies.Text = $"Tedavi {_battle.Heal.Stock:0} HP    ·    {AmbulanceStatus()}    ·    {GrenadeInfo()}{OverdriveInfo()}";
         _keys.Text = $"Sol tık / sürükle  Seç ({SelectionInfo()})     Sağ tık  Git / Sür     E  Bin / İn     Q  Bomba     Space  Taktik     1–4  Hız     Esc  Menü\n" +
-                     $"WASD / Orta tık / Z + sol sürükle  Kamera     Tekerlek  Zoom {_camera.Zoom.X:0.00}×     M  Ses {(_audio.Muted ? "kapalı" : "açık")}     R  Yeniden başlat";
+                     $"WASD / Orta tık / Ctrl + sol sürükle  Kamera     Tekerlek  Zoom {_camera.Zoom.X:0.00}×     M  Ses {(_audio.Muted ? "kapalı" : "açık")}     R  Yeniden başlat";
         if (OpenWorld)
         {
             var pop = _battle.Population;
             _info.Text = $"REDWOOD COUNTY     /     Manga {_battle.SoldierCount}/4     /     Zombi {_battle.ZombiesRemaining:N0}     /     " +
                          $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}";
             _keys.Text = $"Sol tık / sürükle  Seç ({SelectionInfo()})    Sağ tık  Git / Sür    E  Bin / İn    V  Araç takibi    C  Manga    Space  Taktik    Esc  Menü\n" +
-                $"WASD / Z + sol sürükle  Kamera    Shift  Hızlı    Tekerlek  Zoom {_camera.Zoom.X:0.00}×    1–4  Hız    Tab  Geliştirici";
+                $"WASD / Ctrl + sol sürükle  Kamera    Shift  Hızlı    Tekerlek  Zoom {_camera.Zoom.X:0.00}×    1–4  Hız    Tab  Geliştirici";
         }
         _timeHud.Refresh(_time, _battle);
         _pausePanel.Visible = _time.MenuOpen;
@@ -513,7 +533,8 @@ public partial class Main : Node2D
         int n = _selection.SelectedSoldierIds.Count;
         if (n == 0 && !_selection.VehicleSelected) return "seçim yok";
         string units = n > 0 ? $"{n} asker" : "";
-        if (_selection.VehicleSelected) units += n > 0 ? " + ambulans" : "ambulans";
+        foreach (var v in _battle.Vehicles)
+            if (_selection.IsSelected(v)) units += units.Length > 0 ? $" + {v.Name.ToLowerInvariant()}" : v.Name.ToLowerInvariant();
         return units;
     }
 
@@ -527,9 +548,10 @@ public partial class Main : Node2D
     private string AmbulanceStatus()
     {
         HealStation h = _battle.Heal;
-        if (h.Driver is Soldier driver) return $"Sürücü {driver.Hp:0} HP{(h.Moving ? " (seyirde)" : "")}";
-        if (_battle.Boarding != null) return "Ambulans: asker biniyor";
-        return "Ambulans: boş";
+        string text = h.HasDriver ? $"Ambulans {h.Crew.Count}/{Vehicle.Capacity}{(h.Moving ? " (seyirde)" : "")}{(h.CrewHealing ? " · içeride tedavi" : "")}"
+            : _battle.Boarding != null ? "Ambulans: asker biniyor" : "Ambulans: boş";
+        if (_battle.Jeep is Jeep jeep) text += $"    ·    Jeep {jeep.Crew.Count}/{Vehicle.Capacity}{(jeep.Moving ? " (seyirde)" : "")}";
+        return text;
     }
 
     // ---------- Çizim ----------
@@ -569,6 +591,7 @@ public partial class Main : Node2D
                 if (cull.HasPoint(Iso(zp))) _drawList.Add((LayerDepth(zp), 6, i));
             }
         _drawList.Add((LayerDepth(VehiclePosition), 3, 0));
+        if (_battle.Jeep is Jeep jp) _drawList.Add((LayerDepth(VehicleRender(jp)), 7, 0));
         for (int i = 0; i < _battle.Crates.Count; i++) _drawList.Add((Depth(_battle.Crates[i].Position), 4, i));
         _drawList.Sort((a, b) => a.Depth.CompareTo(b.Depth));
         foreach (var item in _drawList)
@@ -580,7 +603,8 @@ public partial class Main : Node2D
                 case 1: DrawSoldier(_battle.Soldiers[item.Index]); break;
                 case 2: DrawZombie(_battle.Zombies[item.Index]); break;
                 case 6: DrawZombie(_battle.Population!.Roaming[item.Index]); break;
-                case 3: DrawAmbulance(); break;
+                case 3: DrawAmbulance(); DrawCrewPips(_battle.Heal); break;
+                case 7: DrawJeep(_battle.Jeep!); break;
                 case 4: DrawCrate(_battle.Crates[item.Index], px); break;
             }
         }
@@ -792,7 +816,7 @@ public partial class Main : Node2D
         }
     }
 
-    /// <summary>Seçili askerlerin ve seçili ambulansın altında belirgin seçim halkası.</summary>
+    /// <summary>Seçili askerlerin ve seçili araçların altında belirgin seçim halkası.</summary>
     private void DrawSelection(float px)
     {
         float pulse = 0.5f + 0.5f * Mathf.Sin(_clock * 5f);
@@ -803,12 +827,14 @@ public partial class Main : Node2D
             DrawIsoEllipse(feet, 11f, SelectColor with { A = 0.18f }, true, 1f);
             DrawIsoEllipse(feet, 11f, SelectColor with { A = 0.75f + 0.25f * pulse }, false, 2f * px);
         }
-        if (_selection.VehicleSelected)
+        foreach (var v in _battle.Vehicles)
         {
-            Vector2 c = Iso(VehiclePosition);
-            DrawIsoEllipse(c, 30f, SelectColor with { A = 0.14f }, true, 1f);
-            DrawIsoEllipse(c, 30f, SelectColor with { A = 0.75f + 0.25f * pulse }, false, 2.4f * px);
-            DrawIsoEllipse(c, 34f, SelectColor with { A = 0.35f }, false, 1f * px);
+            if (!_selection.IsSelected(v)) continue;
+            Vector2 c = VehicleFeet(v);
+            float r = v.Body + 6f;
+            DrawIsoEllipse(c, r, SelectColor with { A = 0.14f }, true, 1f);
+            DrawIsoEllipse(c, r, SelectColor with { A = 0.75f + 0.25f * pulse }, false, 2.4f * px);
+            DrawIsoEllipse(c, r + 4f, SelectColor with { A = 0.35f }, false, 1f * px);
         }
     }
 
@@ -819,6 +845,133 @@ public partial class Main : Node2D
         var box = new Rect2(_boxStartCanvas, GetGlobalMousePosition() - _boxStartCanvas).Abs();
         DrawRect(box, SelectColor with { A = 0.12f });
         DrawRect(box, SelectColor with { A = 0.85f }, false, 1.5f * px);
+    }
+
+    /// <summary>
+    /// Jeep: alçak, açık kasalı zeytin yeşili gövde, ön kaput, ızgara, dört koltuk, roll bar ve arkada stepne.
+    /// Ambulanstan kısa, koyu ve tepe lambasız olduğu için kolay ayırt edilir. Tüm dolgular FillPolygon ile.
+    /// </summary>
+    private void DrawJeep(Jeep jeep)
+    {
+        Vector2 ctr = VehicleRender(jeep);
+        float l = Jeep.HalfLength, w = Jeep.HalfWidth, h = 13f;
+        float ca = Mathf.Cos(jeep.Facing), sa = Mathf.Sin(jeep.Facing);
+        Vector2 W(float u, float v) => new(ctr.X + u * ca - v * sa, ctr.Y + u * sa + v * ca);
+        Vector2[] wc = { W(l, -w), W(l, w), W(-l, w), W(-l, -w) };
+        var up = new Vector2(0, h);
+        Vector2 Face(int i, float t, float hz) => Iso(wc[i].Lerp(wc[(i + 1) % 4], t)) - up * hz;
+        Vector2[] FaceQ(int i, float t0, float t1, float h0, float h1) =>
+            new[] { Face(i, t0, h0), Face(i, t1, h0), Face(i, t1, h1), Face(i, t0, h1) };
+        Vector2 Top(float u, float v, float lift = 1f) => Iso(W(u * l, v * w)) - up * lift;
+
+        var shadow = new Vector2[4];
+        for (int i = 0; i < 4; i++) shadow[i] = Iso(wc[i] + new Vector2(4f, 5f));
+        FillPolygon(this, shadow, new Color(0, 0, 0, 0.22f));
+
+        Vector2[] normals = { new(ca, sa), new(-sa, ca), new(-ca, -sa), new(sa, -ca) };
+        for (int i = 0; i < 4; i++)
+        {
+            if (normals[i].X + normals[i].Y <= 0f) continue;
+            float shade = 0.16f - 0.10f * (normals[i].Y - normals[i].X) / 1.414f;
+            FillPolygon(this, FaceQ(i, 0f, 1f, 0f, 1f), JeepBody.Darkened(shade));
+            if (i == 0)
+            {
+                FillPolygon(this, FaceQ(0, 0.25f, 0.75f, 0.25f, 0.75f), JeepDark);          // ızgara
+                Color lamp = jeep.HasDriver ? new Color(1f, 0.95f, 0.75f) : new Color(0.5f, 0.5f, 0.42f);
+                DrawCircle(Face(0, 0.14f, 0.55f), 1.8f, lamp);
+                DrawCircle(Face(0, 0.86f, 0.55f), 1.8f, lamp);
+            }
+            else if (i == 1 || i == 3)
+                foreach (float t in new[] { 0.18f, 0.82f }) DrawCircle(Face(i, t, 0f), 4.2f, Tire);
+        }
+        // Kaput ve açık kasa
+        FillPolygon(this, new[] { Top(1, -1), Top(1, 1), Top(0.35f, 1), Top(0.35f, -1) }, JeepBody.Lightened(0.06f));
+        FillPolygon(this, new[] { Top(0.35f, -1), Top(0.35f, 1), Top(-1, 1), Top(-1, -1) }, JeepDark);
+        // Ön cam çerçevesi ve dört koltuk (ön sol sürücü)
+        FillPolygon(this, new[] { Top(0.38f, -0.95f, 1.6f), Top(0.38f, 0.95f, 1.6f), Top(0.30f, 0.95f, 1.6f), Top(0.30f, -0.95f, 1.6f) }, AmbGlass);
+        foreach (var seatUv in JeepSeats)
+        {
+            float u = seatUv.X, v = seatUv.Y;
+            FillPolygon(this, new[] { Top(u + 0.18f, v - 0.3f), Top(u + 0.18f, v + 0.3f), Top(u - 0.18f, v + 0.3f), Top(u - 0.18f, v - 0.3f) }, JeepSeat);
+        }
+        // Roll bar ve stepne
+        DrawLine(Top(-0.2f, -1f), Top(-0.2f, -1f, 2.2f), JeepDark, 1.6f);
+        DrawLine(Top(-0.2f, 1f), Top(-0.2f, 1f, 2.2f), JeepDark, 1.6f);
+        DrawLine(Top(-0.2f, -1f, 2.2f), Top(-0.2f, 1f, 2.2f), JeepDark, 1.6f);
+        Vector2 spare = Iso(W(-l - 3f, 0f)) - up * 0.6f;
+        DrawSetTransform(spare, 0f, new Vector2(1f, 0.6f));
+        DrawCircle(Vector2.Zero, 5.5f, Tire);
+        DrawCircle(Vector2.Zero, 2.2f, JeepBody.Darkened(0.2f));
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        DrawPolyline(new[] { Top(1, -1), Top(1, 1), Top(-1, 1), Top(-1, -1), Top(1, -1) }, Edge, -1f);
+        // Mürettebat koltuklarında: sürücü ön sol, sonra ön sağ, arka sol, arka sağ. Arkadan öne çizilir.
+        var riders = new List<(float Depth, Soldier S, Vector2 P)>();
+        for (int i = 0; i < jeep.Crew.Count && i < JeepSeats.Length; i++)
+        {
+            Vector2 seat = W(JeepSeats[i].X * l, JeepSeats[i].Y * w);
+            riders.Add((seat.X + seat.Y, jeep.Crew[i], Top(JeepSeats[i].X, JeepSeats[i].Y)));
+        }
+        riders.Sort((a, b) => a.Depth.CompareTo(b.Depth));
+        foreach (var r in riders) DrawRider(r.S, r.P, jeep.Facing);
+    }
+
+    /// <summary>Jeep koltukları (yarı boy / yarı en oranı): ön sol (sürücü), ön sağ, arka sol, arka sağ. Sol = burnun solu (-v).</summary>
+    private static readonly Vector2[] JeepSeats = { new(0.12f, -0.5f), new(0.12f, 0.5f), new(-0.52f, -0.5f), new(-0.52f, 0.5f) };
+
+    /// <summary>
+    /// Açık kasada oturan asker: gövdenin üst yarısı, rol namlusu, yüz ve rol şeritli miğfer; yaralıysa küçük can çubuğu.
+    /// p koltuğun kasa üstündeki kanvas noktası. Dolgular FillPolygon ile yerel koordinatta çizilir.
+    /// </summary>
+    private void DrawRider(Soldier s, Vector2 p, float facing)
+    {
+        float fl = s.HitFlash;
+        FillPolygon(this, new[] { new Vector2(p.X - 5f, p.Y + 1f), new Vector2(p.X + 5f, p.Y + 1f), new Vector2(p.X + 5f, p.Y - 11f), new Vector2(p.X - 5f, p.Y - 11f) }, Flash(Body, fl));
+        DrawPolyline(new[] { new Vector2(p.X - 5f, p.Y + 1f), new Vector2(p.X - 5f, p.Y - 11f), new Vector2(p.X + 5f, p.Y - 11f), new Vector2(p.X + 5f, p.Y + 1f) }, Flash(BodyEdge, fl), 1f);
+        Vector2 dir = IsoDir(facing), chest = new(p.X, p.Y - 7f);
+        (float barrel, float width) = s.Role switch
+        {
+            SoldierRole.Shotgunner => (7f, 3f),
+            SoldierRole.Sniper => (15f, 1.5f),
+            _ => (10f, 2f),
+        };
+        DrawLine(chest - dir * 2f, chest + dir * barrel, GunColor, width);
+        DrawCircle(new Vector2(p.X, p.Y - 15f), 4.3f, Flash(Skin, fl));
+        FillPolygon(this, new[]
+        {
+            new Vector2(p.X - 5.2f, p.Y - 16f), new Vector2(p.X - 3.5f, p.Y - 20.5f),
+            new Vector2(p.X + 3.5f, p.Y - 20.5f), new Vector2(p.X + 5.2f, p.Y - 16f)
+        }, Flash(BodyDark, fl));
+        Color? stripe = s.Role switch { SoldierRole.Shotgunner => ShotgunStripe, SoldierRole.Sniper => SniperStripe, _ => null };
+        if (stripe is Color sc)
+            FillPolygon(this, new[] { new Vector2(p.X - 4.9f, p.Y - 16.6f), new Vector2(p.X + 4.9f, p.Y - 16.6f), new Vector2(p.X + 4.6f, p.Y - 18.6f), new Vector2(p.X - 4.6f, p.Y - 18.6f) }, Flash(sc, fl));
+        if (s.Hp < s.MaxHp)
+        {
+            float f = Mathf.Clamp(s.Hp / s.MaxHp, 0f, 1f);
+            DrawRect(new Rect2(p.X - 7f, p.Y - 26f, 14f, 3f), new Color(0.08f, 0.08f, 0.06f, 0.8f));
+            DrawRect(new Rect2(p.X - 6.5f, p.Y - 25.5f, 13f * f, 2f), f > 0.4f ? HpGood : HpLow);
+        }
+    }
+
+    /// <summary>Aracın üstünde dört nokta: dolu koltuklar açık renkli. İçeride tedavi varsa yeşil artı nabız atar.</summary>
+    private void DrawCrewPips(Vehicle v)
+    {
+        Vector2 top = VehicleFeet(v) - new Vector2(0, v == _battle.Heal ? 44f : 32f);
+        for (int i = 0; i < Vehicle.Capacity; i++)
+        {
+            Vector2 p = top + new Vector2((i - 1.5f) * 7f, 0);
+            bool seat = i < v.Crew.Count;
+            DrawCircle(p, 3f, new Color(0, 0, 0, 0.55f));
+            DrawCircle(p, 2.1f, seat ? new Color(0.92f, 0.90f, 0.78f) : new Color(0.35f, 0.35f, 0.32f));
+        }
+        if (v is HealStation { CrewHealing: true })
+        {
+            float pulse = 0.5f + 0.5f * Mathf.Sin(_clock * 8f);
+            Vector2 c = top - new Vector2(0, 12f + 2f * pulse);
+            float s = 4.5f + 1.5f * pulse;
+            DrawCircle(c, s + 3f, HealColor with { A = 0.25f + 0.2f * pulse });
+            DrawRect(new Rect2(c.X - s, c.Y - 1.6f, 2 * s, 3.2f), MedGreen.Lightened(0.2f));
+            DrawRect(new Rect2(c.X - 1.6f, c.Y - s, 3.2f, 2 * s), MedGreen.Lightened(0.2f));
+        }
     }
 
     private void DrawHealArea(float px)

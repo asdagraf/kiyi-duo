@@ -291,7 +291,7 @@ public sealed class ZombiePopulation
     {
         _anchors.Clear();
         foreach (var s in battle.Soldiers) if (s.Alive) _anchors.Add(s.Position);
-        if (battle.Heal.HasDriver) _anchors.Add(battle.Heal.Position);
+        foreach (var v in battle.Vehicles) if (v.HasDriver) _anchors.Add(v.Position);
 
         // Hareket eden gövdelerin kayıt ve kovalarını eşitle
         foreach (Zombie z in battle.Zombies) if (z.PopulationId >= 0) Sync(z);

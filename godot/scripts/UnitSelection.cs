@@ -18,15 +18,19 @@ public sealed class UnitSelection
     private const float VehiclePickX = 40f, VehiclePickY = 28f;
 
     private readonly SortedSet<int> _ids = new();
+    private readonly SortedSet<int> _vehicles = new();
     public IReadOnlyCollection<int> SelectedSoldierIds => _ids;
-    public bool VehicleSelected { get; private set; }
+    /// <summary>Seçili araç kimlikleri (Battle.Vehicles sırası); yalnızca mürettebatlı araç seçilebilir.</summary>
+    public IReadOnlyCollection<int> SelectedVehicleIds => _vehicles;
+    public bool VehicleSelected => _vehicles.Count > 0;
     public bool Any => _ids.Count > 0 || VehicleSelected;
     public bool IsSelected(Soldier s) => _ids.Contains(s.Id);
+    public bool IsSelected(Vehicle v) => _vehicles.Contains(v.Index);
 
     public void Clear()
     {
         _ids.Clear();
-        VehicleSelected = false;
+        _vehicles.Clear();
     }
 
     /// <summary>Dışarıdaki tüm askerleri seçer (oyun başı).</summary>
@@ -36,32 +40,46 @@ public sealed class UnitSelection
         foreach (var s in battle.Soldiers) if (s.Alive) _ids.Add(s.Id);
     }
 
-    /// <summary>Ölen ya da ambulansa binen askeri ve sürücüsüz kalan ambulansı seçimden çıkarır.</summary>
+    /// <summary>Ölen ya da araca binen askeri ve mürettebatsız kalan aracı seçimden çıkarır.</summary>
     public void Prune(Battle battle)
     {
         _ids.RemoveWhere(id => battle.SoldierById(id) is not { Alive: true });
-        if (!battle.Heal.HasDriver) VehicleSelected = false;
+        _vehicles.RemoveWhere(i => i >= battle.Vehicles.Count || !battle.Vehicles[i].HasDriver);
     }
 
+    /// <summary>Eski imza: verilen nokta ambulansın, diğer araçlar kendi konumlarının ayağı.</summary>
+    public void Click(Battle battle, Vector2 point, Func<Soldier, Vector2> soldierFeet, Vector2 ambulanceFeet, bool additive = false) =>
+        Click(battle, point, soldierFeet, v => v == battle.Heal ? ambulanceFeet : IsoMath.Iso(v.Position), additive);
+
+    public void Box(Battle battle, Rect2 box, Func<Soldier, Vector2> soldierFeet, Vector2 ambulanceFeet, bool additive = false) =>
+        Box(battle, box, soldierFeet, v => v == battle.Heal ? ambulanceFeet : IsoMath.Iso(v.Position), additive);
+
     /// <summary>
-    /// Tek tık: asker (öncelikli) ya da sürücülü ambulans seçilir; boş yere tık seçimi temizler.
+    /// Tek tık: asker (öncelikli) ya da mürettebatlı araç seçilir; boş yere tık seçimi temizler.
     /// additive (Shift) ise tıklanan birim seçime eklenir / çıkarılır.
     /// </summary>
-    public void Click(Battle battle, Vector2 point, Func<Soldier, Vector2> soldierFeet, Vector2 vehicleFeet, bool additive = false)
+    public void Click(Battle battle, Vector2 point, Func<Soldier, Vector2> soldierFeet, Func<Vehicle, Vector2> vehicleFeet, bool additive = false)
     {
         Soldier? hit = PickSoldier(battle, point, soldierFeet);
-        bool vehicleHit = hit == null && battle.Heal.HasDriver && HitsVehicle(point, vehicleFeet);
+        Vehicle? vehicleHit = null;
+        if (hit == null)
+            foreach (var v in battle.Vehicles)
+                if (v.HasDriver && HitsVehicle(point, vehicleFeet(v), v)) { vehicleHit = v; break; }
         if (!additive) Clear();
         if (hit != null)
         {
             if (additive && !_ids.Add(hit.Id)) _ids.Remove(hit.Id);
             else _ids.Add(hit.Id);
         }
-        else if (vehicleHit) VehicleSelected = !additive || !VehicleSelected;
+        else if (vehicleHit != null)
+        {
+            if (additive && !_vehicles.Add(vehicleHit.Index)) _vehicles.Remove(vehicleHit.Index);
+            else _vehicles.Add(vehicleHit.Index);
+        }
     }
 
-    /// <summary>Kutu seçimi: dikdörtgenin içinde kalan dışarıdaki askerler ve sürücülü ambulans seçilir.</summary>
-    public void Box(Battle battle, Rect2 box, Func<Soldier, Vector2> soldierFeet, Vector2 vehicleFeet, bool additive = false)
+    /// <summary>Kutu seçimi: dikdörtgenin içinde kalan dışarıdaki askerler ve mürettebatlı araçlar seçilir.</summary>
+    public void Box(Battle battle, Rect2 box, Func<Soldier, Vector2> soldierFeet, Func<Vehicle, Vector2> vehicleFeet, bool additive = false)
     {
         box = box.Abs();
         if (!additive) Clear();
@@ -71,8 +89,11 @@ public sealed class UnitSelection
             Vector2 feet = soldierFeet(s);
             if (box.HasPoint(feet) || box.HasPoint(feet - new Vector2(0, SoldierBodyHeight / 2f))) _ids.Add(s.Id);
         }
-        if (battle.Heal.HasDriver && (box.HasPoint(vehicleFeet) || box.HasPoint(vehicleFeet - new Vector2(0, VehicleLift))))
-            VehicleSelected = true;
+        foreach (var v in battle.Vehicles)
+        {
+            Vector2 feet = vehicleFeet(v);
+            if (v.HasDriver && (box.HasPoint(feet) || box.HasPoint(feet - new Vector2(0, VehicleLift)))) _vehicles.Add(v.Index);
+        }
     }
 
     private static Soldier? PickSoldier(Battle battle, Vector2 point, Func<Soldier, Vector2> soldierFeet)
@@ -91,9 +112,11 @@ public sealed class UnitSelection
         return best;
     }
 
-    private static bool HitsVehicle(Vector2 point, Vector2 vehicleFeet)
+    private static bool HitsVehicle(Vector2 point, Vector2 vehicleFeet, Vehicle v)
     {
-        Vector2 d = point - (vehicleFeet - new Vector2(0, VehicleLift));
-        return (d.X * d.X) / (VehiclePickX * VehiclePickX) + (d.Y * d.Y) / (VehiclePickY * VehiclePickY) <= 1f;
+        float k = v.Length / HealStation.HalfLength;   // küçük araçta daha küçük seçim alanı
+        Vector2 d = point - (vehicleFeet - new Vector2(0, VehicleLift * k));
+        float rx = VehiclePickX * k, ry = VehiclePickY * k;
+        return (d.X * d.X) / (rx * rx) + (d.Y * d.Y) / (ry * ry) <= 1f;
     }
 }

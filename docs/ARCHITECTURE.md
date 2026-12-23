@@ -1,4 +1,4 @@
-# v0.11.1 · Dünya, simülasyon ve zaman
+# v0.12 · Dünya, nüfus, simülasyon ve zaman
 
 Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../godot/scenes/County.tscn), arena ve ortak sahne [Main.tscn](../godot/scenes/Main.tscn). [README](../README.md) dosya haritası ve çalıştırma komutlarını, [HANDOFF](../HANDOFF.md) son ölçümleri içerir.
 
@@ -9,6 +9,15 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - [CountyView](../godot/scripts/world/CountyView.cs) görünür alanı ters projeksiyonla seçer. En çok 64 zemin dokusu ve tür, varyasyon, yön başına bir piksel çizimi saklar. Atlas ve mini harita aynı üstten görünümü kullanır. Birimler duvar kenarlarına göre sıralanır, örten yapılar ve ağaçlar saydamlaşır.
 - [CountyPaths](../godot/scripts/world/CountyPaths.cs) komşuları gerektiğinde hesaplar. Ağırlıklı A* yolları tercih eder ve çapraz köşeleri kesmez. En kısa yol garantisi yoktur. İki tamsayı dizisi rota çağrıları arasında paylaşılır. Arama tek iş parçacığında çalışır.
 - Battle yalnız arenada AdvanceArena çağırır. Açık dünyada dalga ikmali ve otomatik zombi doğuşu yoktur. Geliştirici ışınlaması oyun akarken doğrudan durum değiştirir ve tekrar kaydının kapsamı dışındadır.
+
+### Kalıcı zombi nüfusu (v0.12)
+
+- [ZombiePopulation](../godot/scripts/ZombiePopulation.cs) tohumdan (`seed * 7919 + 0x5EED` ile ayrı akış) üretilir. Toplam 5.000–10.000 arasında seçilir. Karo ağırlığı bölgeye göre verilir: Downtown ve Medical 6, Suburb 2,5, Village 2,2, Industry ve Military 1,8, Airport 1,2, Farm 0,45, Prairie 0,35, Lake 0,25, Forest 0,2. Yol, otopark ve kaldırım ×1,3. AVM, hastane, klinik, market ve terminal parselinin 8 karo çevresi ×3. Su ve `Blocked` karolar ile başlangıç ve ambulansın 40 karo çevresi sıfırdır. Kümülatif dizide ikili aramayla örneklenir. Tür payları %8 Tank ve %20 Runner, istatistikler dalga 1 temel değerleri. Bu sayılar teknik varsayılandır, tür dağılımı kararlarda açık konudur.
+- Kayıtlar kimlik dizinli dizilerdedir (konum, can, tür, yön, katman). 16×16 karoluk kovalar (64×64) kimlik listeleri tutar. Sorgu yalnızca örtüşen kovaları tarar, sonuç kimliğe göre sıralanır.
+- Katmanlar canlı askerlere ve sürülen ambulansa en kısa uzaklıkla belirlenir. Active: 20 karoda girer, 26 karoda çıkar, en çok 160, `Battle.Zombies` içinde mevcut çatışma koduyla tam simülasyon. Roaming: 48 karoda girer, 56 karoda çıkar. Gövdesi vardır ama çatışmaya girmez, her adım doğrusal yürür, 12 adımda bir (kimliğe göre kaydırılmış) yön veya bekleme kararı verir ve kovasını günceller. Dormant: yalnızca kayıt. Geçişler 15 adımda bir (0,25 sn) kimlik ve uzaklık sırasıyla yapılır. Battle.Step, PreviousPosition kaydından sonra `Population.Step` çağırır.
+- Tam simülasyonda ölen zombi `RemoveDeadZombies` içinde nüfustan silinir. Açık dünyada doğum yoktur. Arena `Population == null` ile eski dalga yolunu kullanır.
+- Main yalnızca görünüm alanındaki Active ve Roaming gövdeleri çizer. Mini harita Roaming zombileri soluk gösterir. Geliştirici paneli katman sayılarını ve `Battle.Step` süresini (üstel ortalama ve 2 sn tepe) yazar.
+- Ölçek: tam simülasyon üst sınırı ayrışmayı 160²/2 ≈ 12.800 çiftle sınırlar. Uyuyan nüfus adım başına maliyet üretmez. Algı, ses ve sürü davranışı v0.13’e bırakıldı. Active zombiler mevcut kuralla en yakın askeri izler.
 
 ### Yollar, parseller ve çizim
 
@@ -57,6 +66,6 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 
 ## Ölçek sınırları
 
-Ayrışma her adımda Z(Z−1)/2 çift tarar. 40 zombi için 780, 1.000 için teorik 499.500 karşılaştırmadır. Hedef arama, saçma ve görüş sorguları ek tarama gerektirir. Rotalar genellikle 0,5–0,9 saniyede yenilenir. Dört kişilik slot araması en çok 24 permütasyonu dener.
+Ayrışma her adımda Z(Z−1)/2 çift tarar. 40 zombi için 780, açık dünyadaki 160 aktif zombi üst sınırında 12.720 karşılaştırmadır. Hedef arama, saçma ve görüş sorguları ek tarama gerektirir. Rotalar genellikle 0,5–0,9 saniyede yenilenir. Dört kişilik slot araması en çok 24 permütasyonu dener.
 
 Arenada zemin, binalar, sıralama ve mini harita her kare yenilenir. 576 karo ve 40 aktif zombi sınırıyla ölçülen sonuçları açık dünyaya genellememek gerekir. Bir sonraki ölçek deneyi yakınlık dizinini, rota bütçesini, çizilen bölgeyi ve kare başına bellek tahsisini ayrı ölçmelidir.

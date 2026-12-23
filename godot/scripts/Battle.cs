@@ -100,8 +100,17 @@ public sealed class Battle
     public Soldier? Boarding { get; private set; }
     /// <summary>Yaşayan toplam asker (ambulanstaki sürücü dahil).</summary>
     public int SoldierCount => Soldiers.Count + (Heal.HasDriver ? 1 : 0);
-    /// <summary>Aktif dalgada kalan zombi (doğmamış + haritadaki).</summary>
-    public int ZombiesRemaining => Waves.ToSpawn + Zombies.Count;
+    /// <summary>Açık dünyada kalıcı nüfus (v0.12); arenada null.</summary>
+    public ZombiePopulation? Population { get; private set; }
+    /// <summary>Arenada aktif dalgada kalan zombi (doğmamış + haritadaki); açık dünyada yaşayan kalıcı nüfus.</summary>
+    public int ZombiesRemaining => Population?.Alive ?? Waves.ToSpawn + Zombies.Count;
+
+    /// <summary>Kalıcı nüfusu bağlar ve ilk katman geçişini hemen yapar.</summary>
+    public void AttachPopulation(ZombiePopulation population)
+    {
+        Population = population;
+        population.Refresh(this);
+    }
     public bool SquadDown => Soldiers.Count == 0 && !Heal.HasDriver;
 
     public const float BoardInstantDistance = 3f * T;   // bu mesafedeki asker anında biner
@@ -446,6 +455,7 @@ public sealed class Battle
         if (Heal.Driver is Soldier driver) driver.Position = Heal.Position;
         UpdateRamming();
         UpdateBoarding(dt);
+        Population?.Step(this, dt);
 
         foreach (var s in Soldiers)
         {
@@ -892,6 +902,7 @@ public sealed class Battle
             Events.Add(new BattleEvent(BattleEventKind.ZombieDied, z.Position,
                 new Vector2(Mathf.Cos(z.Facing), Mathf.Sin(z.Facing)), z.Stats.Size));
             Zombies.RemoveAt(i);
+            Population?.Kill(z);
             Kills++;
         }
     }

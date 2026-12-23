@@ -153,11 +153,18 @@ public partial class Main : Node2D
         }
         else _map = new WorldMap();
         _battle = new Battle(_map, start, heal, seed);
+        if (OpenWorld)
+        {
+            ulong begin = Time.GetTicksUsec();
+            var population = ZombiePopulation.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal) });
+            _battle.AttachPopulation(population);
+            GD.Print($"Kalıcı nüfus: {population.Count} zombi, üretim {(Time.GetTicksUsec() - begin) / 1000}ms");
+        }
         _selection.SelectAll(_battle);
         _fx = new Effects(seed ^ 0x257E);
         _audio.SetSeed(seed ^ 0x53A1);
         _step = Step;
-        GD.Print($"Ashes of Order v0.11.1 | seed={seed} | speed={_time.Speed}x");
+        GD.Print($"Ashes of Order v0.12 | seed={seed} | speed={_time.Speed}x");
         _minimap.Setup(_battle, _map, this);
         _camera.Position = Iso(CellCenter(start));
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
@@ -443,11 +450,21 @@ public partial class Main : Node2D
         _minimap.QueueRedraw();
     }
 
+    /// <summary>Son adımların simülasyon süresi (ms, üstel ortalama) ve en uzunu; geliştirici paneli için.</summary>
+    internal double StepMs { get; private set; }
+    internal double StepPeakMs { get; private set; }
+    private double _peakAge;
+
     private bool Step()
     {
         _pointer.ClearMarkers();
         _grenadeOrder = null;
+        ulong begin = Time.GetTicksUsec();
         bool running = _battle.Step();
+        double ms = (Time.GetTicksUsec() - begin) / 1000d;
+        StepMs = StepMs * 0.95 + ms * 0.05;
+        _peakAge += 1d / SimulationClock.Hz;
+        if (ms > StepPeakMs || _peakAge > 2d) { StepPeakMs = ms; _peakAge = 0d; }
         _fx.Consume(_battle.Events);
         _audio.Consume(_battle.Events);
         return running;
@@ -467,7 +484,9 @@ public partial class Main : Node2D
                      $"WASD / Orta tık / Z + sol sürükle  Kamera     Tekerlek  Zoom {_camera.Zoom.X:0.00}×     M  Ses {(_audio.Muted ? "kapalı" : "açık")}     R  Yeniden başlat";
         if (OpenWorld)
         {
-            _info.Text = $"REDWOOD COUNTY     /     Keşif     /     Manga {_battle.SoldierCount}/4";
+            var pop = _battle.Population;
+            _info.Text = $"REDWOOD COUNTY     /     Manga {_battle.SoldierCount}/4     /     Zombi {_battle.ZombiesRemaining:N0}     /     " +
+                         $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}";
             _keys.Text = $"Sol tık / sürükle  Seç ({SelectionInfo()})    Sağ tık  Git / Sür    E  Bin / İn    V  Araç takibi    C  Manga    Space  Taktik    Esc  Menü\n" +
                 $"WASD / Z + sol sürükle  Kamera    Shift  Hızlı    Tekerlek  Zoom {_camera.Zoom.X:0.00}×    1–4  Hız    Tab  Geliştirici";
         }
@@ -536,7 +555,19 @@ public partial class Main : Node2D
         // Derinlik sıralaması: blok = gridX + gridY + 1 (karo merkezi), birim = (x + y) / T
 
         for (int i = 0; i < _battle.Soldiers.Count; i++) _drawList.Add((LayerDepth(RenderPosition(_battle.Soldiers[i])), 1, i));
-        for (int i = 0; i < _battle.Zombies.Count; i++) _drawList.Add((LayerDepth(RenderPosition(_battle.Zombies[i])), 2, i));
+        // Yalnızca görünüm alanındaki simüle edilen zombiler çizilir (uyuyan kayıtların gövdesi yoktur).
+        var cull = (GetCanvasTransform().AffineInverse() * GetViewportRect()).Grow(48);
+        for (int i = 0; i < _battle.Zombies.Count; i++)
+        {
+            Vector2 zp = RenderPosition(_battle.Zombies[i]);
+            if (cull.HasPoint(Iso(zp))) _drawList.Add((LayerDepth(zp), 2, i));
+        }
+        if (_battle.Population is ZombiePopulation roam)
+            for (int i = 0; i < roam.Roaming.Count; i++)
+            {
+                Vector2 zp = RenderPosition(roam.Roaming[i]);
+                if (cull.HasPoint(Iso(zp))) _drawList.Add((LayerDepth(zp), 6, i));
+            }
         _drawList.Add((LayerDepth(VehiclePosition), 3, 0));
         for (int i = 0; i < _battle.Crates.Count; i++) _drawList.Add((Depth(_battle.Crates[i].Position), 4, i));
         _drawList.Sort((a, b) => a.Depth.CompareTo(b.Depth));
@@ -548,6 +579,7 @@ public partial class Main : Node2D
                 case 0: DrawBlock(item.Index / N, item.Index % N); break;
                 case 1: DrawSoldier(_battle.Soldiers[item.Index]); break;
                 case 2: DrawZombie(_battle.Zombies[item.Index]); break;
+                case 6: DrawZombie(_battle.Population!.Roaming[item.Index]); break;
                 case 3: DrawAmbulance(); break;
                 case 4: DrawCrate(_battle.Crates[item.Index], px); break;
             }

@@ -1,3 +1,15 @@
+# Oturum devri · 24 Aralık 2026 · v0.12 Persistent Zombie Population
+
+- **Taban ve dal:** `origin/main` `4efd6c9` (PR #5 dahil) üzerinden yerel **`feat/v0.12-persistent-zombies`**. Commit ve push yapılmadı. Aşağıdaki bireysel kontrol kaydı PR #5 ile birleşti.
+- **Kapsam:** Yeni [ZombiePopulation](godot/scripts/ZombiePopulation.cs): tohumlu üretim (seed 42: 8.993 zombi), 16×16 karoluk ızgara, Active / Roaming / Dormant katmanları, kalıcı ölüm. Battle `AttachPopulation`, `Population.Step` ve ölümde `Kill` çağırıyor. Main açık dünyada nüfusu üretip bağlıyor, yalnızca görünüm alanındaki simüle edilen zombileri çiziyor, HUD ve Tab paneli sayıları ve adım süresini gösteriyor. Arena değişmedi. Eşik ve ağırlıklar [mimaride](docs/ARCHITECTURE.md).
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono, .NET 10.0.405. `dotnet build` 0 uyarı / 0 hata.
+- **WorldTests:** penceresiz PASS. Yeni bölüm: boyut aralığı, aynı tohumda birebir tekrar, farklı tohumda farklılık, su/engel dışı yerleşim, 40 karo başlangıç boşluğu, tür karışımı, bölge yoğunluk sırası (Downtown 85,8 > Suburb 19,3 > Farm 3,0 > Forest 1,1 / 1000 karo), 200 rastgele ızgara sorgusunun kaba taramayla eşitliği, katman değişmezleri, ışınlamada uyanma ve uyuma, uykuda can ve konumun korunması, ölü zombinin geri gelmemesi, 1.200 adımlık nüfus izinin iki koşuda eşitliği.
+- **SimulationTests:** 31/31 (arena davranışı değişmedi).
+- **Performans:** Nüfus üretimi 39–45 ms. En yoğun noktada askerler ölümsüz tutularak 1.200 adım: ortalama 0,12 ms, p99 0,22 ms, en uzun 0,77 ms (en çok 126 Active, ~372 Roaming, 8.491 Dormant). Ölümlü koşuda manga bu noktada ~4,6 sn içinde düşüyor. CountyBenchmark (Windows, 1280×720, VSync kapalı, 120 FPS sınırı, manga başlangıçta): beş senaryo 120 FPS, p99 8,46–8,90 ms, en uzun 14,62 ms, başlangıç RSS 669 MiB. Yoğun bölgede grafik FPS ölçülmedi; tek bir görüntü karesi hatasız çizildi.
+- **Bilinen davranış:** Active zombiler mevcut kuralla en yakın askeri izliyor; yoğun merkeze girmek hızla kuşatılmak demek. Empty ambulans katman ölçütü değil. Roaming zombiler çatışmaya girmez ve çarpışmaz.
+- **Açık sorular (proje sahibine):** tür payları ve bölge ağırlıkları, toplamın tohumdan rastgele seçilmesi, 20/48 karo eşikleri ve 160 üst sınırı, uyuyan zombilerin hiç çizilmemesi, yoğun bölge zorluğu, temizlenen alanın yeniden tehdit kaynağı (göç/dönüşüm) ve kayıt/yükleme.
+- **Sıradaki iş:** gerçek oyunda yoğun bölgede FPS ve oynanış denemesi, macOS doğrulaması, ardından commit ve PR. v0.13 algı ve sürü davranışı Roaming katmanına bağlanabilir.
+
 # Oturum devri · 24 Aralık 2026 · Bireysel asker kontrolleri
 
 Not: Aşağıdaki v0.11.1 kaydı eski. `codex/v0.11.1-world-polish` PR #4 ile main’e birleşti (`4b5a44d`).

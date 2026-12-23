@@ -79,6 +79,8 @@ public partial class Minimap : Control
         }
 
         // Zombiler (Tank daha büyük)
+        if (_battle.Population is ZombiePopulation pop)
+            foreach (Zombie z in pop.Roaming) DrawCircle(M(z.Position), 1.1f, ZombieDot with { A = 0.45f });
         foreach (Zombie z in _battle.Zombies)
             DrawCircle(M(z.Position), z.Kind == ZombieKind.Tank ? 2.6f : 1.6f, ZombieDot);
 

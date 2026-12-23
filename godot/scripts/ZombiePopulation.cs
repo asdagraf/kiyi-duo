@@ -1,0 +1,398 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using static AshesOfOrder.IsoMath;
+
+namespace AshesOfOrder;
+
+/// <summary>Kalıcı zombinin simülasyon katmanı.</summary>
+public enum ZombieTier : byte { Dormant, Roaming, Active, Dead }
+
+/// <summary>
+/// Redwood County'nin kalıcı zombi nüfusu (v0.12). Tohumdan, bölge yoğunluğuna göre üretilir; ölen zombi
+/// kalıcı olarak silinir, yeni doğum yoktur. Kayıtlar 16×16 karoluk kovalardan oluşan bir ızgarada tutulur.
+/// Uzaklık katmanları (mangaya ve sürülen ambulansa göre):
+/// <list type="bullet">
+/// <item>Active: Battle.Zombies içinde tam simülasyon (takip, saldırı, ayrışma, ateş, bomba, çizim).</item>
+/// <item>Roaming: seyrek güncelleme. Her adım ucuz doğrusal yürüyüş, karar (yön / bekleme) 5 Hz.</item>
+/// <item>Dormant: yalnızca kayıt (konum, can, tür). Hiç işlem yapılmaz, çizilmez.</item>
+/// </list>
+/// Katman geçişleri her <see cref="TierInterval"/> adımda bir, histerezisli yarıçaplarla yapılır.
+/// Tüm sıra kimliğe göre olduğundan aynı tohum ve emirler aynı sonucu verir.
+/// </summary>
+public sealed class ZombiePopulation
+{
+    // Yol haritası: 5.000–10.000 kalıcı zombi. Tam sayı tohumdan seçilir.
+    public const int MinCount = 5000, MaxCount = 10000;
+    public const int SpawnClearanceCells = 40;           // başlangıç ve ambulans çevresinde boş yarıçap
+    public const int BucketCells = 16;                    // mekânsal ızgara kovası (karo)
+    public const float ActiveEnter = 20 * T, ActiveExit = 26 * T;
+    public const float RoamEnter = 48 * T, RoamExit = 56 * T;
+    public const int MaxActive = 160;                     // tam simülasyondaki en çok zombi
+    public const int TierInterval = 15;                   // adım (0,25 sn)
+    public const int RoamInterval = 12;                   // adım (5 Hz karar)
+    public const float RoamSpeedScale = 0.3f;             // gezinme hızı / koşu hızı
+
+    // Tür dağılımı teknik varsayılandır (DECISIONS: tür dağılımları açık konu).
+    public const double TankShare = 0.08, RunnerShare = 0.20;
+
+    private readonly WorldMap _map;
+    private readonly County _county;
+    private readonly Random _rng;
+    private readonly int _cols;
+    private readonly List<int>[] _buckets;
+    private Vector2[] _pos = Array.Empty<Vector2>();
+    private float[] _hp = Array.Empty<float>();
+    private float[] _lean = Array.Empty<float>();
+    private float[] _heading = Array.Empty<float>();
+    private bool[] _walking = Array.Empty<bool>();
+    private int[] _bucket = Array.Empty<int>();
+    private int[] _seen = Array.Empty<int>();
+    private int _pass;
+    private ZombieKind[] _kind = Array.Empty<ZombieKind>();
+    private ZombieTier[] _tier = Array.Empty<ZombieTier>();
+    private Zombie?[] _body = Array.Empty<Zombie?>();
+    private readonly List<int> _scratch = new();
+    private readonly List<Vector2> _anchors = new();
+
+    /// <summary>Kimliğe göre sıralı seyrek katman gövdeleri (Battle.Zombies'te değiller).</summary>
+    public readonly List<Zombie> Roaming = new();
+    public int Count { get; private set; }
+    public int Alive { get; private set; }
+    public int ActiveCount { get; private set; }
+    public int DormantCount => Alive - ActiveCount - Roaming.Count;
+
+    private ZombiePopulation(WorldMap map, int seed)
+    {
+        _map = map;
+        _county = map.County ?? throw new ArgumentException("Kalıcı nüfus açık dünya ister.");
+        _rng = new Random(unchecked(seed * 7919 + 0x5EED));
+        _cols = (_county.Size + BucketCells - 1) / BucketCells;
+        _buckets = new List<int>[_cols * _cols];
+        for (int i = 0; i < _buckets.Length; i++) _buckets[i] = new List<int>();
+    }
+
+    // ---------- Üretim ----------
+
+    /// <summary>Bölgeye göre yoğunluk ağırlığı (karo başına göreli). Su ve engeller ayrıca dışlanır.</summary>
+    public static float DistrictWeight(District d) => d switch
+    {
+        District.Downtown => 6f,
+        District.Medical => 6f,
+        District.Suburb => 2.5f,
+        District.Village => 2.2f,
+        District.Industry => 1.8f,
+        District.Military => 1.8f,
+        District.Airport => 1.2f,
+        District.Farm => 0.45f,
+        District.Prairie => 0.35f,
+        District.Lake => 0.25f,
+        District.Forest => 0.2f,
+        _ => 0.3f,
+    };
+
+    private static bool Hotspot(House h) => h is House.Mall or House.Hospital or House.Clinic or House.Market or House.Terminal;
+    public const float HotspotBoost = 3f;                 // AVM, hastane ve benzerlerinin 8 karo çevresi
+    private const int HotspotMargin = 8;
+
+    /// <summary>Haritadaki kalıcı nüfusu tohumdan üretir. clear: çevresinde hiç zombi olmayacak noktalar (dünya).</summary>
+    public static ZombiePopulation Generate(WorldMap map, int seed, IReadOnlyList<Vector2> clear)
+    {
+        var p = new ZombiePopulation(map, seed);
+        County w = p._county;
+        int n = w.Size * w.Size;
+
+        var boost = new bool[n];
+        foreach (var b in w.Buildings)
+        {
+            if (!Hotspot(b.Type)) continue;
+            Rect2I r = b.Lot.Grow(HotspotMargin);
+            for (int y = Math.Max(0, r.Position.Y); y < Math.Min(w.Size, r.End.Y); y++)
+            for (int x = Math.Max(0, r.Position.X); x < Math.Min(w.Size, r.End.X); x++)
+                boost[w.Index(x, y)] = true;
+        }
+
+        float clearSq = SpawnClearanceCells * SpawnClearanceCells;
+        var cumulative = new double[n];
+        double total = 0;
+        for (int y = 0; y < w.Size; y++)
+        for (int x = 0; x < w.Size; x++)
+        {
+            int i = w.Index(x, y);
+            cumulative[i] = total += CellWeight(w, i, x, y, boost[i], clear, clearSq);
+        }
+
+        int count = p._rng.Next(MinCount, MaxCount + 1);
+        p.Allocate(count);
+        for (int id = 0; id < count; id++)
+        {
+            double r = p._rng.NextDouble() * total;
+            int cell = Array.BinarySearch(cumulative, r);
+            if (cell < 0) cell = ~cell;
+            cell = Math.Min(cell, n - 1);
+            // Sıfır ağırlıklı karoya düşmeyi önle (eşit kümülatif değerler)
+            while (cell < n - 1 && (cell == 0 ? cumulative[0] : cumulative[cell] - cumulative[cell - 1]) <= 0) cell++;
+            int cx = cell % w.Size, cy = cell / w.Size;
+            Vector2 pos = CellCenter(new Vector2I(cx, cy)) + new Vector2(
+                ((float)p._rng.NextDouble() - 0.5f) * T * 0.7f, ((float)p._rng.NextDouble() - 0.5f) * T * 0.7f);
+            double k = p._rng.NextDouble();
+            ZombieKind kind = k < TankShare ? ZombieKind.Tank : k < TankShare + RunnerShare ? ZombieKind.Runner : ZombieKind.Normal;
+            p._pos[id] = pos;
+            p._kind[id] = kind;
+            p._hp[id] = Stats(kind).Hp;
+            p._lean[id] = ((float)p._rng.NextDouble() - 0.5f) * 2f;
+            p._heading[id] = (float)p._rng.NextDouble() * Mathf.Tau;
+            p.Insert(id);
+        }
+        p.Count = p.Alive = count;
+        return p;
+    }
+
+    private static float CellWeight(County w, int i, int x, int y, bool boosted, IReadOnlyList<Vector2> clear, float clearSq)
+    {
+        if (w.Blocked[i] || w.Tiles[i] == Land.Water) return 0f;
+        foreach (Vector2 c in clear)
+        {
+            float dx = x + 0.5f - c.X / T, dy = y + 0.5f - c.Y / T;
+            if (dx * dx + dy * dy < clearSq) return 0f;
+        }
+        float weight = DistrictWeight(w.Zones[i]);
+        if (County.IsRoad(w.Tiles[i]) || w.Tiles[i] is Land.Parking or Land.Pavement) weight *= 1.3f;
+        if (boosted) weight *= HotspotBoost;
+        return weight;
+    }
+
+    private void Allocate(int count)
+    {
+        _pos = new Vector2[count];
+        _hp = new float[count];
+        _lean = new float[count];
+        _heading = new float[count];
+        _walking = new bool[count];
+        _bucket = new int[count];
+        _seen = new int[count];
+        _kind = new ZombieKind[count];
+        _tier = new ZombieTier[count];
+        _body = new Zombie?[count];
+    }
+
+    private static readonly WaveDirector BaseStats = new();
+    /// <summary>Kalıcı nüfus dalga ölçeklemesi kullanmaz: Dalga 1 temel değerleri.</summary>
+    public static ZombieStats Stats(ZombieKind kind) => BaseStats.StatsFor(kind);
+
+    // ---------- Sorgular ----------
+
+    public ZombieTier TierOf(int id) => _tier[id];
+    public ZombieKind KindOf(int id) => _kind[id];
+    public float HpOf(int id) => _body[id]?.Hp ?? _hp[id];
+    public Vector2 PositionOf(int id) => _body[id]?.Position ?? _pos[id];
+
+    private int BucketOf(Vector2 w)
+    {
+        int bx = Math.Clamp((int)(w.X / T) / BucketCells, 0, _cols - 1);
+        int by = Math.Clamp((int)(w.Y / T) / BucketCells, 0, _cols - 1);
+        return bx + by * _cols;
+    }
+
+    private void Insert(int id)
+    {
+        int b = BucketOf(_pos[id]);
+        _bucket[id] = b;
+        _buckets[b].Add(id);
+    }
+
+    private void Rebucket(int id)
+    {
+        int b = BucketOf(_pos[id]);
+        if (b == _bucket[id]) return;
+        _buckets[_bucket[id]].Remove(id);
+        _bucket[id] = b;
+        _buckets[b].Add(id);
+    }
+
+    /// <summary>Merkezden yarıçap içindeki yaşayan zombi kimlikleri (artan sırada). Yalnızca örtüşen kovalar taranır.</summary>
+    public void Query(Vector2 center, float radius, List<int> result)
+    {
+        result.Clear();
+        _pass++;
+        Collect(center, radius, result);
+        result.Sort();
+    }
+
+    private void Collect(Vector2 center, float radius, List<int> result)
+    {
+        float span = BucketCells * T;
+        int x0 = Math.Max(0, (int)((center.X - radius) / span)), x1 = Math.Min(_cols - 1, (int)((center.X + radius) / span));
+        int y0 = Math.Max(0, (int)((center.Y - radius) / span)), y1 = Math.Min(_cols - 1, (int)((center.Y + radius) / span));
+        float rr = radius * radius;
+        for (int by = y0; by <= y1; by++)
+        for (int bx = x0; bx <= x1; bx++)
+            foreach (int id in _buckets[bx + by * _cols])
+            {
+                if (_seen[id] == _pass || PositionOf(id).DistanceSquaredTo(center) > rr) continue;
+                _seen[id] = _pass;
+                result.Add(id);
+            }
+    }
+
+    /// <summary>Doğrudan tarama ile aynı sorgu (testlerde ızgarayı doğrulamak için).</summary>
+    public void QueryBruteForce(Vector2 center, float radius, List<int> result)
+    {
+        result.Clear();
+        for (int id = 0; id < Count; id++)
+            if (_tier[id] != ZombieTier.Dead && PositionOf(id).DistanceSquaredTo(center) <= radius * radius) result.Add(id);
+    }
+
+    // ---------- Adım ----------
+
+    /// <summary>Battle.Step içinde, emirlerden ve önceki konum kaydından sonra çağrılır.</summary>
+    internal void Step(Battle battle, float dt)
+    {
+        long tick = battle.Tick;
+        foreach (Zombie z in Roaming)
+        {
+            z.PreviousPosition = z.Position;
+            int id = z.PopulationId;
+            if ((id + tick) % RoamInterval == 0)
+            {
+                // Karar: üçte bir bekle, aksi halde yönü biraz ya da tamamen değiştir
+                double r = _rng.NextDouble();
+                _walking[id] = r >= 0.33;
+                if (r > 0.8) _heading[id] = (float)_rng.NextDouble() * Mathf.Tau;
+                else _heading[id] += ((float)_rng.NextDouble() - 0.5f) * 1.2f;
+                _pos[id] = z.Position;
+                Rebucket(id);
+            }
+            if (!_walking[id]) continue;
+            Vector2 dir = new(Mathf.Cos(_heading[id]), Mathf.Sin(_heading[id]));
+            Vector2 next = z.Position + dir * z.Stats.Speed * RoamSpeedScale * dt;
+            if (_map.Walkable(next)) { z.Position = next; z.Facing = _heading[id]; }
+            else _walking[id] = false;
+        }
+        if (tick % TierInterval == 0) Refresh(battle);
+    }
+
+    /// <summary>Katman geçişleri. Ölçüt: canlı askerlere ve sürülen ambulansa en kısa uzaklık.</summary>
+    public void Refresh(Battle battle)
+    {
+        _anchors.Clear();
+        foreach (var s in battle.Soldiers) if (s.Alive) _anchors.Add(s.Position);
+        if (battle.Heal.HasDriver) _anchors.Add(battle.Heal.Position);
+
+        // Hareket eden gövdelerin kayıt ve kovalarını eşitle
+        foreach (Zombie z in battle.Zombies) if (z.PopulationId >= 0) Sync(z);
+        foreach (Zombie z in Roaming) Sync(z);
+
+        // Uzaklaşanları indir (anchor yoksa herkes uyur)
+        for (int i = battle.Zombies.Count - 1; i >= 0; i--)
+        {
+            Zombie z = battle.Zombies[i];
+            if (z.PopulationId < 0 || !z.Alive || Nearest(z.Position) <= ActiveExit) continue;
+            battle.Zombies.RemoveAt(i);
+            ToRoaming(z);
+        }
+        for (int i = Roaming.Count - 1; i >= 0; i--)
+        {
+            Zombie z = Roaming[i];
+            if (Nearest(z.Position) <= RoamExit) continue;
+            Roaming.RemoveAt(i);
+            int id = z.PopulationId;
+            _pos[id] = z.Position;
+            _hp[id] = z.Hp;
+            _body[id] = null;
+            _tier[id] = ZombieTier.Dormant;
+        }
+
+        // Yaklaşanları uyandır
+        _scratch.Clear();
+        _pass++;
+        foreach (Vector2 a in _anchors) Collect(a, RoamEnter, _scratch);
+        _scratch.Sort();
+        foreach (int id in _scratch)
+        {
+            if (_tier[id] != ZombieTier.Dormant) continue;
+            var z = new Zombie(_pos[id], _kind[id], Stats(_kind[id]), _lean[id])
+            {
+                PopulationId = id,
+                Hp = _hp[id],
+                Facing = _heading[id],
+                RepathTimer = (id % 30) / 60f,
+            };
+            _body[id] = z;
+            _tier[id] = ZombieTier.Roaming;
+            InsertRoaming(z);
+        }
+
+        // En yakınları tam simülasyona al (uzaklık, sonra kimlik sırası; üst sınır MaxActive)
+        int active = 0;
+        foreach (Zombie z in battle.Zombies) if (z.PopulationId >= 0) active++;
+        if (active < MaxActive)
+        {
+            var candidates = new List<(float D, int Id, Zombie Z)>();
+            foreach (Zombie z in Roaming)
+            {
+                float d = Nearest(z.Position);
+                if (d <= ActiveEnter) candidates.Add((d, z.PopulationId, z));
+            }
+            candidates.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.Id.CompareTo(b.Id));
+            foreach (var c in candidates)
+            {
+                if (active >= MaxActive) break;
+                Roaming.Remove(c.Z);
+                _tier[c.Id] = ZombieTier.Active;
+                battle.Zombies.Add(c.Z);
+                active++;
+            }
+        }
+        ActiveCount = active;
+    }
+
+    private void Sync(Zombie z)
+    {
+        int id = z.PopulationId;
+        _pos[id] = z.Position;
+        _hp[id] = z.Hp;
+        Rebucket(id);
+    }
+
+    private void ToRoaming(Zombie z)
+    {
+        z.Target = null;
+        z.Waypoints.Clear();
+        z.Knockback = Vector2.Zero;
+        _tier[z.PopulationId] = ZombieTier.Roaming;
+        _walking[z.PopulationId] = false;
+        InsertRoaming(z);
+    }
+
+    private void InsertRoaming(Zombie z)
+    {
+        int lo = 0, hi = Roaming.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (Roaming[mid].PopulationId < z.PopulationId) lo = mid + 1; else hi = mid;
+        }
+        Roaming.Insert(lo, z);
+    }
+
+    private float Nearest(Vector2 p)
+    {
+        float best = float.MaxValue;
+        foreach (Vector2 a in _anchors) best = Mathf.Min(best, a.DistanceSquaredTo(p));
+        return Mathf.Sqrt(best);
+    }
+
+    /// <summary>Tam simülasyonda ölen zombi kalıcı olarak silinir.</summary>
+    internal void Kill(Zombie z)
+    {
+        int id = z.PopulationId;
+        if (id < 0 || _tier[id] == ZombieTier.Dead) return;
+        _buckets[_bucket[id]].Remove(id);
+        _tier[id] = ZombieTier.Dead;
+        _body[id] = null;
+        _hp[id] = 0f;
+        Alive--;
+        ActiveCount = Math.Max(0, ActiveCount - 1);
+    }
+}

@@ -1,6 +1,12 @@
 # Sürüm geçmişi
 
-## Yayımlanmamış · Bireysel asker kontrolleri (`feat/individual-soldier-controls`)
+## v0.12 · Persistent Zombie Population (`feat/v0.12-persistent-zombies`, yayımlanmadı)
+
+- Redwood County’de tohumdan, bölge yoğunluğuna göre 5.000–10.000 kalıcı zombi üretiliyor. Su ve engeller dışlanıyor, başlangıç çevresi boş kalıyor. Ölen zombi kalıcı olarak siliniyor.
+- 16×16 karoluk mekânsal ızgara ve üç uzaklık katmanı: tam simülasyon (en çok 160), seyrek gezinme, uyku. Yalnızca görünüm alanındaki simüle edilen zombiler çiziliyor.
+- HUD ve geliştirici paneli kalan, aktif, seyrek, uyuyan ve öldürülen zombi sayısını ve adım süresini gösteriyor. Arena dalgaları değişmedi.
+
+## Bireysel asker kontrolleri (PR #5 ile birleşti)
 
 - Askerlerin kararlı kimliği var. Sol tık ve kutu seçimi askerleri ve sürücülü ambulansı seçer, seçim halkasıyla gösterilir.
 - Sağ tık yalnızca seçili birimleri yönlendirir. Emirler kimlik listesiyle CommandQueue üzerinden gider. Sol tık artık hareket emri vermez.

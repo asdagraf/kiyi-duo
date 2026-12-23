@@ -10,7 +10,7 @@ namespace AshesOfOrder;
 /// sürülebilir ambulans (binme/inme, A* sürüş, mobil tedavi, çarpma). Çizim içermez; efekt ve ses
 /// için her adımda <see cref="Events"/> listesini doldurur.
 /// </summary>
-public sealed class Battle
+public sealed partial class Battle
 {
     // Denge
     public const float SoldierHp = 100f;
@@ -447,6 +447,7 @@ public sealed class Battle
         const float dt = SimulationClock.StepSeconds;
         Tick++;
         Events.Clear();
+        Noises.Clear();
         Commands.Apply(Tick, this);
         foreach (var s in Soldiers) s.PreviousPosition = s.Position;
         foreach (var z in Zombies) z.PreviousPosition = z.Position;
@@ -455,6 +456,7 @@ public sealed class Battle
         if (Heal.Driver is Soldier driver) driver.Position = Heal.Position;
         UpdateRamming();
         UpdateBoarding(dt);
+        if (Heal.HasDriver && Heal.Moving && Tick % EngineNoiseInterval == 0) MakeNoise(Heal.Position, NoiseEngine, NoiseKind.Engine);
         Population?.Step(this, dt);
 
         foreach (var s in Soldiers)
@@ -504,6 +506,7 @@ public sealed class Battle
                 if (z.Knockback.Length() < 4f) z.Knockback = Vector2.Zero;
                 if (stunned) { z.Waypoints.Clear(); continue; }
             }
+            if (OpenWorld) { UpdateMind(z, dt); continue; }
 
             // En yakın yaşayan asker
             Soldier? target = null;
@@ -523,42 +526,46 @@ public sealed class Battle
             if (target == null) { z.Target = null; continue; }
             bool retarget = target != z.Target;
             z.Target = target;
-            float dist = Mathf.Sqrt(best);
-
-            float reach = target == Heal.Driver
-                ? HealStation.BodyRadius + z.Stats.Reach * 0.5f
-                : z.Stats.Reach;
-            if (dist <= reach)
-            {
-                target.Hp -= z.Stats.Dps * dt;
-                if (target.FlashGap <= 0f) { target.HitFlash = HitFlashTime; target.FlashGap = 0.35f; }
-                if (_soldierHitSoundCooldown <= 0f)
-                {
-                    _soldierHitSoundCooldown = 0.45f;
-                    Events.Add(new BattleEvent(BattleEventKind.SoldierHit, target.Position, Vector2.Zero, 1f));
-                }
-                z.Waypoints.Clear();
-                continue;
-            }
-
-            Vector2 before = z.Position;
-            if (dist < 2.5f * T && Map.LineOfSight(z.Position, target.Position))
-            {
-                z.Waypoints.Clear();
-                z.MoveToward(target.Position, reach - 2f, z.Stats.Speed, dt);
-            }
-            else
-            {
-                z.RepathTimer -= dt;
-                if (retarget || z.RepathTimer <= 0f || z.Waypoints.Count == 0)
-                {
-                    z.RepathTimer = 0.5f + (float)_rng.NextDouble() * 0.4f;
-                    RepathZombie(z, target);
-                }
-                z.FollowWaypoints(z.Stats.Speed, dt);
-            }
-            if (!Map.Walkable(z.Position)) z.Position = before;
+            Engage(z, target, Mathf.Sqrt(best), dt, retarget);
         }
+    }
+
+    /// <summary>Hedefe yaklaşma ve yakın dövüş (arena takibi ve açık dünya Chase durumu ortak).</summary>
+    private void Engage(Zombie z, Soldier target, float dist, float dt, bool retarget)
+    {
+        float reach = target == Heal.Driver
+            ? HealStation.BodyRadius + z.Stats.Reach * 0.5f
+            : z.Stats.Reach;
+        if (dist <= reach)
+        {
+            target.Hp -= z.Stats.Dps * dt;
+            if (target.FlashGap <= 0f) { target.HitFlash = HitFlashTime; target.FlashGap = 0.35f; }
+            if (_soldierHitSoundCooldown <= 0f)
+            {
+                _soldierHitSoundCooldown = 0.45f;
+                Events.Add(new BattleEvent(BattleEventKind.SoldierHit, target.Position, Vector2.Zero, 1f));
+            }
+            z.Waypoints.Clear();
+            return;
+        }
+
+        Vector2 before = z.Position;
+        if (dist < 2.5f * T && Map.LineOfSight(z.Position, target.Position))
+        {
+            z.Waypoints.Clear();
+            z.MoveToward(target.Position, reach - 2f, z.Stats.Speed, dt);
+        }
+        else
+        {
+            z.RepathTimer -= dt;
+            if (retarget || z.RepathTimer <= 0f || z.Waypoints.Count == 0)
+            {
+                z.RepathTimer = 0.5f + (float)_rng.NextDouble() * 0.4f;
+                RepathZombie(z, target);
+            }
+            z.FollowWaypoints(z.Stats.Speed, dt);
+        }
+        if (!Map.Walkable(z.Position)) z.Position = before;
     }
 
     private void RepathZombie(Zombie z, Soldier target)
@@ -658,6 +665,7 @@ public sealed class Battle
             Vector2 aim = (target.Position - s.Position).Normalized();
             s.Facing = Mathf.Atan2(aim.Y, aim.X);
             Events.Add(new BattleEvent(BattleEventKind.Shot, s.Position, aim, (float)s.Role));
+            MakeNoise(s.Position, NoiseRadius(s.Role), (NoiseKind)(int)s.Role);
 
             if (w.Pellets <= 1)
             {
@@ -848,6 +856,7 @@ public sealed class Battle
             hits++;
         }
         Events.Add(new BattleEvent(BattleEventKind.GrenadeExploded, at, Vector2.Zero, hits));
+        MakeNoise(at, NoiseGrenade, NoiseKind.Grenade);
     }
 
     // ---------- İkmal sandıkları ----------

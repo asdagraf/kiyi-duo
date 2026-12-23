@@ -136,6 +136,39 @@ public sealed class WorldMap
         return result;
     }
 
+    /// <summary>Karo görüşü keser mi: bina ve engeller evet, su (geçilmez ama alçak) hayır.</summary>
+    public bool BlocksSight(int x, int y)
+    {
+        var c = new Vector2I(x, y);
+        if (!InMap(c)) return true;
+        if (County != null) { int i = County.Index(x, y); return County.Blocked[i] && County.Tiles[i] != Land.Water; }
+        return _height[x, y] > 0;
+    }
+
+    /// <summary>
+    /// Izgara DDA ışını (Amanatides–Woo): a'dan b'ye geçilen her karo sırayla denetlenir, başlangıç ve bitiş karosu hariç.
+    /// Örneklemeli LineOfSight'tan farklı olarak ince köşeleri atlamaz ve ışın uzunluğuyla doğrusal çalışır.
+    /// </summary>
+    public bool ClearSight(Vector2 a, Vector2 b)
+    {
+        Vector2 pa = a / T, pb = b / T;
+        int x = Mathf.FloorToInt(pa.X), y = Mathf.FloorToInt(pa.Y);
+        int ex = Mathf.FloorToInt(pb.X), ey = Mathf.FloorToInt(pb.Y);
+        Vector2 d = pb - pa;
+        int sx = d.X > 0 ? 1 : -1, sy = d.Y > 0 ? 1 : -1;
+        float tdx = d.X != 0 ? Mathf.Abs(1f / d.X) : float.MaxValue;
+        float tdy = d.Y != 0 ? Mathf.Abs(1f / d.Y) : float.MaxValue;
+        float tx = d.X != 0 ? ((sx > 0 ? x + 1 - pa.X : pa.X - x) * tdx) : float.MaxValue;
+        float ty = d.Y != 0 ? ((sy > 0 ? y + 1 - pa.Y : pa.Y - y) * tdy) : float.MaxValue;
+        int guard = Mathf.Abs(ex - x) + Mathf.Abs(ey - y) + 2;
+        while ((x != ex || y != ey) && guard-- > 0)
+        {
+            if (tx < ty) { x += sx; tx += tdx; } else { y += sy; ty += tdy; }
+            if ((x != ex || y != ey) && BlocksSight(x, y)) return false;
+        }
+        return true;
+    }
+
     /// <summary>İki dünya noktası arasında engel var mı (karo örneklemesiyle).</summary>
     public bool LineOfSight(Vector2 a, Vector2 b)
     {

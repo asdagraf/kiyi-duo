@@ -1,6 +1,6 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.12 · Persistent Zombie Population**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.13 · Zombie Intelligence**
 
 ## Proje Özeti
 
@@ -16,10 +16,17 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
 
+## v0.13 ile zombi zekâsı
+
+- **Durum makinesi (yalnız açık dünya):** Gezinme (evinin 4 karo çevresinde sakin yürüyüş ve bekleme), Araştırma (duyulan ya da son görülen konuma %75 hızla gider, varınca 3 sn bakınır, kimseyi bulamazsa gezinmeye döner, 25 sn içinde varamazsa vazgeçer), Takip (gördüğü askere tam hızla gider ve saldırır, hedef 1 sn görülmezse son görülen konumu araştırır). Arena dalga zombileri eski agresif takibi korur.
+- **Görüş:** Normal 11, Runner 13, Tank 9 karo; 140° koni, 10 Hz algı. 1,75 karo içindeki birim arkadan da fark edilir. Bina ve engeller ızgara DDA ışınıyla görüşü keser, su kesmez. Dışarıda asker varken sürülen ambulans görülürse izlenir ama sürücüye saldırılmaz.
+- **Ses:** Pompalı 20, piyade 24, keskin nişancı 30, el bombası 48, hareket eden ambulans motoru 10 karo (0,5 sn’de bir). Yarıçaptaki aktif ve seyrek zombiler ızgara sorgusuyla bulunur ve kaynağa doğru araştırmaya geçer; uyuyanlar etkilenmez.
+- **Geliştirici paneli:** Takip, araştırma ve gezinme sayıları ile son adımdaki ses sayısı.
+
 ## v0.12 ile kalıcı zombi nüfusu
 
 - **Coğrafi dağılım:** Nüfus tohumdan üretilir (seed 42: 8.993 zombi). Şehir merkezi ve hastane bölgesi en yoğun, banliyö ve köy orta, tarla, çayır ve orman seyrek. AVM, hastane, klinik, market ve terminal çevresi ek yoğunluk alır. Su ve bina/engel karoları dışlanır. Başlangıç ve ambulans çevresindeki 40 karo boş bırakılır. Tür karışımı %72 Normal, %20 Runner, %8 Tank (teknik varsayılan).
-- **Uzaklık katmanları:** Mangaya ve sürülen ambulansa 20 karodan yakın zombiler tam simülasyonda (en çok 160; 26 karoda çıkar). 48 karoya kadar olanlar seyrek gezinir (karar 5 Hz). Daha uzaktakiler uyur, işlem görmez. Konum ve can katmanlar arasında korunur.
+- **Uzaklık katmanları:** Mangaya ve sürülen ambulansa 20 karodan yakın zombiler tam simülasyonda (en çok 160; 26 karoda çıkar). 48 karoya kadar olanlar seyrek gezinir (karar 5 Hz) veya duydukları sese yürür. Daha uzaktakiler uyur, işlem görmez. Konum ve can katmanlar arasında korunur.
 - **Mekânsal ızgara:** Kayıtlar 16×16 karoluk kovalarda tutulur. Uyandırma yalnızca çevredeki kovaları tarar. Yalnızca görünüm alanındaki simüle edilen zombiler çizilir.
 - **HUD:** Üst bilgide kalan zombi, aktif zombi ve öldürülen sayısı. Tab/F1 paneli katman sayılarını ve adım süresini gösterir.
 
@@ -133,6 +140,10 @@ mkdir -p /tmp/redwood-shots
 godot-mono --path godot res://tests/CountyBenchmark.tscn -- --seed=42 --shots=/tmp/redwood-shots --gallery
 ```
 
+## v0.13 performansı
+
+En yoğun noktada, askerler ölümsüz ve ateş ederken 1.200 adım: adım ortalaması ~0,2 ms, p99 ~0,5 ms, en uzun <1 ms (160 aktif zombi, sürekli silah sesi). 60 Hz bütçesi 16,7 ms. [Ayrıntılar](HANDOFF.md)
+
 ## v0.12 performansı
 
 Windows 11, Godot 4.8 .NET: nüfus üretimi 39–45 ms. En yoğun noktada 1.200 adımlık yük testinde (askerler ölümsüz tutuldu, en çok 126 aktif ve ~370 seyrek zombi) adım ortalaması 0,12 ms, p99 0,22 ms, en uzun 0,77 ms. CountyBenchmark’ın beş senaryosu (manga başlangıçta, 1280×720, VSync kapalı) 120 FPS sınırında kaldı. [Ayrıntılar](HANDOFF.md)
@@ -146,7 +157,7 @@ Tohum 42 ile 2.346 bina, 37 yapı tipi ve 227.584 dekor kaydı üretildi. Apple 
 
 ## Geliştirme yol haritası
 
-v0.12 kalıcı zombi nüfusu uygulandı. Planlanan sıra v0.13 zombi zekâsı (görüş, ses, sürü) ve v0.14 seçim ve komuta sistemi. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
+v0.12 kalıcı nüfus ve v0.13 görüş/ses/durum makinesi uygulandı. Sürü davranışı açık. Sıradaki planlı sürüm v0.14 seçim ve komuta sistemi. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
 
 ## Proje Mimarisi (Dosya Haritası)
 
@@ -171,6 +182,7 @@ godot/
     ├── SoldierRole.cs      Asker rolleri (Piyade, Pompalı, Keskin Nişancı) ve silah profilleri
     ├── Waves.cs            Dalga yöneticisi, zombi tipleri ve dalgaya göre ölçeklenen istatistikler
     ├── ZombiePopulation.cs  Açık dünya kalıcı nüfusu: tohumlu üretim, mekânsal ızgara, uzaklık katmanları
+    ├── ZombieSenses.cs      Zombi görüşü, ses yayılımı ve Gezinme / Araştırma / Takip durum makinesi
     ├── HealStation.cs      Sürülebilir ambulans: hareket, sürücü ve mobil tedavi stoğu
     ├── SupplyCrate.cs      İkmal sandığı ve tipleri (Sağlık, Mühimmat)
     ├── Grenade.cs          Uçuştaki el bombası (parabolik yay, iniş zamanı)

@@ -1,6 +1,13 @@
 # Sürüm geçmişi
 
-## v0.12 · Persistent Zombie Population (`feat/v0.12-persistent-zombies`, yayımlanmadı)
+## v0.13 · Zombie Intelligence (`feat/v0.13-zombie-ai`, yayımlanmadı)
+
+- Açık dünya zombileri Gezinme, Araştırma ve Takip durumlarıyla davranıyor. Arena dalga zombileri değişmedi.
+- Tür bazlı görüş menzili, 140° koni, 1,75 karo yakın algı ve binaları hesaba katan ızgara DDA görüş hattı.
+- Silah (role göre), el bombası ve hareket eden ambulans motoru deterministik ses üretiyor; aktif ve seyrek zombiler kaynağı araştırıyor.
+- Geliştirici panelinde durum ve ses sayıları. Görüş, bina engeli, ses, vazgeçme ve determinizm testleri.
+
+## v0.12 · Persistent Zombie Population (PR #6 ile birleşti)
 
 - Redwood County’de tohumdan, bölge yoğunluğuna göre 5.000–10.000 kalıcı zombi üretiliyor. Su ve engeller dışlanıyor, başlangıç çevresi boş kalıyor. Ölen zombi kalıcı olarak siliniyor.
 - 16×16 karoluk mekânsal ızgara ve üç uzaklık katmanı: tam simülasyon (en çok 160), seyrek gezinme, uyku. Yalnızca görünüm alanındaki simüle edilen zombiler çiziliyor.

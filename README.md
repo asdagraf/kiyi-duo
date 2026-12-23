@@ -8,13 +8,22 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 
 **Redwood County** 1024×1024 karoluk bir keşif haritası. Dört asker ve bir ambulansla Westbrook çiftliğinde başlarsın. E ile bir asker sürücü olur, sağ tıkla ambulansı sürersin. Diğer üç asker yürüyerek hareket eder. Haritada tohumdan üretilen 5.000–10.000 kalıcı zombi yaşar. Ölen zombi geri gelmez, dalga yoktur. Dalga çatışması için 24×24 arenayı aç.
 
-- WASD veya orta tuşla kamerayı gezdir, Shift ile hızlan, tekerlekle yakınlaş. C mangaya döner, V ambulans takibini açar veya kapatır.
+- Ok tuşları, WASD (seçim yokken) veya orta tuşla kamerayı gezdir, Shift ile hızlan, tekerlekle yakınlaş. C mangaya döner, V ambulans takibini açar veya kapatır.
 - Tab veya F1 geliştirici panelini açar. X ve Z basıldığı anda konumlar arasında ileri / geri gezdirir. İmleci binanın üstüne getirerek türünü incele. H arayüzü gizler. N yeni bir tohumla oyunu sıfırlar.
 - Panel açıkken G dünya haritasını açar. Sol tık kamerayı, oyun akarken sağ tık tüm ekibi taşır ve bekleyen emirleri temizler. G veya Esc haritayı kapatır.
 
 [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
+
+## v0.14 ile taktik manga kontrolleri (`feat/v0.14-tactical-squad-controls`)
+
+- **Ateş kuralı (F):** Seçili askerler Serbest Ateş (varsayılan) ile Ateşi Tut arasında geçer. Ateşi Tut’taki asker zombiyi görse de ateş etmez, silah sesi çıkmaz ve mermi harcanmaz. Can çubuğunun solunda amber çarpılı çember görünür.
+- **Sınırlı mermi (açık dünya):** Piyade 90, pompalı 32, keskin nişancı 24 mermiyle başlar. Her atış 1 mermi (pompalının 5 saçması tek atış). Mermisi biten asker ateş etmez ve ses çıkarmaz; yanında kırmızı boş şarjör ve 0 görünür. Seçili askerlerin kalan mermisi hem HUD’da hem askerin yanında okunur. Açık dünyada ikmal yok. Arenada mermi sınırsız.
+- **Dur (S):** Seçili askerler yolunu ve biniş yürüyüşünü, seçili araçlar rotasını bırakır.
+- **Saldırarak ilerle (A + sol / sağ tık):** Seçili askerler hedefe yürür; Serbest Ateş’te ve mermisi varken ateş edebileceği bir zombi görünce durup çatışır, hedef kalmayınca yürüyüşe devam eder. Seçili araçlar aynı hedefe sürülür. Esc bekleyen A’yı iptal eder.
+- **Hızlı seçim:** Askere çift tık dışarıdaki tüm mangayı seçer. Alt + 1–4 seçimi kontrol grubuna yazar, F2–F5 grubu çağırır. Araca binmiş grup üyesinin yerine aracı seçilir.
+- **Tuş çakışması:** Seçim varken A ve S emir tuşudur ve kamerayı kaydırmaz; kamera ok tuşları, orta tık ve Ctrl + sol sürüklemeyle kayar. Seçim yokken WASD eskisi gibi çalışır.
 
 ## Jeep ve ambulans mekanikleri (`feat/jeep-and-ambulance-mechanics`)
 
@@ -80,9 +89,14 @@ Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapıl
 | Sol tık | Askeri veya içinde asker olan aracı (ambulans, Jeep) seç; boş yere tık seçimi temizler (Shift ile ekle / çıkar) |
 | Sol tık sürükle | Kutu seçimi: dikdörtgendeki askerler ve mürettebatlı araçlar seçilir |
 | Sağ tık | Yalnızca seçili birimleri yönlendir. Tek asker tam noktaya, birden fazla asker hedef çevresinde 2×2 dizilime gider. Seçili araçlar sürülür (basılı tutup sürükleyebilirsin) |
+| F | Seçili askerlerde Serbest Ateş / Ateşi Tut |
+| S | Seçili askerleri ve araçları durdur |
+| A + sol / sağ tık | Saldırarak ilerle (Esc iptal) |
+| Askere çift sol tık | Dışarıdaki tüm mangayı seç |
+| Alt + 1–4 / F2–F5 | Kontrol grubunu ata / çağır |
 | E | Açık dünya: seçili askerler en yakın boş koltuğa biner, seçili araç boşalır. Arena: ambulansa bin / in |
 | Q | İmlecin olduğu yere el bombası at |
-| WASD / Ok tuşları / Orta tık sürükle / Ctrl + sol tık sürükle | Kamerayı kaydır (Ctrl basılıyken kutu seçimi başlamaz) |
+| Ok tuşları / WASD (seçim yokken) / Orta tık sürükle / Ctrl + sol tık sürükle | Kamerayı kaydır (Ctrl basılıyken kutu seçimi başlamaz; seçim varken A ve S emirdir) |
 | Fare tekerleği | Yakınlaştır / uzaklaştır (açık dünya 0,18×–2,6×, arena 0,5×–2×) |
 | M | Sesi aç / kapat |
 | Space | Taktiksel duraklatma / devam |
@@ -166,7 +180,7 @@ Tohum 42 ile 2.346 bina, 37 yapı tipi ve 227.584 dekor kaydı üretildi. Apple 
 
 ## Geliştirme yol haritası
 
-v0.12 kalıcı nüfus ve v0.13 görüş/ses/durum makinesi uygulandı. Sürü davranışı açık. Sıradaki planlı sürüm v0.14 seçim ve komuta sistemi. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
+v0.12 kalıcı nüfus ve v0.13 görüş/ses/durum makinesi uygulandı. Sürü davranışı açık. v0.14 taktik manga kontrolleri bu dalda uygulanıyor. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
 
 ## Proje Mimarisi (Dosya Haritası)
 

@@ -220,7 +220,7 @@ public sealed partial class Battle
     /// Seçili askerlere hareket emri. Tek asker tam tıklanan noktaya gider; birden fazla asker 2×2 slotlara en kısa
     /// toplam mesafeyle dağılır (üst üste binmez). Ambulansa yürüyen asker ve sürücü (Soldiers'ta değil) katılmaz.
     /// </summary>
-    public bool CommandUnits(IReadOnlyCollection<int> ids, Vector2 w)
+    public bool CommandUnits(IReadOnlyCollection<int> ids, Vector2 w, bool attack = false)
     {
         var group = new List<Soldier>();
         foreach (var s in Soldiers)
@@ -236,10 +236,41 @@ public sealed partial class Battle
             foreach (var s in group) any |= RouteSoldier(s, cell, SlotTarget(final, s.SlotOffset));
         }
         if (!any) return false;
+        foreach (var s in group) s.AttackMove = attack && s.Waypoints.Count > 0;
         _dragging = false;
         _formationSet = true;
         _destPoint = final;
         return true;
+    }
+
+    /// <summary>Dur: askerler yolunu (ve biniş yürüyüşünü) bırakır, araçlar rotasını siler. Ateş kuralı değişmez.</summary>
+    public void StopUnits(IReadOnlyCollection<int> soldierIds, IReadOnlyCollection<int> vehicleIds)
+    {
+        foreach (var s in Soldiers)
+        {
+            if (!Contains(soldierIds, s.Id)) continue;
+            s.Waypoints.Clear();
+            s.AttackMove = false;
+            s.BoardTarget = null;
+        }
+        foreach (int id in vehicleIds)
+            if (id >= 0 && id < Vehicles.Count) Vehicles[id].Stop();
+        if (soldierIds.Count > 0) _dragging = false;
+    }
+
+    public void SetStance(IReadOnlyCollection<int> soldierIds, FireStance stance)
+    {
+        foreach (var s in Soldiers) if (Contains(soldierIds, s.Id)) s.Stance = stance;
+        foreach (var v in Vehicles)
+            foreach (var c in v.Crew) if (Contains(soldierIds, c.Id)) c.Stance = stance;
+    }
+
+    /// <summary>Açık dünya: her askere rolüne göre sınırlı mermi verir (arenada mermi sınırsız kalır).</summary>
+    public void UseLimitedAmmo()
+    {
+        foreach (var s in Soldiers) s.Ammo = RoleStats.StartAmmo(s.Role);
+        foreach (var v in Vehicles)
+            foreach (var c in v.Crew) c.Ammo = RoleStats.StartAmmo(c.Role);
     }
 
     private static bool Contains(IReadOnlyCollection<int> ids, int id)
@@ -308,6 +339,7 @@ public sealed partial class Battle
     /// </summary>
     private bool RouteSoldier(Soldier s, Vector2I destCell, Vector2 finalPoint)
     {
+        s.AttackMove = false;   // her yeni yol düz yürüyüştür; CommandUnits(attack) bayrağı sonra koyar
         List<Vector2I> path = Map.FindPath(Map.WalkableCellOf(s.Position), destCell);
         if (path.Count == 0) return false;
         s.Waypoints.Clear();
@@ -601,7 +633,10 @@ public sealed partial class Battle
 
         foreach (var s in Soldiers)
         {
-            s.FollowWaypoints(SoldierSpeed, dt);
+            // Saldırarak ilerle: ateş edebileceği hedef varken yürümez; yol bitince bayrak düşer
+            bool engaged = s.AttackMove && s.CanFire && PickTarget(s, s.Weapon) != null;
+            if (!engaged) s.FollowWaypoints(SoldierSpeed, dt);
+            if (s.Waypoints.Count == 0) s.AttackMove = false;
             if (s.HitFlash > 0) s.HitFlash = Mathf.Max(0, s.HitFlash - dt);
             if (s.FlashGap > 0) s.FlashGap = Mathf.Max(0, s.FlashGap - dt);
         }
@@ -798,12 +833,13 @@ public sealed partial class Battle
         foreach (var s in Soldiers)
         {
             s.FireCooldown = Mathf.Max(0f, s.FireCooldown - dt * rate);
-            if (!s.Alive || s.FireCooldown > 0f) continue;
+            if (!s.Alive || s.FireCooldown > 0f || !s.CanFire) continue;
             RoleStats w = s.Weapon;
             Zombie? target = PickTarget(s, w);
             if (target == null) continue;
 
             s.FireCooldown = w.Interval;
+            if (s.Ammo > 0) s.Ammo--;
             Vector2 aim = (target.Position - s.Position).Normalized();
             s.Facing = Mathf.Atan2(aim.Y, aim.X);
             Events.Add(new BattleEvent(BattleEventKind.Shot, s.Position, aim, (float)s.Role));

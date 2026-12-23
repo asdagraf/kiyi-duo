@@ -66,6 +66,14 @@ public sealed class Soldier : Unit
     public float BoardRepath;
     /// <summary>İçinde bulunduğu araç; dışarıdaysa null.</summary>
     public Vehicle? Riding;
+    public FireStance Stance = FireStance.FireAtWill;
+    /// <summary>Kalan mermi; -1 sınırsız (arena). 0 olan asker ateş etmez ve ses çıkarmaz.</summary>
+    public int Ammo = -1;
+    public bool LimitedAmmo => Ammo >= 0;
+    /// <summary>Saldırarak ilerle: yolda ateş edebileceği hedef varsa durup çatışır, temizlenince yürümeye devam eder.</summary>
+    public bool AttackMove;
+    /// <summary>Ateş edebilir mi (Serbest Ateş ve mermisi var).</summary>
+    public bool CanFire => Stance == FireStance.FireAtWill && Ammo != 0;
 
     public Soldier(int id, Vector2 position, Vector2 slotOffset, float maxHp, SoldierRole role) : base(position, maxHp)
     {

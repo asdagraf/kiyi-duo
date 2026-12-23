@@ -98,6 +98,11 @@ public partial class Main : Node2D
     internal Battle CurrentBattle => _battle;
     private System.Func<bool> _step = null!;
     private Vector2? _grenadeOrder;
+    private bool _attackArmed;                 // A basıldı: sıradaki sol / sağ tık saldırarak ilerle hedefidir
+    private Vector2? _attackMarker;
+    private float _attackMarkerLeft;
+    private static readonly Color AttackColor = new(0.92f, 0.36f, 0.28f);
+    private static readonly Color HoldColor = new(0.96f, 0.78f, 0.30f);
     private bool _restarting;
     private bool _closing;
     private float _clock;
@@ -156,12 +161,15 @@ public partial class Main : Node2D
         if (OpenWorld)
         {
             var jeep = _battle.AddJeep(JeepCell(_map, start, heal));
+            _battle.UseLimitedAmmo();
             ulong begin = Time.GetTicksUsec();
             var population = ZombiePopulation.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal), jeep.Position });
             _battle.AttachPopulation(population);
             GD.Print($"Kalıcı nüfus: {population.Count} zombi, üretim {(Time.GetTicksUsec() - begin) / 1000}ms");
         }
         _selection.SelectAll(_battle);
+        // Seçim varken A ve S emir tuşudur (saldırarak ilerle / dur); kamera ok tuşlarıyla kayar
+        _camera.CommandKeys = () => _selection.Any;
         _fx = new Effects(seed ^ 0x257E);
         _audio.SetSeed(seed ^ 0x53A1);
         _step = Step;
@@ -377,12 +385,29 @@ public partial class Main : Node2D
                     GetTree().ReloadCurrentScene();
                     return;
                 case Key.M: _audio.ToggleMute(); break;
+                case Key.Escape when _attackArmed: _attackArmed = false; break;
                 case Key.Escape:
                 case Key.P:
                     EndPointerOrders();
                     _time.ToggleMenu();
                     break;
                 case Key.Space: ToggleTactical(); break;
+                case Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4 when key.AltPressed:
+                    _selection.AssignGroup((int)(key.PhysicalKeycode - Key.Key1));
+                    break;
+                case Key.F2 or Key.F3 or Key.F4 or Key.F5:
+                    _selection.RecallGroup(_battle, (int)(key.PhysicalKeycode - Key.F2));
+                    break;
+                case Key.F when _time.CanOrder && _selection.SelectedSoldierIds.Count > 0:
+                    _battle.Queue(BattleOrder.SetStance(_selection.SelectedSoldierIds, NextStance()));
+                    break;
+                case Key.S when _time.CanOrder && _selection.Any:
+                    _pointer.Finish(_battle, _time.TacticalPause);
+                    _battle.Queue(BattleOrder.Stop(_selection.SelectedSoldierIds, _selection.SelectedVehicleIds));
+                    break;
+                case Key.A when _time.CanOrder && _selection.Any:
+                    _attackArmed = true;
+                    break;
                 case Key.Key1: _time.SetSpeed(1); break;
                 case Key.Key2: _time.SetSpeed(2); break;
                 case Key.Key3: _time.SetSpeed(4); break;
@@ -409,6 +434,21 @@ public partial class Main : Node2D
             return;
         }
         if (!_time.CanOrder) return;
+        if (_attackArmed && mouse.ButtonIndex is MouseButton.Left or MouseButton.Right)
+        {
+            _attackArmed = false;
+            Vector2 at = WorldAt(mouse.Position);
+            if (_map.InsideMap(at)) IssueAttackMove(_map.ClampToMap(at));
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (mouse.ButtonIndex == MouseButton.Left && mouse.DoubleClick && _selection.DoubleClick(_battle, CanvasAt(mouse.Position), SoldierFeet))
+        {
+            // Askere çift tık: dışarıdaki tüm manga seçilir; bırakma yeni bir tık sayılmaz
+            _leftDown = false;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (mouse.ButtonIndex == MouseButton.Left)
         {
             // Seçim değişikliği verilmiş emirleri etkilemez; açık kalan sağ sürükleme burada kapanır
@@ -425,6 +465,24 @@ public partial class Main : Node2D
         if (!_map.InsideMap(w)) return;
         if (_pointer.Begin(_battle, _map.ClampToMap(w), _time.TacticalPause, _selection)) _markerTime = 0f;
         GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>Seçili askerlerin hepsi Ateşi Tut'taysa Serbest Ateş'e, değilse Ateşi Tut'a geçilir.</summary>
+    private FireStance NextStance()
+    {
+        foreach (int id in _selection.SelectedSoldierIds)
+            if (_battle.SoldierById(id) is { Stance: FireStance.FireAtWill }) return FireStance.HoldFire;
+        return FireStance.FireAtWill;
+    }
+
+    /// <summary>A + tık: seçili askerler saldırarak ilerler, seçili araçlar aynı hedefe sürülür.</summary>
+    private void IssueAttackMove(Vector2 target)
+    {
+        _pointer.Finish(_battle, _time.TacticalPause);
+        if (_selection.SelectedSoldierIds.Count > 0) _battle.Queue(BattleOrder.AttackMove(_selection.SelectedSoldierIds, target));
+        if (_selection.VehicleSelected) _battle.Queue(BattleOrder.DriveVehicles(_selection.SelectedVehicleIds, target));
+        _attackMarker = target;
+        _attackMarkerLeft = 1f;
     }
 
     public override void _Notification(int what)
@@ -461,6 +519,7 @@ public partial class Main : Node2D
             _fx.Update(dt);
             _clock += dt;
             if (_markerTime < 1f) _markerTime += dt;
+            if (_attackMarkerLeft > 0f && (_attackMarkerLeft -= dt) <= 0f) _attackMarker = null;
         }
         _selection.Prune(_battle);
         if (_follow) _camera.Position = Iso(VehiclePosition);
@@ -499,16 +558,16 @@ public partial class Main : Node2D
         WaveDirector waves = _battle.Waves;
         string threat = waves.InBreather ? $"{waves.BreatherLeft:0.0} sn sonra" : $"{_battle.ZombiesRemaining} zombi";
         _info.Text = $"DALGA {waves.Wave:00}    {threat}     /     Manga {_battle.SoldierCount}/4     /     Öldürülen {_battle.Kills}";
-        _supplies.Text = $"Tedavi {_battle.Heal.Stock:0} HP    ·    {AmbulanceStatus()}    ·    {GrenadeInfo()}{OverdriveInfo()}";
-        _keys.Text = $"Sol tık / sürükle  Seç ({SelectionInfo()})     Sağ tık  Git / Sür     E  Bin / İn     Q  Bomba     Space  Taktik     1–4  Hız     Esc  Menü\n" +
-                     $"WASD / Orta tık / Ctrl + sol sürükle  Kamera     Tekerlek  Zoom {_camera.Zoom.X:0.00}×     M  Ses {(_audio.Muted ? "kapalı" : "açık")}     R  Yeniden başlat";
+        _supplies.Text = $"Tedavi {_battle.Heal.Stock:0} HP    ·    {AmbulanceStatus()}    ·    {GrenadeInfo()}{OverdriveInfo()}{SquadOrdersInfo()}";
+        _keys.Text = $"Sol tık / sürükle  Seç ({SelectionInfo()})     Sağ tık  Git / Sür     A + tık  Saldırarak ilerle     S  Dur     F  Ateş kuralı     E  Bin / İn     Q  Bomba     Space  Taktik     1–4  Hız     Esc  Menü\n" +
+                     $"Ok tuşları / WASD (seçim yokken) / Orta tık / Ctrl + sol sürükle  Kamera     Tekerlek  Zoom {_camera.Zoom.X:0.00}×     M  Ses {(_audio.Muted ? "kapalı" : "açık")}     R  Yeniden başlat";
         if (OpenWorld)
         {
             var pop = _battle.Population;
             _info.Text = $"REDWOOD COUNTY     /     Manga {_battle.SoldierCount}/4     /     Zombi {_battle.ZombiesRemaining:N0}     /     " +
                          $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}";
-            _keys.Text = $"Sol tık / sürükle  Seç ({SelectionInfo()})    Sağ tık  Git / Sür    E  Bin / İn    V  Araç takibi    C  Manga    Space  Taktik    Esc  Menü\n" +
-                $"WASD / Ctrl + sol sürükle  Kamera    Shift  Hızlı    Tekerlek  Zoom {_camera.Zoom.X:0.00}×    1–4  Hız    Tab  Geliştirici";
+            _keys.Text = $"Sol tık  Seç ({SelectionInfo()})   Çift tık  Manga   Sağ tık  Git   A+tık  Saldırarak ilerle   S  Dur   F  Ateş kuralı   E  Bin / İn   Alt+1–4 / F2–F5  Grup\n" +
+                $"Oklar / WASD (seçimsiz) / Ctrl+sürükle  Kamera   Tekerlek  Zoom {_camera.Zoom.X:0.00}×   V  Araç takibi   C  Manga   Space  Taktik   1–4  Hız   Tab  Geliştirici   Esc  Menü";
         }
         _timeHud.Refresh(_time, _battle);
         _pausePanel.Visible = _time.MenuOpen;
@@ -536,6 +595,23 @@ public partial class Main : Node2D
         foreach (var v in _battle.Vehicles)
             if (_selection.IsSelected(v)) units += units.Length > 0 ? $" + {v.Name.ToLowerInvariant()}" : v.Name.ToLowerInvariant();
         return units;
+    }
+
+    /// <summary>Seçili askerlerin ateş kuralı ve kalan mermisi (P piyade, Pm pompalı, KN keskin nişancı); A bekliyorsa uyarı.</summary>
+    private string SquadOrdersInfo()
+    {
+        var parts = new List<string>();
+        bool hold = false;
+        foreach (int id in _selection.SelectedSoldierIds)
+        {
+            if (_battle.SoldierById(id) is not Soldier s) continue;
+            hold |= s.Stance == FireStance.HoldFire;
+            if (s.LimitedAmmo) parts.Add($"{RoleStats.Short(s.Role)} {s.Ammo}");
+        }
+        string text = parts.Count > 0 ? $"  ·  Mermi {string.Join(" ", parts)}" : "";
+        if (_selection.SelectedSoldierIds.Count > 0) text += hold ? "  ·  Ateşi Tut" : "  ·  Serbest Ateş";
+        if (_attackArmed) text += "  ·  A: hedef seç";
+        return text;
     }
 
     private string GrenadeInfo() =>
@@ -615,6 +691,14 @@ public partial class Main : Node2D
         DrawCrateIndicators(px);
         if (_pointer.MoveTarget is Vector2 move) DrawIsoEllipse(Iso(move), 16f, PathColor, false, 2 * px);
         if (_pointer.DriveTarget is Vector2 drive) DrawIsoEllipse(Iso(drive), 22f, AmmoGold, false, 2 * px);
+        if (_attackMarker is Vector2 atk)
+        {
+            Vector2 c = Iso(atk);
+            float a = Mathf.Clamp(_attackMarkerLeft, 0f, 1f);
+            DrawIsoEllipse(c, 18f, AttackColor with { A = a }, false, 2 * px);
+            DrawLine(c + new Vector2(-7, -4), c + new Vector2(7, 4), AttackColor with { A = a }, 2f * px);
+            DrawLine(c + new Vector2(-7, 4), c + new Vector2(7, -4), AttackColor with { A = a }, 2f * px);
+        }
         if (_grenadeOrder is Vector2 aim && _battle.PreviewGrenade(aim) is Vector2 landing)
             DrawIsoEllipse(Iso(landing), Battle.GrenadeRadius, GrenadeWarn, false, 2 * px);
         DrawSelectionBox(px);
@@ -1231,6 +1315,34 @@ public partial class Main : Node2D
         float f = s.Hp / s.MaxHp;
         DrawRect(new Rect2(p.X - 11f, p.Y - 44f, 22f, 4f), new Color(0.08f, 0.08f, 0.06f, 0.8f));
         DrawRect(new Rect2(p.X - 10f, p.Y - 43f, 20f * Mathf.Clamp(f, 0f, 1f), 2f), f > 0.4f ? HpGood : HpLow);
+        DrawSoldierStatus(s, p);
+    }
+
+    /// <summary>
+    /// Can çubuğunun solunda Ateşi Tut işareti (amber çember ve çapraz), sağında mermi: seçiliyken kalan sayı,
+    /// mermisi bitince her zaman boş şarjör ve kırmızı 0.
+    /// </summary>
+    private void DrawSoldierStatus(Soldier s, Vector2 p)
+    {
+        if (s.Stance == FireStance.HoldFire)
+        {
+            Vector2 c = new(p.X - 17f, p.Y - 42f);
+            DrawCircle(c, 5f, new Color(0.08f, 0.08f, 0.06f, 0.85f));
+            DrawArc(c, 4.2f, 0f, Mathf.Tau, 16, HoldColor, 1.4f);
+            DrawLine(c + new Vector2(-3f, -3f), c + new Vector2(3f, 3f), HoldColor, 1.4f);
+        }
+        if (!s.LimitedAmmo) return;
+        Font font = ThemeDB.FallbackFont;
+        if (s.Ammo == 0)
+        {
+            var mag = new Rect2(p.X + 13f, p.Y - 48f, 5f, 9f);
+            DrawRect(mag, new Color(0.08f, 0.08f, 0.06f, 0.85f));
+            DrawRect(mag, AttackColor, false, 1.2f);
+            DrawString(font, new Vector2(p.X + 20f, p.Y - 39.5f), "0", HorizontalAlignment.Left, -1, 11, AttackColor);
+        }
+        else if (_selection.IsSelected(s))
+            DrawString(font, new Vector2(p.X + 13f, p.Y - 39.5f), s.Ammo.ToString(), HorizontalAlignment.Left, -1, 10,
+                s.Ammo <= RoleStats.StartAmmo(s.Role) / 5 ? HoldColor : new Color(0.92f, 0.90f, 0.80f));
     }
 
     private void DrawZombie(Zombie z)

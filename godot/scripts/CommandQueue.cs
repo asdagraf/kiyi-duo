@@ -4,13 +4,22 @@ using Godot;
 
 namespace AshesOfOrder;
 
-public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits, Board }
+public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits, Board, Stop, AttackMove, SetStance }
 
 // Hedef komut verildiği anda dünya koordinatına çevrilir. Kamera daha sonra kayabilir.
 // MoveUnits, emir anındaki seçili asker kimliklerinin kopyasını taşır: tekrar oynatmada seçim durumuna bağlı kalmaz.
 // Vehicles: Drive/Steer/Board için araç kimlikleri (Battle.Vehicles sırası); Drive/Steer'de null ise ambulans.
-public readonly record struct BattleOrder(OrderKind Kind, Vector2 Target = default, int[]? Units = null, int[]? Vehicles = null)
+// Value: SetStance için FireStance değeri.
+public readonly record struct BattleOrder(OrderKind Kind, Vector2 Target = default, int[]? Units = null, int[]? Vehicles = null, int Value = 0)
 {
+    /// <summary>S: seçili askerler ve araçlar mevcut hareketini bırakıp yerinde durur.</summary>
+    public static BattleOrder Stop(IEnumerable<int> soldiers, IEnumerable<int> vehicles) =>
+        new(OrderKind.Stop, default, [.. soldiers], [.. vehicles]);
+    /// <summary>A + tık: seçili askerler hedefe yürür, ateş edebilecekleri hedef varken durup çatışır.</summary>
+    public static BattleOrder AttackMove(IEnumerable<int> soldiers, Vector2 target) =>
+        new(OrderKind.AttackMove, target, [.. soldiers]);
+    public static BattleOrder SetStance(IEnumerable<int> soldiers, FireStance stance) =>
+        new(OrderKind.SetStance, default, [.. soldiers], null, (int)stance);
     public static BattleOrder MoveUnits(IEnumerable<int> ids, Vector2 target) =>
         new(OrderKind.MoveUnits, target, [.. ids]);
     public static BattleOrder DriveVehicles(IEnumerable<int> vehicles, Vector2 target, bool steer = false) =>
@@ -46,6 +55,9 @@ public sealed class CommandQueue
                 case OrderKind.Board: battle.BoardUnits(order.Units ?? [], order.Vehicles ?? []); break;
                 case OrderKind.Grenade: battle.ThrowGrenade(order.Target); break;
                 case OrderKind.MoveUnits: battle.CommandUnits(order.Units ?? [], order.Target); break;
+                case OrderKind.Stop: battle.StopUnits(order.Units ?? [], order.Vehicles ?? []); break;
+                case OrderKind.AttackMove: battle.CommandUnits(order.Units ?? [], order.Target, attack: true); break;
+                case OrderKind.SetStance: battle.SetStance(order.Units ?? [], (FireStance)order.Value); break;
                 default: throw new ArgumentOutOfRangeException(nameof(order));
             }
         }

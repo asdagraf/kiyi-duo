@@ -231,6 +231,58 @@ public partial class WorldTests : Node
             Check(route > 0 && !game2.Selection.IsSelected(jeep) && game2.Selection.SelectedSoldierIds.Count == 1
                   && jeep.Waypoints.Count > 0 && jeep.Waypoints[^1] == last && jeep.CurrentSpeed > 100f, "jeep kept its order after selection change");
         }
+
+        // v0.14 gerçek tuş olaylarıyla: açık dünya mermisi, F ateş kuralı, S dur, A + sağ tık, Alt+1 / F2, çift tık
+        {
+            var g = (Main)tree.CurrentScene!;
+            var b3 = g.CurrentBattle;
+            var everyone = b3.Soldiers.Concat(b3.Vehicles.SelectMany(v => v.Crew)).OrderBy(x => x.Id).ToList();
+            Check(everyone.Select(x => x.Ammo).SequenceEqual(new[] { 90, 90, 32, 24 }), "open world ammo");
+            async System.Threading.Tasks.Task KeyTap(Key key, bool alt = false)
+            {
+                // Input üzerinden: tuş birkaç kare basılı kalır, kamera yoklaması da görür
+                Input.ParseInputEvent(new InputEventKey { Pressed = true, PhysicalKeycode = key, Keycode = key, AltPressed = alt });
+                for (int k = 0; k < 3; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                Input.ParseInputEvent(new InputEventKey { Pressed = false, PhysicalKeycode = key, Keycode = key, AltPressed = alt });
+                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            }
+            async System.Threading.Tasks.Task Tap(MouseButton button, Vector2 at, bool doubleClick = false, bool release = true)
+            {
+                Vector2 screen = g.GetCanvasTransform() * IsoMath.Iso(at);
+                using (var down = new InputEventMouseButton { Pressed = true, ButtonIndex = button, Position = screen, DoubleClick = doubleClick })
+                    tree.Root.PushInput(down, true);
+                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                if (!release) return;
+                using (var up = new InputEventMouseButton { Pressed = false, ButtonIndex = button, Position = screen })
+                    tree.Root.PushInput(up, true);
+                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            }
+            var outside = b3.Soldiers.Where(x => x.Alive).ToList();
+            Check(outside.Count >= 2, "outside soldiers");
+            g.Camera.Position = IsoMath.Iso(outside[0].Position);
+            await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            await Tap(MouseButton.Left, outside[0].Position);
+            await Tap(MouseButton.Left, outside[0].Position, doubleClick: true, release: false);
+            Check(g.Selection.SelectedSoldierIds.Count == outside.Count, "double click selects squad");
+            Vector2 cam = g.Camera.Position;
+            await KeyTap(Godot.Key.F);
+            Check(outside.All(x => x.Stance == FireStance.HoldFire), "F hold fire");
+            await KeyTap(Godot.Key.Key1, alt: true);
+            await Tap(MouseButton.Left, outside[0].Position + new Vector2(2.5f * T, -2.5f * T));
+            Check(!g.Selection.Any, "selection cleared");
+            await KeyTap(Godot.Key.F2);
+            Check(g.Selection.SelectedSoldierIds.Count == outside.Count && g.Clock.Speed == 1, "F2 recalls group without changing speed");
+            Vector2 goal = outside[0].Position + new Vector2(0, 6 * T);
+            await KeyTap(Godot.Key.A);
+            await Tap(MouseButton.Right, goal);
+            for (int k = 0; k < 4; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            Check(outside.All(x => x.AttackMove && x.Waypoints.Count > 0), "A + right click attack-move");
+            await KeyTap(Godot.Key.S);
+            for (int k = 0; k < 3; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            Check(outside.All(x => x.Waypoints.Count == 0 && !x.AttackMove) && g.Camera.Position.DistanceTo(cam) < 1f, "S stop without camera pan");
+            await KeyTap(Godot.Key.F);
+            Check(outside.All(x => x.Stance == FireStance.FireAtWill), "F fire at will");
+        }
         GD.Print("PASS County scene, atlas, pause, teleport, seed reload");
     }
 

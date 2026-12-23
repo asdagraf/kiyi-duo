@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.IO;
@@ -50,6 +51,12 @@ public partial class SimulationTests : Node
         Run("ambulance crew healing", CrewHealing);
         Run("jeep selection and drive replay", JeepDrive);
         Run("vehicle orders survive selection changes", VehicleOrderPersists);
+        Run("hold fire is silent", HoldFire);
+        Run("limited ammo", LimitedAmmo);
+        Run("stop order", StopOrder);
+        Run("attack move", AttackMove);
+        Run("squad command replay", () => Check(TacticalTrace().SequenceEqual(TacticalTrace()), "tactical replay"));
+        Run("double click and control groups", SelectionShortcuts);
         try
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -134,6 +141,7 @@ public partial class SimulationTests : Node
         foreach (var s in b.Soldiers)
         {
             Body(s); w.Write((int)s.Role); Point(s.SlotOffset); w.Write(s.FireCooldown); w.Write(s.BoardTarget?.Index ?? -1);
+            w.Write((int)s.Stance); w.Write(s.Ammo); w.Write(s.AttackMove);
         }
         w.Write(b.Zombies.Count);
         foreach (var z in b.Zombies)
@@ -449,6 +457,175 @@ public partial class SimulationTests : Node
         mouse.Release(b, MouseButton.Right, false);
         for (int t = 0; t < 600 && (jeep.Waypoints.Count > 0 || b.Heal.Waypoints.Count > 0); t++) b.Step();
         Check(jeep.Position.DistanceTo(jeepGoal) < 1f && b.Heal.Position.DistanceTo(vanGoal) < 1f, "vehicles reached their goals");
+    }
+
+    // ---------- v0.14: ateş kuralı, mermi, dur, saldırarak ilerle, hızlı seçim ----------
+
+    private static int[] Ids(Battle b) => [.. b.Soldiers.Select(s => s.Id)];
+
+    /// <summary>Yalnızca verilen zombi kalsın (arena dalgası testi bozmasın).</summary>
+    private static void Isolate(Battle b, Zombie z) => b.Zombies.RemoveAll(x => x != z);
+
+    private static Soldier? Shooter(Battle b, BattleEvent e) =>
+        e.Kind == BattleEventKind.Shot ? b.Soldiers.Find(s => s.Position == e.Position) : null;
+
+    private void HoldFire()
+    {
+        var b = NewBattle();
+        var z = AddZombie(b, b.SquadCenter() + new Vector2(3.5f * T, 0));
+        z.Hp = 1e6f;
+        b.Queue(BattleOrder.SetStance(Ids(b), FireStance.HoldFire));
+        int shots = 0, noise = 0;
+        for (int t = 0; t < 120; t++)
+        {
+            b.Step();
+            Isolate(b, z);
+            shots += b.Events.Count(e => e.Kind == BattleEventKind.Shot);
+            noise += b.Noises.Count(n => n.Kind is NoiseKind.Rifle or NoiseKind.Shotgun or NoiseKind.Sniper);
+        }
+        Check(b.Soldiers.All(s => s.Stance == FireStance.HoldFire) && shots == 0 && noise == 0 && z.Hp == 1e6f, "hold fire shot");
+
+        b.Queue(BattleOrder.SetStance(new[] { 2 }, FireStance.FireAtWill));
+        var shooters = new HashSet<int>();
+        for (int t = 0; t < 180; t++)
+        {
+            b.Step();
+            Isolate(b, z);
+            foreach (var e in b.Events) if (Shooter(b, e) is Soldier s) shooters.Add(s.Id);
+            noise += b.Noises.Count(n => n.Kind is NoiseKind.Rifle or NoiseKind.Sniper);
+        }
+        Check(shooters.SetEquals(new[] { 2 }) && noise == 0 && z.Hp < 1e6f, "only fire-at-will soldier shoots");
+    }
+
+    private void LimitedAmmo()
+    {
+        var arena = NewBattle();
+        Check(arena.Soldiers.All(s => s.Ammo == -1 && s.CanFire), "arena ammo must stay unlimited");
+
+        var b = NewBattle();
+        b.UseLimitedAmmo();
+        Check(b.Soldiers.Select(s => s.Ammo).SequenceEqual(new[] { 90, 90, 32, 24 }), "start ammo");
+        var z = AddZombie(b, b.SquadCenter() + new Vector2(2.5f * T, 0));
+        z.Hp = 1e6f;
+        b.Queue(BattleOrder.SetStance(new[] { 0, 1, 3 }, FireStance.HoldFire));   // yalnızca pompalı ateş eder
+        Soldier gun = b.Soldiers[2];
+        gun.Ammo = 3;
+        int shots = 0, noisesAfterEmpty = 0;
+        for (int t = 0; t < 600; t++)
+        {
+            bool empty = gun.Ammo == 0;
+            b.Step();
+            Isolate(b, z);
+            int now = b.Events.Count(e => e.Kind == BattleEventKind.Shot);
+            shots += now;
+            if (empty) noisesAfterEmpty += now + b.Noises.Count(n => n.Kind == NoiseKind.Shotgun);
+        }
+        Check(shots == 3 && gun.Ammo == 0 && !gun.CanFire && noisesAfterEmpty == 0, $"ammo stop shots={shots} ammo={gun.Ammo}");
+        Check(b.Soldiers.Where(s => s != gun).All(s => s.Ammo == RoleStats.StartAmmo(s.Role)), "held soldiers spent ammo");
+
+        // Arena dalgası sınırsız mermiyle aynı akışı izler
+        var a = NewBattle();
+        for (int t = 0; t < 1800; t++) a.Step();
+        Check(a.Soldiers.All(s => s.Ammo == -1) && a.Kills > 0, "arena wave");
+    }
+
+    private void StopOrder()
+    {
+        var b = NewBattle();
+        b.Embark(b.Soldiers[3], b.Heal);
+        Vector2 far = b.SquadCenter() + new Vector2(-6 * T, 0);
+        b.Queue(BattleOrder.MoveUnits(new[] { 0, 1, 2 }, far));
+        b.Queue(new(OrderKind.Drive, b.Heal.Position + new Vector2(-6 * T, 2 * T)));
+        for (int t = 0; t < 20; t++) b.Step();
+        Check(b.Soldiers.All(s => s.Waypoints.Count > 0) && b.Heal.Waypoints.Count > 0, "orders running");
+        b.Queue(BattleOrder.Stop(new[] { 0, 1 }, new[] { b.Heal.Index }));
+        b.Step();
+        Vector2 p0 = b.Soldiers[0].Position, van = b.Heal.Position;
+        for (int t = 0; t < 30; t++) b.Step();
+        Check(b.Soldiers[0].Waypoints.Count == 0 && b.Soldiers[1].Waypoints.Count == 0 && b.Soldiers[0].Position.DistanceTo(p0) < 8f,
+            "stopped soldiers moved");   // yalnızca ayrışma itmesi (30 adım yürüyüş ~60 birim olurdu)
+        Check(b.Heal.Waypoints.Count == 0 && b.Heal.Position.DistanceTo(van) < 0.01f && !b.Heal.Moving, "stopped vehicle moved");
+        Check(b.Soldiers[2].Waypoints.Count > 0 || b.Soldiers[2].Position.DistanceTo(far) < 2 * T, "unselected soldier stopped");
+    }
+
+    private void AttackMove()
+    {
+        // Düz yürüyüş: zombi menzildeyken de yürür. Saldırarak ilerle: durup çatışır, temizlenince devam eder.
+        float Moved(bool attack, FireStance stance, int ammo, out Battle b, out Zombie z)
+        {
+            b = NewBattle();
+            b.UseLimitedAmmo();
+            Soldier s = b.Soldiers[0];
+            s.Ammo = ammo;
+            b.Queue(BattleOrder.SetStance(new[] { 1, 2, 3 }, FireStance.HoldFire));
+            b.Queue(BattleOrder.SetStance(new[] { 0 }, stance));
+            // Görüşü açık bir zombi yeri ve ters yönde yürünebilir bir hedef
+            Vector2 zp = s.Position, goal = s.Position;
+            for (int k = 0; k < 16; k++)
+            {
+                Vector2 dir = Vector2.Right.Rotated(k * Mathf.Tau / 16f);
+                Vector2 near = s.Position + dir * 3.5f * T, away = s.Position - dir * 5f * T;
+                if (!_map.Walkable(near) || !_map.LineOfSight(s.Position, near) || !_map.Walkable(away) || !_map.LineOfSight(s.Position, away)) continue;
+                zp = near; goal = away; break;
+            }
+            Check(zp != s.Position, "no open test lane");
+            z = AddZombie(b, zp);
+            z.Hp = 1e6f;
+            b.Queue(attack ? BattleOrder.AttackMove(new[] { 0 }, goal) : BattleOrder.MoveUnits(new[] { 0 }, goal));
+            b.Step();
+            Vector2 start = s.Position;
+            for (int t = 0; t < 20; t++) { b.Step(); Isolate(b, z); }
+            return s.Position.DistanceTo(start);
+        }
+        Check(Moved(false, FireStance.FireAtWill, 90, out _, out _) > 20f, "plain move halted");
+        Check(Moved(true, FireStance.HoldFire, 90, out _, out _) > 20f, "hold fire attack-move halted");
+        Check(Moved(true, FireStance.FireAtWill, 0, out _, out _) > 20f, "empty attack-move halted");
+        float held = Moved(true, FireStance.FireAtWill, 90, out var battle, out var zombie);
+        Soldier soldier = battle.Soldiers[0];
+        Check(held < 1f && soldier.AttackMove && soldier.Waypoints.Count > 0 && soldier.Ammo < 90, $"attack-move did not engage moved={held}");
+        battle.Zombies.Clear();
+        for (int t = 0; t < 600 && soldier.Waypoints.Count > 0; t++) { battle.Step(); battle.Zombies.Clear(); }
+        Check(soldier.Waypoints.Count == 0 && !soldier.AttackMove && soldier.Position.DistanceTo(soldier.PreviousPosition) < 1f, "attack-move did not resume");
+    }
+
+    private byte[] TacticalTrace()
+    {
+        var b = NewBattle(7);
+        b.UseLimitedAmmo();
+        using var stream = new MemoryStream();
+        using var w = new BinaryWriter(stream);
+        var z = AddZombie(b, b.SquadCenter() + new Vector2(0, 4 * T));
+        b.Queue(BattleOrder.SetStance(new[] { 1 }, FireStance.HoldFire), 5);
+        b.Queue(BattleOrder.AttackMove(new[] { 0, 2 }, b.SquadCenter() + new Vector2(-6 * T, 0)), 10);
+        b.Queue(BattleOrder.Stop(new[] { 2 }, Array.Empty<int>()), 90);
+        b.Queue(BattleOrder.SetStance(new[] { 1 }, FireStance.FireAtWill), 150);
+        for (int t = 0; t < 360; t++) { b.Step(); Record(w, b); }
+        return stream.ToArray();
+    }
+
+    private void SelectionShortcuts()
+    {
+        var b = NewBattle();
+        var sel = new UnitSelection();
+        Check(sel.DoubleClick(b, Feet(b.Soldiers[2]) - new Vector2(0, 10), Feet) && sel.SelectedSoldierIds.Count == 4, "double click squad");
+        sel.Clear();
+        Check(!sel.DoubleClick(b, new Vector2(-99999, 0), Feet) && !sel.Any, "double click on empty");
+
+        sel.Click(b, Feet(b.Soldiers[0]) - new Vector2(0, 10), Feet, IsoMath.Iso(b.Heal.Position));
+        sel.Click(b, Feet(b.Soldiers[3]) - new Vector2(0, 10), Feet, IsoMath.Iso(b.Heal.Position), additive: true);
+        sel.AssignGroup(0);
+        sel.Click(b, Feet(b.Soldiers[1]) - new Vector2(0, 10), Feet, IsoMath.Iso(b.Heal.Position));
+        sel.AssignGroup(1);
+        sel.Clear();
+        Check(sel.RecallGroup(b, 0) && sel.SelectedSoldierIds.SequenceEqual(new[] { 0, 3 }), "group 1");
+        Check(sel.RecallGroup(b, 1) && sel.SelectedSoldierIds.SequenceEqual(new[] { 1 }), "group 2");
+        Check(!sel.RecallGroup(b, 2) && sel.SelectedSoldierIds.SequenceEqual(new[] { 1 }), "empty group changed selection");
+
+        // Gruptaki asker araca binince grup aracı seçer; ölen asker düşer
+        b.Embark(b.Soldiers.First(s => s.Id == 3), b.Heal);
+        Check(sel.RecallGroup(b, 0) && sel.SelectedSoldierIds.SequenceEqual(new[] { 0 }) && sel.IsSelected(b.Heal), "group with rider");
+        b.SoldierById(1)!.Hp = 0;
+        Check(!sel.RecallGroup(b, 1), "dead group recalled");
     }
 
     private static Vector2 Feet(Soldier s) => IsoMath.Iso(s.Position);

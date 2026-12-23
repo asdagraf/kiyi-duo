@@ -40,6 +40,47 @@ public sealed class UnitSelection
         foreach (var s in battle.Soldiers) if (s.Alive) _ids.Add(s.Id);
     }
 
+    /// <summary>Çift tık: bir askere çift tıklanırsa dışarıdaki tüm mangayı seçer. Askere isabet yoksa false.</summary>
+    public bool DoubleClick(Battle battle, Vector2 point, Func<Soldier, Vector2> soldierFeet)
+    {
+        if (PickSoldier(battle, point, soldierFeet) == null) return false;
+        SelectAll(battle);
+        return true;
+    }
+
+    public const int GroupCount = 4;
+    private readonly (int[] Soldiers, int[] Vehicles)[] _groups = new (int[], int[])[GroupCount];
+
+    /// <summary>Alt + 1..4: mevcut seçimi gruba yazar (boş seçim grubu temizler).</summary>
+    public void AssignGroup(int index) => _groups[index] = ([.. _ids], [.. _vehicles]);
+
+    public int GroupSize(int index) => (_groups[index].Soldiers?.Length ?? 0) + (_groups[index].Vehicles?.Length ?? 0);
+
+    /// <summary>
+    /// F2..F5: grubu seçer. Ölen asker düşer; bir araca binmiş asker yerine mürettebatlı aracı seçilir.
+    /// Seçilecek kimse kalmadıysa mevcut seçim korunur ve false döner.
+    /// </summary>
+    public bool RecallGroup(Battle battle, int index)
+    {
+        var (soldiers, vehicles) = _groups[index];
+        if (soldiers == null) return false;
+        var ids = new SortedSet<int>();
+        var vs = new SortedSet<int>();
+        foreach (int id in soldiers)
+        {
+            if (battle.SoldierById(id) is { Alive: true }) { ids.Add(id); continue; }
+            foreach (var v in battle.Vehicles)
+                if (v.Crew.Exists(c => c.Id == id && c.Alive)) vs.Add(v.Index);
+        }
+        foreach (int i in vehicles)
+            if (i < battle.Vehicles.Count && battle.Vehicles[i].HasDriver) vs.Add(i);
+        if (ids.Count == 0 && vs.Count == 0) return false;
+        Clear();
+        _ids.UnionWith(ids);
+        _vehicles.UnionWith(vs);
+        return true;
+    }
+
     /// <summary>Ölen ya da araca binen askeri ve mürettebatsız kalan aracı seçimden çıkarır.</summary>
     public void Prune(Battle battle)
     {

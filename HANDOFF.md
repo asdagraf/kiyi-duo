@@ -1,3 +1,15 @@
+# Oturum devri · 24 Aralık 2026 · v0.14 Tactical Squad Controls
+
+- **Taban ve dal:** `origin/main` `d755eff` (PR #8, Jeep dahil) üzerinden yerel **`feat/v0.14-tactical-squad-controls`**. Commit ve push yapılmadı. Aşağıdaki Jeep kaydı PR #8 ile birleşti.
+- **Kapsam:** Ateş kuralı (F, `SetStance`), açık dünyada sınırlı mermi (piyade 90, pompalı 32, keskin nişancı 24; ikmal yok), Dur (S, asker ve araç), Saldırarak ilerle (A + sol/sağ tık), askere çift tıkla manga seçimi, Alt + 1–4 / F2–F5 kontrol grupları. Asker üstünde Ateşi Tut ve boş şarjör işaretleri, seçiliyken kalan mermi; HUD’da seçili askerlerin mermisi, ateş kuralı ve bekleyen A. Ayrıntılar [mimaride](docs/ARCHITECTURE.md).
+- **Mermi değeri:** GAME_DESIGN’daki 14 ortak mermi tarayıcı prototipinin görev kuralı; Godot için rol başına değerler istek metnindeki öneriden alındı (teknik varsayım, onay bekliyor).
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono, .NET 10.0.405. `dotnet build` 0 uyarı / 0 hata.
+- **SimulationTests:** 43/43. Yeni: Ateşi Tut’ta 120 adım atış ve silah sesi yok, yalnızca Serbest Ateş’e alınan asker ateş eder; arena mermisi -1, açık dünya 90/90/32/24, 3 mermili pompalı tam 3 atış yapıp susar, Ateşi Tut askerlerin mermisi değişmez, 1.800 adımlık arena dalgası sınırsız mermiyle işler; Dur askerleri ve ambulansı durdurur, seçilmeyeni etkilemez; düz yürüyüş, Ateşi Tut ve mermisiz Saldırarak ilerle yürümeye devam eder, Serbest Ateş’te durup ateş eder, zombi kalmayınca hedefe varır; taktik emir izi iki koşuda eşit; çift tık, gruplar, araca binen ve ölen grup üyesi. Arena izleri 12 kare hızı / zaman çarpanında eşleşti.
+- **WorldTests:** penceresiz PASS. Yeni bölüm gerçek tuş/fare olaylarıyla: açık dünya mermisi, çift tık, F, Alt+1 ve F2 (hız değişmeden), A + sağ tık, S ile durma ve kameranın kaymaması.
+- **Görsel:** County ve arenada tek kareler: işaretler, kırmızı saldırı hedefi ve iki satırlık HUD sığıyor. Gerçek klavye/fareyle elle denenmedi, macOS doğrulanmadı.
+- **Açık sorular (proje sahibine):** mermi miktarları ve ikmal kaynağı (sandık, araç stoğu), A/S ile WASD çakışmasının çözümü (seçimdeyken emir tuşu oldu), Ateşi Tut’un yakın dövüşü de kapsaması, saldırarak ilerlerken grubun birlikte durması, grup tuşlarının F2–F5 olarak kalması.
+- **Sıradaki iş:** gerçek oyunda kısayolları elle deneme, macOS’ta Alt/Ctrl kontrolü, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · Jeep ve ambulans mekanikleri
 
 - **Taban ve dal:** `origin/main` `d8a8493` (PR #7, v0.13 dahil) üzerinden yerel **`feat/jeep-and-ambulance-mechanics`**. Commit ve push yapılmadı. Aşağıdaki v0.13 kaydı PR #7 ile birleşti.

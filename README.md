@@ -9,7 +9,7 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 **Redwood County** 1024×1024 karoluk bir keşif haritası. Dört asker ve bir ambulansla Westbrook çiftliğinde başlarsın. E ile bir asker sürücü olur, sağ tıkla ambulansı sürersin. Diğer üç asker yürüyerek hareket eder. Bu sahnede dalga ve kalıcı zombi nüfusu yok. Çatışma için 24×24 arenayı aç.
 
 - WASD veya orta tuşla kamerayı gezdir, Shift ile hızlan, tekerlekle yakınlaş. C mangaya döner, V ambulans takibini açar veya kapatır.
-- Tab veya F1 geliştirici panelini açar. Z ve X konumlar arasında gezdirir. İmleci binanın üstüne getirerek türünü incele. H arayüzü gizler. N yeni bir tohumla oyunu sıfırlar.
+- Tab veya F1 geliştirici panelini açar. X ve kısa Z basışı konumlar arasında gezdirir (Z ile sürükleme yapılırsa konum değişmez). İmleci binanın üstüne getirerek türünü incele. H arayüzü gizler. N yeni bir tohumla oyunu sıfırlar.
 - Panel açıkken G dünya haritasını açar. Sol tık kamerayı, oyun akarken sağ tık tüm ekibi taşır ve bekleyen emirleri temizler. G veya Esc haritayı kapatır.
 
 [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
@@ -54,11 +54,12 @@ Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapıl
 
 | Kontrol | İşlev |
 |---|---|
-| Sol tık | Mangayı tıklanan noktaya yürüt (basılı tutup sürükleyerek yönlendir) |
-| Sağ tık | Ambulansı sür (yalnızca içinde sürücü varken; basılı tutup sürükleyebilirsin) |
+| Sol tık | Askeri veya sürücülü ambulansı seç; boş yere tık seçimi temizler (Shift ile ekle / çıkar) |
+| Sol tık sürükle | Kutu seçimi: dikdörtgendeki askerler ve sürücülü ambulans seçilir |
+| Sağ tık | Yalnızca seçili birimleri yönlendir. Tek asker tam noktaya, birden fazla asker hedef çevresinde 2×2 dizilime gider. Seçili ambulans sürülür (basılı tutup sürükleyebilirsin) |
 | E | Ambulansa bin / in |
 | Q | İmlecin olduğu yere el bombası at |
-| WASD / Ok tuşları / Orta tık sürükle | Kamerayı kaydır |
+| WASD / Ok tuşları / Orta tık sürükle / Z + sol tık sürükle | Kamerayı kaydır (Z basılıyken kutu seçimi başlamaz) |
 | Fare tekerleği | Yakınlaştır / uzaklaştır (açık dünya 0,18×–2,6×, arena 0,5×–2×) |
 | M | Sesi aç / kapat |
 | Space | Taktiksel duraklatma / devam |
@@ -150,7 +151,8 @@ godot/
 └── scripts/
     ├── SimulationClock.cs   Sabit zaman, hız, iki duraklatma durumu ve gecikme sınırı
     ├── CommandQueue.cs      Tick ve giriş sırasına göre dünya emirleri
-    ├── PointerOrders.cs     Tıklama ve sürüklemenin emirlere dönüştürülmesi
+    ├── PointerOrders.cs     Sağ tık ve sürüklemenin seçili birim emirlerine dönüştürülmesi
+    ├── UnitSelection.cs     Asker kimliğiyle tık / kutu seçimi (sunum durumu)
     ├── TimeHud.cs           Zaman, durum, hız düğmeleri ve bekleyen emir sayısı
     ├── Main.cs             Girdi, simülasyon döngüsü, derinlik sıralı izometrik çizim, efekt çizimi ve HUD
     ├── Battle.cs           Çatışma simülasyonu: manga emirleri, zombi takibi, ateş, ambulans sürüşü/çarpması, sandıklar, el bombası

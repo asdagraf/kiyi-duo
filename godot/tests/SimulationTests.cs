@@ -25,6 +25,11 @@ public partial class SimulationTests : Node
         Run("different seed", () => Check(!baseline.SequenceEqual(Trace(60, 1, 43)), "seed ignored"));
         Run("pause and ordered resume", PauseOrders);
         Run("paused drag", Pointer);
+        Run("selection click and box", Selection);
+        Run("individual soldier order", SingleOrder);
+        Run("group formation order", GroupOrder);
+        Run("vehicle selection orders", VehicleSelection);
+        Run("unit order replay", UnitReplay);
         Run("multitick grenade events", Events);
         Run("hitch and backlog", Hitch);
         Run("grenade range preview", GrenadePreview);
@@ -215,14 +220,151 @@ public partial class SimulationTests : Node
 
     private void Pointer()
     {
+        // v0.12: yönlendirme sağ tıkla ve yalnızca seçili askerlere
         var b = NewBattle();
+        var selection = new UnitSelection();
+        selection.SelectAll(b);
         var mouse = new PointerOrders();
-        mouse.Begin(b, MouseButton.Left, new(600, 600), true);
+        Check(mouse.Begin(b, new(600, 600), true, selection), "no order for selection");
         for (int i = 1; i <= 200; i++) mouse.Motion(b, new(600 + i, 600), true);
-        mouse.Release(b, MouseButton.Left, true);
+        mouse.Release(b, MouseButton.Right, true);
         Check(b.Commands.Count == 1 && !b.SquadPath().Any(), "drag should queue exactly one route");
         b.Step();
         Check(b.SquadPath().Last() == new Vector2(800, 600), "wrong paused target");
+        Check(new PointerOrders().Begin(b, new(500, 500), false, new UnitSelection()) == false && b.Commands.Count == 0,
+            "order without selection");
+    }
+
+    private static Vector2 Feet(Soldier s) => IsoMath.Iso(s.Position);
+
+    private void Selection()
+    {
+        var b = NewBattle();
+        var sel = new UnitSelection();
+        Vector2 van = IsoMath.Iso(b.Heal.Position);
+        sel.SelectAll(b);
+        Check(sel.SelectedSoldierIds.SequenceEqual(new[] { 0, 1, 2, 3 }), "select all");
+        // Gövdeye (ayaktan 15 px yukarı) tek tık yalnızca o askeri seçer
+        sel.Click(b, Feet(b.Soldiers[2]) - new Vector2(0, 15), Feet, van);
+        Check(sel.SelectedSoldierIds.SequenceEqual(new[] { 2 }) && !sel.VehicleSelected, "single click");
+        sel.Click(b, Feet(b.Soldiers[1]) - new Vector2(0, 10), Feet, van, additive: true);
+        Check(sel.SelectedSoldierIds.SequenceEqual(new[] { 1, 2 }), "shift add");
+        sel.Click(b, Feet(b.Soldiers[1]) - new Vector2(0, 10), Feet, van, additive: true);
+        Check(sel.SelectedSoldierIds.SequenceEqual(new[] { 2 }), "shift toggle");
+        // Boş yere tık seçimi temizler
+        sel.Click(b, Feet(b.Soldiers[0]) + new Vector2(0, -400), Feet, van);
+        Check(!sel.Any, "empty click must clear");
+        // Kutu: 2×2 dizilim izometride elmas olur; 1 ve 2 aynı ekran satırında. İnce yatay şerit yalnızca onları alır.
+        Vector2 row = Feet(b.SoldierById(1)!);
+        Check(Mathf.IsEqualApprox(row.Y, Feet(b.SoldierById(2)!).Y), "unexpected start layout");
+        sel.Box(b, new Rect2(row + new Vector2(-60, -4), new Vector2(80, 8)), Feet, van);
+        Check(sel.SelectedSoldierIds.SequenceEqual(new[] { 1, 2 }), "box subset");
+        // Ters yönde çizilen kutu (sağ alttan sol üste) da çalışır, sürücüsüz ambulans seçilmez
+        Vector2 a = b.Soldiers.Aggregate(new Vector2(-1e9f, -1e9f), (m, s) => m.Max(Feet(s))) + new Vector2(30, 30);
+        Vector2 lo = b.Soldiers.Aggregate(new Vector2(1e9f, 1e9f), (m, s) => m.Min(Feet(s))) - new Vector2(30, 30);
+        sel.Box(b, new Rect2(a, lo - a), Feet, van);
+        Check(sel.SelectedSoldierIds.Count == 4 && !sel.VehicleSelected, "reverse box or empty vehicle selected");
+        sel.Click(b, van - new Vector2(0, 12), Feet, van);
+        Check(!sel.VehicleSelected, "empty ambulance selected");
+    }
+
+    private void SingleOrder()
+    {
+        var b = NewBattle();
+        var start = b.Soldiers.Select(s => s.Position).ToArray();
+        var target = new Vector2(760, 520);
+        b.Queue(BattleOrder.MoveUnits(new[] { 2 }, target));
+        b.Step();
+        Check(b.SoldierById(2)!.Waypoints.Count > 0 && b.Soldiers.Where(s => s.Id != 2).All(s => s.Waypoints.Count == 0),
+            "order reached unselected soldiers");
+        for (int i = 0; i < 60 * 8; i++) b.Step();
+        Check(b.SoldierById(2)!.Position.DistanceTo(target) < 1f, "single soldier must stop on the clicked point");
+        for (int i = 0; i < 4; i++)
+            // Seçili asker yanlarından geçerken yalnızca yumuşak ayrışma (çakışma önleyici) birkaç birim itebilir
+            if (b.Soldiers[i].Id != 2) Check(b.Soldiers[i].Waypoints.Count == 0 && b.Soldiers[i].Position.DistanceTo(start[i]) < 8f, "unselected soldier moved");
+    }
+
+    private void GroupOrder()
+    {
+        var b = NewBattle();
+        var target = new Vector2(760, 520);
+        Vector2 stay = b.SoldierById(1)!.Position;
+        b.Queue(BattleOrder.MoveUnits(new[] { 0, 2, 3 }, target));
+        for (int i = 0; i < 60 * 8; i++) b.Step();
+        var group = new[] { 0, 2, 3 }.Select(id => b.SoldierById(id)!).ToArray();
+        Check(group.All(s => s.Position.DistanceTo(target) < Battle.FormationGap), "group did not reach target");
+        for (int i = 0; i < group.Length; i++)
+        for (int j = i + 1; j < group.Length; j++)
+            Check(group[i].Position.DistanceTo(group[j].Position) >= Battle.FormationGap - 1f, "soldiers overlap");
+        Check(b.SoldierById(1)!.Waypoints.Count == 0 && b.SoldierById(1)!.Position.DistanceTo(stay) < 8f, "unselected soldier moved");
+        // Ölü veya bilinmeyen kimlik emri bozmaz
+        b.Queue(BattleOrder.MoveUnits(new[] { 42 }, new Vector2(600, 600)));
+        b.Step();
+        Check(b.Soldiers.All(s => s.Waypoints.Count == 0), "unknown id moved someone");
+    }
+
+    private void VehicleSelection()
+    {
+        var b = NewBattle();
+        var sel = new UnitSelection();
+        b.Queue(new(OrderKind.ToggleBoard));
+        b.Step();
+        Soldier driver = b.Heal.Driver!;
+        sel.SelectAll(b);
+        Check(!sel.SelectedSoldierIds.Contains(driver.Id), "driver selectable as soldier");
+        Vector2 van = IsoMath.Iso(b.Heal.Position);
+        sel.Click(b, van - new Vector2(0, 12), Feet, van);
+        Check(sel.VehicleSelected && sel.SelectedSoldierIds.Count == 0, "vehicle click");
+        var mouse = new PointerOrders();
+        var target = new Vector2(820, 640);
+        Check(mouse.Begin(b, target, false, sel), "vehicle order");
+        mouse.Release(b, MouseButton.Right, false);
+        b.Step();
+        Check(b.Heal.Moving && b.Soldiers.All(s => s.Waypoints.Count == 0), "only the vehicle should move");
+        // Kutu ambulans ve askerleri birlikte seçer; sağ tık ikisine de emir verir
+        sel.Box(b, new Rect2(new Vector2(-5000, -5000), new Vector2(10000, 10000)), Feet, IsoMath.Iso(b.Heal.Position));
+        Check(sel.VehicleSelected && sel.SelectedSoldierIds.Count == 3, "box with vehicle");
+        mouse.Begin(b, new Vector2(700, 560), false, sel);
+        mouse.Release(b, MouseButton.Right, false);
+        Check(b.Commands.Count == 2, "soldiers and vehicle orders");
+        b.Step();
+        Check(b.Soldiers.All(s => s.Waypoints.Count > 0), "squad order lost");
+        // Sürücü inince ambulans seçimden düşer
+        b.Heal.Stop();
+        b.Queue(new(OrderKind.ToggleBoard));
+        b.Step();
+        sel.Prune(b);
+        Check(!sel.VehicleSelected && !b.Heal.HasDriver, "vehicle still selected without driver");
+    }
+
+    private void UnitReplay()
+    {
+        byte[] Play(bool changeSelection)
+        {
+            var b = NewBattle(7);
+            var sel = new UnitSelection();
+            var mouse = new PointerOrders();
+            using var stream = new MemoryStream();
+            using var w = new BinaryWriter(stream);
+            for (int tick = 0; tick < 60 * 12; tick++)
+            {
+                if (tick == 10)
+                {
+                    sel.Click(b, Feet(b.Soldiers[3]) - new Vector2(0, 12), Feet, IsoMath.Iso(b.Heal.Position));
+                    mouse.Begin(b, new Vector2(760, 520), false, sel);
+                    // Emir basış anındaki seçimi taşır; sonradan değişen seçim etkilemez
+                    if (changeSelection) sel.SelectAll(b);
+                    mouse.Release(b, MouseButton.Right, false);
+                }
+                if (tick == 200) b.Queue(BattleOrder.MoveUnits(new[] { 0, 1 }, new Vector2(520, 700)));
+                if (tick == 300) b.Queue(new(OrderKind.Grenade, new Vector2(700, 520)));
+                b.Step();
+                Record(w, b);
+            }
+            return stream.ToArray();
+        }
+        byte[] a = Play(false);
+        Check(a.SequenceEqual(Play(false)) && a.SequenceEqual(Play(true)), "unit orders not deterministic");
     }
 
     private void Events()

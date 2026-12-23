@@ -355,7 +355,7 @@ internal sealed class CountyView(County w) : IDisposable
             shadow[1] = end;
             shadow[2] = end + delta;
             shadow[3] = front + delta;
-            canvas.DrawColoredPolygon(shadow, new Color(.07f, .10f, .13f, .28f));
+            Main.FillPolygon(canvas, shadow, new Color(.07f, .10f, .13f, .28f));
         }
     }
     // Along a long wall the local front edge is farther back than the nearest corner.

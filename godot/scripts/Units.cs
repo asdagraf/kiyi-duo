@@ -81,6 +81,8 @@ public sealed class Zombie : Unit
     public readonly float Lean;                  // görsel çeşitlilik
     public Vector2 Knockback;                    // çarpma sonrası fırlatma hızı (dünya birimi / sn)
     public float RamCooldown;                    // aynı zombiye art arda çarpma hasarını engeller
+    /// <summary>Kalıcı nüfustaki kimlik (açık dünya); arena dalga zombilerinde -1.</summary>
+    public int PopulationId = -1;
 
     public Zombie(Vector2 position, ZombieKind kind, ZombieStats stats, float lean) : base(position, stats.Hp)
     {

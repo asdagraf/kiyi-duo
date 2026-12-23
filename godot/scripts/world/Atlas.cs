@@ -50,9 +50,13 @@ public partial class Atlas : Control
                 if (main.HoverBuilding is string name) area += " · " + name;
             }
             using var proc = Process.GetCurrentProcess();
+            var battle = main.CurrentBattle;
+            string zombies = battle.Population is ZombiePopulation pop
+                ? $"Zombi {pop.Alive:N0}/{pop.Count:N0}     aktif {pop.ActiveCount}  seyrek {pop.Roaming.Count}  uyku {pop.DormantCount:N0}     öldürülen {battle.Kills}     adım {main.StepMs:F2} ms (tepe {main.StepPeakMs:F1})\n"
+                : "";
             _status = $"Seed {_world.Seed}     {_world.Buildings.Count} bina     {main.VisibleChunks} chunk     {proc.WorkingSet64 >> 20} MiB\n" +
                     $"{Engine.GetFramesPerSecond():0} FPS    {delta * 1000:F1} ms     {camera.X} / {camera.Y}     {area}\n" +
-                    $"Z X  {_world.Sites[site].Name}     G  Harita     N  Yeni seed     H  HUD";
+                    zombies + $"Z X  {_world.Sites[site].Name}     G  Harita     N  Yeni seed     H  HUD";
         }
         QueueRedraw();
     }
@@ -63,7 +67,7 @@ public partial class Atlas : Control
         var font = ThemeDB.FallbackFont;
         if (!Expanded)
         {
-            DrawRect(new Rect2(16, 94, 470, 80), bg);
+            DrawRect(new Rect2(16, 94, 600, 100), bg);
             DrawMultilineString(font, new(30, 115), _status, HorizontalAlignment.Left, -1, 14, -1, fg);
             return;
         }

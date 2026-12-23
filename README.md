@@ -1,12 +1,12 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.11.1 · World Polish & Visual Overhaul**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.12 · Persistent Zombie Population**
 
 ## Proje Özeti
 
 Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangayı yönettiğin izometrik bir hayatta kalma ve gerçek zamanlı strateji oyunu.
 
-**Redwood County** 1024×1024 karoluk bir keşif haritası. Dört asker ve bir ambulansla Westbrook çiftliğinde başlarsın. E ile bir asker sürücü olur, sağ tıkla ambulansı sürersin. Diğer üç asker yürüyerek hareket eder. Bu sahnede dalga ve kalıcı zombi nüfusu yok. Çatışma için 24×24 arenayı aç.
+**Redwood County** 1024×1024 karoluk bir keşif haritası. Dört asker ve bir ambulansla Westbrook çiftliğinde başlarsın. E ile bir asker sürücü olur, sağ tıkla ambulansı sürersin. Diğer üç asker yürüyerek hareket eder. Haritada tohumdan üretilen 5.000–10.000 kalıcı zombi yaşar. Ölen zombi geri gelmez, dalga yoktur. Dalga çatışması için 24×24 arenayı aç.
 
 - WASD veya orta tuşla kamerayı gezdir, Shift ile hızlan, tekerlekle yakınlaş. C mangaya döner, V ambulans takibini açar veya kapatır.
 - Tab veya F1 geliştirici panelini açar. X ve kısa Z basışı konumlar arasında gezdirir (Z ile sürükleme yapılırsa konum değişmez). İmleci binanın üstüne getirerek türünü incele. H arayüzü gizler. N yeni bir tohumla oyunu sıfırlar.
@@ -15,6 +15,13 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
+
+## v0.12 ile kalıcı zombi nüfusu
+
+- **Coğrafi dağılım:** Nüfus tohumdan üretilir (seed 42: 8.993 zombi). Şehir merkezi ve hastane bölgesi en yoğun, banliyö ve köy orta, tarla, çayır ve orman seyrek. AVM, hastane, klinik, market ve terminal çevresi ek yoğunluk alır. Su ve bina/engel karoları dışlanır. Başlangıç ve ambulans çevresindeki 40 karo boş bırakılır. Tür karışımı %72 Normal, %20 Runner, %8 Tank (teknik varsayılan).
+- **Uzaklık katmanları:** Mangaya ve sürülen ambulansa 20 karodan yakın zombiler tam simülasyonda (en çok 160; 26 karoda çıkar). 48 karoya kadar olanlar seyrek gezinir (karar 5 Hz). Daha uzaktakiler uyur, işlem görmez. Konum ve can katmanlar arasında korunur.
+- **Mekânsal ızgara:** Kayıtlar 16×16 karoluk kovalarda tutulur. Uyandırma yalnızca çevredeki kovaları tarar. Yalnızca görünüm alanındaki simüle edilen zombiler çizilir.
+- **HUD:** Üst bilgide kalan zombi, aktif zombi ve öldürülen sayısı. Tab/F1 paneli katman sayılarını ve adım süresini gösterir.
 
 ## v0.11.1 ile Redwood County
 
@@ -126,16 +133,20 @@ mkdir -p /tmp/redwood-shots
 godot-mono --path godot res://tests/CountyBenchmark.tscn -- --seed=42 --shots=/tmp/redwood-shots --gallery
 ```
 
+## v0.12 performansı
+
+Windows 11, Godot 4.8 .NET: nüfus üretimi 39–45 ms. En yoğun noktada 1.200 adımlık yük testinde (askerler ölümsüz tutuldu, en çok 126 aktif ve ~370 seyrek zombi) adım ortalaması 0,12 ms, p99 0,22 ms, en uzun 0,77 ms. CountyBenchmark’ın beş senaryosu (manga başlangıçta, 1280×720, VSync kapalı) 120 FPS sınırında kaldı. [Ayrıntılar](HANDOFF.md)
+
 ## v0.11.1 performansı ve sınırlar
 
 Tohum 42 ile 2.346 bina, 37 yapı tipi ve 227.584 dekor kaydı üretildi. Apple M3, 1280×720, Metal, VSync kapalı, 120 FPS sınırında iki ölçümde dünya üretimi 354–355 ms, başlangıç RSS 360 MiB ve beş senaryonun ortalamaları 119,2–120 FPS oldu. [Karşılaştırma ve kare süreleri](HANDOFF.md)
 
 - Windows ve uzun oturum doğrulaması açık. v0.11’deki tek karelik 795 ms gecikmenin nedeni bilinmiyor.
-- Bina çarpışması dikdörtgen ayak izine dayanır. Dekoratif araçlar ve çitler geçişi engellemez. İç mekân, yağma ve kalıcı nüfus yoktur.
+- Bina çarpışması dikdörtgen ayak izine dayanır. Dekoratif araçlar ve çitler geçişi engellemez. İç mekân ve yağma yoktur.
 
 ## Geliştirme yol haritası
 
-Planlanan sıra v0.12 kalıcı zombi nüfusu, v0.13 zombi zekâsı ve v0.14 bireysel asker ve manga kontrolü. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
+v0.12 kalıcı zombi nüfusu uygulandı. Planlanan sıra v0.13 zombi zekâsı (görüş, ses, sürü) ve v0.14 seçim ve komuta sistemi. [Hedefler](docs/ROADMAP.md) · [Değişiklikler](CHANGELOG.md)
 
 ## Proje Mimarisi (Dosya Haritası)
 
@@ -159,6 +170,7 @@ godot/
     ├── Units.cs            Unit / Soldier / Zombie birimleri ve mermi izi (Tracer)
     ├── SoldierRole.cs      Asker rolleri (Piyade, Pompalı, Keskin Nişancı) ve silah profilleri
     ├── Waves.cs            Dalga yöneticisi, zombi tipleri ve dalgaya göre ölçeklenen istatistikler
+    ├── ZombiePopulation.cs  Açık dünya kalıcı nüfusu: tohumlu üretim, mekânsal ızgara, uzaklık katmanları
     ├── HealStation.cs      Sürülebilir ambulans: hareket, sürücü ve mobil tedavi stoğu
     ├── SupplyCrate.cs      İkmal sandığı ve tipleri (Sağlık, Mühimmat)
     ├── Grenade.cs          Uçuştaki el bombası (parabolik yay, iniş zamanı)

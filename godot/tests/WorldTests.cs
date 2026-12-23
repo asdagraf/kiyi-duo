@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using static AshesOfOrder.IsoMath;
@@ -34,6 +35,7 @@ public partial class WorldTests : Node
                 && baseline.Chunks.Zip(copy.Chunks).All(c => c.First.Props.SequenceEqual(c.Second.Props) && c.First.Roads.SequenceEqual(c.Second.Roads)), "seed replay");
             foreach (int seed in new[] { 0, -17, 12345, int.MaxValue })
                 Check(!baseline.Tiles.SequenceEqual(Run(seed).Tiles), "different seed");
+            Population(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -159,6 +161,187 @@ public partial class WorldTests : Node
             await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         Check(tree.CurrentScene is Main fresh && fresh.CurrentBattle.Seed != battle.Seed && fresh.CurrentBattle.SoldierCount == 4, "regenerate");
         GD.Print("PASS County scene, atlas, pause, teleport, seed reload");
+    }
+
+    // v0.12 kalıcı nüfus: üretim determinizmi, güvenli başlangıç, yerleşim, ızgara sorgusu, katman geçişleri.
+    private static void Population(County w)
+    {
+        var map = new WorldMap(w);
+        Vector2 start = CellCenter(w.Start), heal = CellCenter(w.Start + new Vector2I(2, 0));
+        var clear = new[] { start, heal };
+        var timer = Stopwatch.StartNew();
+        var pop = ZombiePopulation.Generate(map, w.Seed, clear);
+        timer.Stop();
+        GD.Print($"population seed={w.Seed} count={pop.Count} generation={timer.ElapsedMilliseconds}ms");
+        Check(pop.Count is >= ZombiePopulation.MinCount and <= ZombiePopulation.MaxCount && pop.Alive == pop.Count, "population size");
+
+        // Determinizm
+        var copy = ZombiePopulation.Generate(map, w.Seed, clear);
+        Check(copy.Count == pop.Count && Enumerable.Range(0, pop.Count).All(i =>
+            copy.PositionOf(i) == pop.PositionOf(i) && copy.KindOf(i) == pop.KindOf(i) && copy.HpOf(i) == pop.HpOf(i)), "population replay");
+        var other = ZombiePopulation.Generate(map, w.Seed + 1, clear);
+        Check(other.Count != pop.Count || Enumerable.Range(0, pop.Count).Any(i => other.PositionOf(i) != pop.PositionOf(i)), "population seed ignored");
+
+        // Yerleşim: su ve engel dışı, başlangıç çevresi boş, tür karışımı var
+        var perDistrict = new Dictionary<District, int>();
+        var kinds = new int[3];
+        float clearance = ZombiePopulation.SpawnClearanceCells * T;
+        for (int i = 0; i < pop.Count; i++)
+        {
+            Vector2 p = pop.PositionOf(i);
+            Vector2I c = WorldToCell(p);
+            Check(w.Has(c.X, c.Y), "outside map");
+            int k = w.Index(c.X, c.Y);
+            Check(!w.Blocked[k] && w.Tiles[k] != Land.Water && map.Walkable(p), $"zombie {i} on water or blocked tile {c}");
+            Check(p.DistanceTo(start) >= clearance - T && p.DistanceTo(heal) >= clearance - T, "spawn clearance");
+            perDistrict[w.Zones[k]] = perDistrict.GetValueOrDefault(w.Zones[k]) + 1;
+            kinds[(int)pop.KindOf(i)]++;
+        }
+        Check(kinds.All(n => n > 0) && kinds[0] > kinds[1] && kinds[1] > kinds[2], "kind mix");
+        var cells = w.Zones.GroupBy(z => z).ToDictionary(g => g.Key, g => g.Count());
+        double Density(District d) => cells.TryGetValue(d, out int n) && n > 0 ? perDistrict.GetValueOrDefault(d) / (double)n : 0;
+        GD.Print("density per 1000 tiles: " + string.Join(" ", cells.Keys.OrderBy(d => d).Select(d => $"{d}={1000 * Density(d):F1}")));
+        Check(Density(District.Downtown) > Density(District.Suburb) && Density(District.Suburb) > Density(District.Forest)
+            && Density(District.Suburb) > Density(District.Farm), "district density order");
+
+        // Mekânsal sorgu = kaba tarama
+        var rng = new Random(5);
+        List<int> grid = new(), brute = new();
+        for (int q = 0; q < 200; q++)
+        {
+            var center = new Vector2((float)rng.NextDouble(), (float)rng.NextDouble()) * w.Size * T;
+            float radius = (float)(rng.NextDouble() * 80 + 1) * T;
+            pop.Query(center, radius, grid);
+            pop.QueryBruteForce(center, radius, brute);
+            Check(grid.SequenceEqual(brute), "grid query mismatch");
+        }
+
+        // Katmanlar: başlangıçta tam simülasyonda kimse yok
+        var game = new Battle(map, w.Start, w.Start + new Vector2I(2, 0), w.Seed);
+        game.AttachPopulation(pop);
+        Check(pop.ActiveCount == 0 && game.Zombies.Count == 0, "zombie active inside spawn clearance");
+        TierInvariant(game, pop);
+
+        // En kalabalık noktaya ışınla: yakınlar tam simülasyona, uzaklar uykuda kalır
+        int hub = Enumerable.Range(0, pop.Count).OrderByDescending(i => { pop.Query(pop.PositionOf(i), 6 * T, grid); return grid.Count; }).ThenBy(i => i).First();
+        Vector2 dense = pop.PositionOf(hub);
+        Teleport(game, dense);
+        pop.Refresh(game);
+        TierInvariant(game, pop);
+        Check(pop.ActiveCount > 0 && pop.TierOf(hub) == ZombieTier.Active, "nearby zombie not activated");
+
+        // Uzaklaşan zombinin konumu ve canı uykuda korunur; ölü zombi geri gelmez
+        Zombie dead = game.Zombies.First(z => z.PopulationId >= 0);
+        int deadId = dead.PopulationId;
+        dead.Hp = 0f;
+        int alive = pop.Alive, kills = game.Kills;
+        game.Step();
+        // Askerler aynı adımda başka zombileri de vurabilir: her öldürme nüfustan tam bir kayıt düşer
+        Check(game.Kills > kills && pop.Alive == alive - (game.Kills - kills) && pop.TierOf(deadId) == ZombieTier.Dead
+            && game.ZombiesRemaining == pop.Alive, "kill not persisted");
+        Zombie hurt = game.Zombies.First(z => z.PopulationId >= 0 && z.Alive);
+        int hurtId = hurt.PopulationId;
+        hurt.Hp = 7f;
+        Vector2 hurtAt = hurt.Position;
+        Teleport(game, start);
+        pop.Refresh(game);
+        TierInvariant(game, pop);
+        Check(pop.TierOf(hurtId) == ZombieTier.Dormant && pop.HpOf(hurtId) == 7f && pop.PositionOf(hurtId) == hurtAt, "dormant state lost");
+        Teleport(game, dense);
+        pop.Refresh(game);
+        Check(pop.TierOf(deadId) == ZombieTier.Dead && game.Zombies.All(z => z.PopulationId != deadId)
+            && game.Zombies.Concat(pop.Roaming).Single(z => z.PopulationId == hurtId).Hp == 7f, "reactivation");
+
+        // Tekrar oynatma: aynı tohum ve emirler aynı nüfus durumunu verir; yoğun bölgede adım süresi
+        string summary = "";
+        string Trace(out double meanMs, out double maxMs)
+        {
+            var p = ZombiePopulation.Generate(map, w.Seed, clear);
+            var b = new Battle(map, w.Start, w.Start + new Vector2I(2, 0), w.Seed);
+            b.AttachPopulation(p);
+            Teleport(b, dense);
+            p.Refresh(b);
+            var hash = new System.Text.StringBuilder();
+            double total = 0; maxMs = 0;
+            int peak = 0;
+            for (int t = 0; t < 1200 && !b.SquadDown; t++)
+            {
+                if (t == 300) b.Queue(new(OrderKind.Move, dense + new Vector2(6 * T, 0)));
+                long begin = Stopwatch.GetTimestamp();
+                b.Step();
+                peak = Math.Max(peak, p.ActiveCount);
+                double ms = Stopwatch.GetElapsedTime(begin).TotalMilliseconds;
+                total += ms;
+                maxMs = Math.Max(maxMs, ms);
+                if (t % 60 == 0)
+                {
+                    hash.Append($"{b.Tick}:{p.Alive}:{p.ActiveCount}:{p.Roaming.Count}:{b.Kills};");
+                    foreach (var z in b.Zombies) hash.Append($"{z.PopulationId}@{z.Position.X:R},{z.Position.Y:R};");
+                    foreach (var z in p.Roaming) hash.Append($"{z.PopulationId}@{z.Position.X:R},{z.Position.Y:R};");
+                }
+            }
+            meanMs = total / Math.Max(1, b.Tick);
+            summary = $"ticks={b.Tick} active={p.ActiveCount} peakActive={peak} roaming={p.Roaming.Count} kills={b.Kills} squad={b.SoldierCount}";
+            return hash.ToString();
+        }
+        string first = Trace(out double mean, out double max);
+        string second = Trace(out _, out _);
+        Check(first == second, "population simulation not deterministic");
+        GD.Print($"population step dense hub: mean={mean:F3}ms max={max:F2}ms {summary}");
+
+        // Yük ölçümü: en yoğun noktada 20 sn, askerler ölmesin diye canları her adımda doldurulur
+        {
+            var p = ZombiePopulation.Generate(map, w.Seed, clear);
+            var b = new Battle(map, w.Start, w.Start + new Vector2I(2, 0), w.Seed);
+            b.AttachPopulation(p);
+            Teleport(b, dense);
+            var samples = new List<double>();
+            int peak = 0;
+            for (int t = 0; t < 1200; t++)
+            {
+                foreach (var s in b.Soldiers) s.Hp = s.MaxHp;
+                long begin = Stopwatch.GetTimestamp();
+                b.Step();
+                samples.Add(Stopwatch.GetElapsedTime(begin).TotalMilliseconds);
+                peak = Math.Max(peak, p.ActiveCount);
+            }
+            samples.Sort();
+            GD.Print($"population stress 1200 ticks: mean={samples.Average():F3}ms p99={samples[(int)(samples.Count * .99)]:F2}ms max={samples[^1]:F2}ms " +
+                     $"peakActive={peak} roaming={p.Roaming.Count} dormant={p.DormantCount} kills={b.Kills}");
+        }
+        GD.Print("PASS persistent population, spatial grid, tiers");
+    }
+
+    private static void Teleport(Battle b, Vector2 near)
+    {
+        var cell = b.Map.WalkableCellOf(near);
+        foreach (var s in b.Soldiers)
+        {
+            s.Waypoints.Clear();
+            s.Position = s.PreviousPosition = CellCenter(cell) + s.SlotOffset;
+        }
+    }
+
+    private static void TierInvariant(Battle b, ZombiePopulation pop)
+    {
+        var anchors = b.Soldiers.Select(s => s.Position).ToList();
+        if (b.Heal.HasDriver) anchors.Add(b.Heal.Position);
+        float Near(Vector2 p) => anchors.Min(a => a.DistanceTo(p));
+        int active = 0, roaming = 0, dormant = 0;
+        for (int i = 0; i < pop.Count; i++)
+        {
+            float d = Near(pop.PositionOf(i));
+            switch (pop.TierOf(i))
+            {
+                case ZombieTier.Active: active++; Check(d <= ZombiePopulation.ActiveExit + 1, "far zombie active"); break;
+                case ZombieTier.Roaming: roaming++; Check(d <= ZombiePopulation.RoamExit + 1, "far zombie roaming"); break;
+                case ZombieTier.Dormant: dormant++; Check(d > ZombiePopulation.RoamEnter, "near zombie asleep"); break;
+            }
+        }
+        Check(active == pop.ActiveCount && active == b.Zombies.Count(z => z.PopulationId >= 0) && active <= ZombiePopulation.MaxActive
+            && roaming == pop.Roaming.Count && dormant == pop.DormantCount, "tier bookkeeping");
+        if (active < ZombiePopulation.MaxActive)
+            Check(pop.Roaming.All(z => Near(z.Position) > ZombiePopulation.ActiveEnter), "near zombie not active under cap");
     }
 
     private static County Run(int seed)

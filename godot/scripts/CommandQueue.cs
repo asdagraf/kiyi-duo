@@ -4,10 +4,15 @@ using Godot;
 
 namespace AshesOfOrder;
 
-public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade }
+public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits }
 
 // Hedef komut verildiği anda dünya koordinatına çevrilir. Kamera daha sonra kayabilir.
-public readonly record struct BattleOrder(OrderKind Kind, Vector2 Target = default);
+// MoveUnits, emir anındaki seçili asker kimliklerinin kopyasını taşır: tekrar oynatmada seçim durumuna bağlı kalmaz.
+public readonly record struct BattleOrder(OrderKind Kind, Vector2 Target = default, int[]? Units = null)
+{
+    public static BattleOrder MoveUnits(IEnumerable<int> ids, Vector2 target) =>
+        new(OrderKind.MoveUnits, target, [.. ids]);
+}
 
 /// <summary>Aynı tick içindeki sıra dahil olmak üzere emir sırası korunur.</summary>
 public sealed class CommandQueue
@@ -33,6 +38,7 @@ public sealed class CommandQueue
                 case OrderKind.Drive: battle.DriveAmbulance(order.Target, true); break;
                 case OrderKind.Steer: battle.DriveAmbulance(order.Target, false); break;
                 case OrderKind.Grenade: battle.ThrowGrenade(order.Target); break;
+                case OrderKind.MoveUnits: battle.CommandUnits(order.Units ?? [], order.Target); break;
                 default: throw new ArgumentOutOfRangeException(nameof(order));
             }
         }

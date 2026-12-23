@@ -50,6 +50,8 @@ public abstract class Unit
 
 public sealed class Soldier : Unit
 {
+    /// <summary>Kararlı kimlik: seçim ve emirler askerleri liste sırasından bağımsız bu numarayla bulur.</summary>
+    public readonly int Id;
     /// <summary>Rol ve silah profili; ambulansa binip inerken aynı nesne taşındığı için korunur.</summary>
     public readonly SoldierRole Role;
     public readonly RoleStats Weapon;
@@ -60,8 +62,9 @@ public sealed class Soldier : Unit
     public float FlashGap;                       // sürekli ısırılırken parlamayı nabız gibi tekrarlar
     public float HealGlow;                       // tedavi efekti (sn)
 
-    public Soldier(Vector2 position, Vector2 slotOffset, float maxHp, SoldierRole role) : base(position, maxHp)
+    public Soldier(int id, Vector2 position, Vector2 slotOffset, float maxHp, SoldierRole role) : base(position, maxHp)
     {
+        Id = id;
         SlotOffset = slotOffset;
         Role = role;
         Weapon = RoleStats.For(role);

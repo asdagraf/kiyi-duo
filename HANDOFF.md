@@ -1,3 +1,18 @@
+# Oturum devri · 24 Aralık 2026 · Bireysel asker kontrolleri
+
+Not: Aşağıdaki v0.11.1 kaydı eski. `codex/v0.11.1-world-polish` PR #4 ile main’e birleşti (`4b5a44d`).
+
+- **Taban ve dal:** `main` `4b5a44d` üzerinden yerel **`feat/individual-soldier-controls`**. Commit ve push yapılmadı.
+- **Kapsam:** `Soldier.Id`, `UnitSelection` (tık, Shift ile ekle/çıkar, kutu, sürücülü ambulans), `OrderKind.MoveUnits` ve `Battle.CommandUnits`. Tek asker tam noktaya, grup seçili askerler arasında 2×2 slot atamasıyla gider. `PointerOrders` artık yalnız sağ tık. Main’de seçim halkası, kutu, asker başına yol çizgisi, Z + sol sürükleme ile kaydırma, kısa Z basışında konum gezme var. Oyun başında tüm askerler seçili.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono, .NET 10.0.405. `dotnet build` 0 uyarı / 0 hata.
+- **SimulationTests:** 31/31 geçti. Yeni testler seçim (tık, kutu, ters kutu, Shift), tek asker emri, grup dizilimi ve çakışmama, ambulans seçimi ve emirleri, seçim değişse de tekrar oynatma eşitliği.
+- **WorldTests:** penceresiz PASS (atlas, duraklatma, ışınlama dahil).
+- **Görsel:** Arena 40 karelik görüntüsünde seçim halkaları ve HUD ipuçları doğrulandı. Gerçek fareyle tık, kutu, sağ tık ve Z sürükleme elle sınanmadı. Açık dünya grafik kontrolü ve macOS açık.
+- **Poligon düzeltmesi:** Açık dünyada uzak kanvas koordinatlarında (on binlerce px) küçük dolgu poligonları üçgenlenemiyor, `Invalid polygon data` veriyordu (miğfer, zombi gövdesi, yapı gölgesi vb.). Tüm `DrawColoredPolygon` çağrıları `Main.FillPolygon` üzerinden ilk köşeye göre yerel koordinatta, tekrarsız köşelerle çiziliyor. Haritanın tamamına dağıtılan geçici 300 karelik denemede eski yol 61, yeni yol 0 hata verdi.
+- **Bilinen davranış:** Seçili asker seçilmemiş birinin yanından geçerken yumuşak ayrışma onu birkaç birim itebilir. Bunun dışında seçilmemiş askerler yerinde kalır.
+- **Açık sorular (proje sahibine):** oyun başında tümünü seçme varsayılanı, seçim kısayolları (Ctrl+A, numaralı gruplar), atlas sağ tıkının hâlâ tüm ekibi taşıması, sürüm numarası.
+- **Sıradaki iş:** gerçek oyunda fareyle elle deneme, ardından commit ve PR.
+
 # Oturum devri · 21 Aralık 2026 · v0.11.1 World Polish
 
 PR #2 ve #3 main ile birleşti. Bu çalışma `origin/main` üzerindeki `a599e92` tabanından açılan **`codex/v0.11.1-world-polish`** dalında. Ana görsel çalışma `e0484fb` ile tamamlandı. Sonraki çiftlik düzeltmesi aynı dalda. Dal yerel, push veya merge yapılmadı. Önceden bulunan `Battle.cs` ve `BattleEvent.cs` girinti farkları commit dışında korundu. Başlangıçta stash yoktu.

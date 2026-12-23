@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## Yayımlanmamış · Bireysel asker kontrolleri (`feat/individual-soldier-controls`)
+
+- Askerlerin kararlı kimliği var. Sol tık ve kutu seçimi askerleri ve sürücülü ambulansı seçer, seçim halkasıyla gösterilir.
+- Sağ tık yalnızca seçili birimleri yönlendirir. Emirler kimlik listesiyle CommandQueue üzerinden gider. Sol tık artık hareket emri vermez.
+- Z + sol sürükleme kamerayı kaydırır. Geliştirici Z konum gezmesi yalnız kısa, sürüklemesiz basışta çalışır.
+
 ## v0.11.1 · World Polish & Visual Overhaul · 21 Aralık 2026
 
 - Yedi yol sınıfı için kesintisiz eksenler, kavşak boşlukları, şeritler, geçitler ve bordürler eklendi.

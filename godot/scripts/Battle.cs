@@ -127,7 +127,7 @@ public sealed class Battle
         Heal = new HealStation(CellCenter(healCell));
         Vector2 c = CellCenter(startCell);
         for (int i = 0; i < Slots.Length; i++)
-            Soldiers.Add(new Soldier(c + Slots[i], Slots[i], SoldierHp, SquadRoles[i]));
+            Soldiers.Add(new Soldier(i, c + Slots[i], Slots[i], SoldierHp, SquadRoles[i]));
     }
 
     private void RefreshMembers()
@@ -177,7 +177,7 @@ public sealed class Battle
     {
         RefreshMembers();
         if (_members.Count == 0 || !ResolveTarget(w, out Vector2I cell, out Vector2 final)) return false;
-        AssignSlots(final);
+        AssignSlots(_members, final);
         bool any = false;
         foreach (var s in _members) any |= RouteSoldier(s, cell, SlotTarget(final, s.SlotOffset));
         if (!any) return false;
@@ -187,6 +187,44 @@ public sealed class Battle
         _lastDragTarget = w;
         _lastDragTime = SurvivalTime;
         return true;
+    }
+
+    /// <summary>
+    /// Seçili askerlere hareket emri. Tek asker tam tıklanan noktaya gider; birden fazla asker 2×2 slotlara en kısa
+    /// toplam mesafeyle dağılır (üst üste binmez). Ambulansa yürüyen asker ve sürücü (Soldiers'ta değil) katılmaz.
+    /// </summary>
+    public bool CommandUnits(IReadOnlyCollection<int> ids, Vector2 w)
+    {
+        var group = new List<Soldier>();
+        foreach (var s in Soldiers)
+            if (s.Alive && s != Boarding && Contains(ids, s.Id)) group.Add(s);
+        if (group.Count == 0 || !ResolveTarget(w, out Vector2I cell, out Vector2 final)) return false;
+
+        bool any = false;
+        if (group.Count == 1)
+            any = RouteSoldier(group[0], cell, final);
+        else
+        {
+            AssignSlots(group, final);
+            foreach (var s in group) any |= RouteSoldier(s, cell, SlotTarget(final, s.SlotOffset));
+        }
+        if (!any) return false;
+        _dragging = false;
+        _formationSet = true;
+        _destPoint = final;
+        return true;
+    }
+
+    private static bool Contains(IReadOnlyCollection<int> ids, int id)
+    {
+        foreach (int i in ids) if (i == id) return true;
+        return false;
+    }
+
+    public Soldier? SoldierById(int id)
+    {
+        foreach (var s in Soldiers) if (s.Id == id) return s;
+        return null;
     }
 
     /// <summary>Fare basılıyken her adımda çağrılır; hedef yalnızca fare yeterince hareket ettiyse güncellenir.</summary>
@@ -227,7 +265,7 @@ public sealed class Battle
     {
         RefreshMembers();
         if (_formationSet || _members.Count == 0) return;
-        AssignSlots(_destPoint);
+        AssignSlots(_members, _destPoint);
         foreach (var s in _members)
         {
             Vector2 target = SlotTarget(_destPoint, s.SlotOffset);
@@ -263,9 +301,9 @@ public sealed class Battle
     /// 2×2 slotlarını toplam yürüme mesafesi en kısa olacak şekilde askerlere dağıtır
     /// (en fazla 4 asker × 4 slot: tüm eşleşmeler denenir). 180° dönüşte askerler çaprazlamaz.
     /// </summary>
-    private void AssignSlots(Vector2 final)
+    private void AssignSlots(List<Soldier> group, Vector2 final)
     {
-        int n = _members.Count;
+        int n = Mathf.Min(group.Count, Slots.Length);
         var targets = new Vector2[Slots.Length];
         for (int i = 0; i < Slots.Length; i++) targets[i] = SlotTarget(final, Slots[i]);
 
@@ -282,13 +320,13 @@ public sealed class Battle
             {
                 if (used[slot]) continue;
                 used[slot] = true; current[i] = slot;
-                Search(i + 1, cost + _members[i].Position.DistanceTo(targets[slot]));
+                Search(i + 1, cost + group[i].Position.DistanceTo(targets[slot]));
                 used[slot] = false;
             }
         }
         Search(0, 0f);
 
-        for (int i = 0; i < n; i++) _members[i].SlotOffset = Slots[best[i]];
+        for (int i = 0; i < n; i++) group[i].SlotOffset = Slots[best[i]];
     }
 
     /// <summary>Yolun ilk noktası birime çok yakınsa atlanır: yön değiştirirken geri dönme/titreme olmaz.</summary>

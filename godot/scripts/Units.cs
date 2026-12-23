@@ -83,6 +83,13 @@ public sealed class Zombie : Unit
     public float RamCooldown;                    // aynı zombiye art arda çarpma hasarını engeller
     /// <summary>Kalıcı nüfustaki kimlik (açık dünya); arena dalga zombilerinde -1.</summary>
     public int PopulationId = -1;
+    // v0.13 açık dünya davranışı (arenada kullanılmaz)
+    public ZombieMind Mind = ZombieMind.Wander;
+    public Vector2 Goal;                         // araştırma / gezinme hedefi, takipte son görülen konum
+    public Vector2 Home;                         // gezinme merkezi
+    public float MindTimer;
+    public bool Searching;                       // araştırma noktasına vardı, etrafa bakınıyor
+    public long LastSeenTick = -9999;
 
     public Zombie(Vector2 position, ZombieKind kind, ZombieStats stats, float lean) : base(position, stats.Hp)
     {

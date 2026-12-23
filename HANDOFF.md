@@ -1,3 +1,15 @@
+# Oturum devri · 24 Aralık 2026 · v0.13 Zombie Intelligence
+
+- **Taban ve dal:** `origin/main` `96ffd2d` (PR #6, v0.12 dahil) üzerinden yerel **`feat/v0.13-zombie-ai`**. Commit ve push yapılmadı. Aşağıdaki v0.12 kaydı PR #6 ile birleşti.
+- **Kapsam:** Yeni [ZombieSenses](godot/scripts/ZombieSenses.cs) (Battle parçalı sınıfı): Gezinme / Araştırma / Takip durum makinesi, `Sees` (tür menzili, 140° koni, 1,75 karo yakın algı), `WorldMap.ClearSight` ızgara DDA ve `BlocksSight` (bina evet, su hayır), `MakeNoise` (silah rolüne göre, bomba, motor). Arena takibi `Engage` olarak ayrıldı, davranışı aynı. Seyrek katman sese yürüyor. Tab paneli durum ve ses sayılarını gösteriyor. Ayrıntılı eşikler [mimaride](docs/ARCHITECTURE.md).
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono, .NET 10.0.405. `dotnet build` 0 uyarı / 0 hata. 600 kare penceresiz açılış hatasız.
+- **SimulationTests:** 31/31. Arena izleri 12 kare hızı / zaman çarpanı birleşiminde değişmeden eşleşti.
+- **WorldTests:** penceresiz PASS. Yeni bölüm: koni, yakın algı, Normal/Runner/Tank menzilleri, 25 binada görüşün kesilmesi, görünce takip → görmeyince son görülen konumu araştırma → 3 sn arama → gezinme, silah türü yarıçapları, 37 karodaki zombiyi yalnız bombanın uyarması, duran ambulansın ses yapmaması ve hareket edenin uyarması, kalıcı nüfusta seyrek zombilerin sese yaklaşması. Nüfus izi (durum dahil) iki koşuda eşit.
+- **Performans:** En yoğun noktada askerler ölümsüz ve ateş ederken 1.200 adım: ortalama 0,17 ms, p99 0,45 ms, en uzun 0,62 ms (160 aktif: 118 takip, 42 araştırma). CountyBenchmark beş senaryo 120 FPS, p99 8,51–8,73 ms, en uzun 15,31 ms (zoom), RSS 671 MiB. Yoğun bölgede grafik FPS ölçülmedi.
+- **Bilinen davranış:** Silah sesi 20–30 karo yayıldığı için ateş açan manga aktif katmanın tamamını çekiyor; yoğun merkezde yine hızla kuşatılıyor. Takipteki zombi yeni sese dönmüyor. Sürü (birbirini izleme, toplanma) yok. Gece/hava görüşü yok.
+- **Açık sorular (proje sahibine):** görüş ve ses yarıçapları (tasarım önerisi metre cinsinden, ölçek dönüşümü teknik varsayım), 140° koni, ateşi kesme/sessiz hareket, sürü davranışının kapsamı, uyuyan zombilerin büyük seslerle uyanması.
+- **Sıradaki iş:** gerçek oyunda görüş/ses dengesini elle deneme, macOS doğrulaması, commit ve PR. Sonra sürü davranışı veya v0.14 seçim/komuta.
+
 # Oturum devri · 24 Aralık 2026 · v0.12 Persistent Zombie Population
 
 - **Taban ve dal:** `origin/main` `4efd6c9` (PR #5 dahil) üzerinden yerel **`feat/v0.12-persistent-zombies`**. Commit ve push yapılmadı. Aşağıdaki bireysel kontrol kaydı PR #5 ile birleşti.

@@ -186,6 +186,8 @@ public sealed class ZombiePopulation
     public ZombieKind KindOf(int id) => _kind[id];
     public float HpOf(int id) => _body[id]?.Hp ?? _hp[id];
     public Vector2 PositionOf(int id) => _body[id]?.Position ?? _pos[id];
+    /// <summary>Aktif veya seyrek zombinin gövdesi; uyuyan veya ölü için null.</summary>
+    public Zombie? BodyOf(int id) => _body[id];
 
     private int BucketOf(Vector2 w)
     {
@@ -253,6 +255,18 @@ public sealed class ZombiePopulation
         {
             z.PreviousPosition = z.Position;
             int id = z.PopulationId;
+            if (z.Mind != ZombieMind.Wander)
+            {
+                // v0.13: sesi duyan seyrek zombi kaynağa düz yürür; varınca ya da süre dolunca gezinmeye döner
+                z.MindTimer -= dt;
+                Vector2 to = z.Goal - z.Position;
+                if (to.Length() < 0.7f * T || z.MindTimer <= 0f) { z.Mind = ZombieMind.Wander; z.Target = null; continue; }
+                Vector2 step = to.Normalized() * z.Stats.Speed * Battle.InvestigateSpeedScale * dt;
+                if (_map.Walkable(z.Position + step)) { z.Position += step; z.Facing = Mathf.Atan2(to.Y, to.X); }
+                else z.MindTimer = Mathf.Min(z.MindTimer, 2f);
+                if ((id + tick) % RoamInterval == 0) { _pos[id] = z.Position; Rebucket(id); }
+                continue;
+            }
             if ((id + tick) % RoamInterval == 0)
             {
                 // Karar: üçte bir bekle, aksi halde yönü biraz ya da tamamen değiştir
@@ -317,6 +331,8 @@ public sealed class ZombiePopulation
                 Hp = _hp[id],
                 Facing = _heading[id],
                 RepathTimer = (id % 30) / 60f,
+                Home = _pos[id],
+                Goal = _pos[id],
             };
             _body[id] = z;
             _tier[id] = ZombieTier.Roaming;
@@ -339,6 +355,7 @@ public sealed class ZombiePopulation
             {
                 if (active >= MaxActive) break;
                 Roaming.Remove(c.Z);
+                if (c.Z.Mind == ZombieMind.Wander) { c.Z.Home = c.Z.Position; c.Z.Goal = c.Z.Position; c.Z.MindTimer = 0f; }
                 _tier[c.Id] = ZombieTier.Active;
                 battle.Zombies.Add(c.Z);
                 active++;
@@ -357,6 +374,8 @@ public sealed class ZombiePopulation
 
     private void ToRoaming(Zombie z)
     {
+        if (z.Mind == ZombieMind.Chase) { z.Mind = ZombieMind.Investigate; z.MindTimer = Battle.InvestigateTimeout; }
+        z.Searching = false;
         z.Target = null;
         z.Waypoints.Clear();
         z.Knockback = Vector2.Zero;

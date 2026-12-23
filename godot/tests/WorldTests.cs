@@ -36,6 +36,7 @@ public partial class WorldTests : Node
             foreach (int seed in new[] { 0, -17, 12345, int.MaxValue })
                 Check(!baseline.Tiles.SequenceEqual(Run(seed).Tiles), "different seed");
             Population(baseline);
+            ZombieAI(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -276,7 +277,7 @@ public partial class WorldTests : Node
                 if (t % 60 == 0)
                 {
                     hash.Append($"{b.Tick}:{p.Alive}:{p.ActiveCount}:{p.Roaming.Count}:{b.Kills};");
-                    foreach (var z in b.Zombies) hash.Append($"{z.PopulationId}@{z.Position.X:R},{z.Position.Y:R};");
+                    foreach (var z in b.Zombies) hash.Append($"{z.PopulationId}{z.Mind}@{z.Position.X:R},{z.Position.Y:R};");
                     foreach (var z in p.Roaming) hash.Append($"{z.PopulationId}@{z.Position.X:R},{z.Position.Y:R};");
                 }
             }
@@ -307,10 +308,156 @@ public partial class WorldTests : Node
             }
             samples.Sort();
             GD.Print($"population stress 1200 ticks: mean={samples.Average():F3}ms p99={samples[(int)(samples.Count * .99)]:F2}ms max={samples[^1]:F2}ms " +
-                     $"peakActive={peak} roaming={p.Roaming.Count} dormant={p.DormantCount} kills={b.Kills}");
+                     $"peakActive={peak} roaming={p.Roaming.Count} dormant={p.DormantCount} kills={b.Kills} " +
+                     $"chase={b.Zombies.Count(z => z.Mind == ZombieMind.Chase)} investigate={b.Zombies.Count(z => z.Mind == ZombieMind.Investigate)} wander={b.Zombies.Count(z => z.Mind == ZombieMind.Wander)}");
         }
         GD.Print("PASS persistent population, spatial grid, tiers");
     }
+
+    // v0.13 zombi zekâsı: görüş ve bina engeli, sesle uyarılma, hedeften vazgeçme.
+    private static void ZombieAI(County w)
+    {
+        var map = new WorldMap(w);
+        // Açık, düz bir sıra: 40 karo boyunca yürünebilir ve görüşü kesmeyen karolar
+        Vector2I row = Vector2I.Zero;
+        bool found = false;
+        for (int y = 40; y < w.Size - 40 && !found; y += 3)
+        for (int x = 40; x < w.Size - 60 && !found; x += 3)
+        {
+            found = true;
+            for (int k = -3; k <= 42 && found; k++)
+            for (int j = -2; j <= 2 && found; j++)
+                found = map.Walkable(new Vector2I(x + k, y + j)) && !map.BlocksSight(x + k, y + j);
+            if (found) row = new Vector2I(x, y);
+        }
+        Check(found, "no open test row");
+        Vector2 At(float dx) => CellCenter(row) + new Vector2(dx * T, 0);
+        Battle NewGame()
+        {
+            var b = new Battle(map, row, row + new Vector2I(0, 2), w.Seed);
+            foreach (var s in b.Soldiers) s.FireCooldown = 1e6f;
+            return b;
+        }
+        Zombie Add(Battle b, Vector2 p, ZombieKind kind, float facing, int id)
+        {
+            var z = new Zombie(p, kind, ZombiePopulation.Stats(kind), 0) { PopulationId = id, Facing = facing, Home = p, Goal = p, MindTimer = 99f };
+            b.Zombies.Add(z);
+            return z;
+        }
+
+        // Görüş: koni, menzil, yakınlık ve tür farkı
+        var g = NewGame();
+        var eye = Add(g, At(0), ZombieKind.Normal, 0f, 1);
+        Check(g.Sees(eye, At(6)) && !g.Sees(eye, At(-6)) && g.Sees(eye, At(-1.5f)), "cone or close sense");
+        Check(!g.Sees(eye, At(12)) && g.Sees(eye, At(10.5f)), "normal vision range");
+        var runner = Add(g, At(0), ZombieKind.Runner, 0f, 2);
+        Check(g.Sees(runner, At(12.5f)) && !g.Sees(runner, At(13.5f)), "runner vision range");
+        var tank = Add(g, At(0), ZombieKind.Tank, 0f, 3);
+        Check(!g.Sees(tank, At(10)), "tank vision range");
+
+        // Bina ayak izi görüşü keser
+        int blocked = 0;
+        foreach (var b in w.Buildings)
+        {
+            if (b.Lot.Size.X > 6 || b.Lot.Size.X < 2 || b.Lot.Size.Y < 2) continue;
+            int y = b.Lot.Position.Y + b.Lot.Size.Y / 2;
+            var left = new Vector2I(b.Lot.Position.X - 1, y);
+            var right = new Vector2I(b.Lot.End.X, y);
+            if (!map.Walkable(left) || !map.Walkable(right) || map.BlocksSight(left.X, left.Y) || map.BlocksSight(right.X, right.Y)) continue;
+            if (!Enumerable.Range(b.Lot.Position.X, b.Lot.Size.X).Any(x => map.BlocksSight(x, y))) continue;
+            var watcher = new Zombie(CellCenter(left), ZombieKind.Runner, ZombiePopulation.Stats(ZombieKind.Runner), 0) { Facing = 0f };
+            Check(!map.ClearSight(CellCenter(left), CellCenter(right)) && !g.Sees(watcher, CellCenter(right)), "seen through building " + b.Type);
+            if (++blocked >= 25) break;
+        }
+        Check(blocked >= 10 && map.ClearSight(At(0), At(30)), "building sight fixtures");
+
+        // Görünce takip, görüşten çıkınca son görülen konumu araştırma, bulamayınca gezinme
+        var chase = NewGame();
+        var hunter = Add(chase, At(6), ZombieKind.Tank, Mathf.Pi, 7);
+        for (int t = 0; t < SenseIntervalTicks + 1; t++) chase.Step();
+        Check(hunter.Mind == ZombieMind.Chase && hunter.Target != null, "visible soldier not chased");
+        Vector2 lastSeen = hunter.Target!.Position;
+        foreach (var s in chase.Soldiers) s.Position = s.PreviousPosition = At(42) + s.SlotOffset;
+        bool investigated = false, wandered = false;
+        for (int t = 0; t < 60 * 20 && !wandered; t++)
+        {
+            chase.Step();
+            if (hunter.Mind == ZombieMind.Investigate && !investigated)
+            {
+                investigated = true;
+                Check(hunter.Goal.DistanceTo(lastSeen) < 1f, "investigate goal is not the last seen position");
+            }
+            Check(hunter.Mind != ZombieMind.Chase || chase.Tick < 60 * 2, "kept chasing an unseen target");
+            wandered = investigated && hunter.Mind == ZombieMind.Wander;
+        }
+        Check(wandered && hunter.Position.DistanceTo(lastSeen) < 1.5f * T, "did not give up and wander");
+
+        // Ses: silah türüne göre yarıçap; uzaktaki zombiyi yalnızca bomba uyarır
+        var loud = NewGame();
+        foreach (var s in loud.Soldiers) s.FireCooldown = 0f;
+        Add(loud, At(3.5f), ZombieKind.Tank, 0f, 10);           // hedef (arkası dönük)
+        var near = Add(loud, At(-15), ZombieKind.Normal, Mathf.Pi, 11);
+        var far = Add(loud, At(-37), ZombieKind.Normal, Mathf.Pi, 12);
+        var seenKinds = new System.Collections.Generic.HashSet<NoiseKind>();
+        for (int t = 0; t < 180; t++)
+        {
+            loud.Step();
+            foreach (var n in loud.Noises)
+            {
+                seenKinds.Add(n.Kind);
+                float expected = n.Kind switch
+                {
+                    NoiseKind.Rifle => Battle.NoiseRifle, NoiseKind.Shotgun => Battle.NoiseShotgun,
+                    NoiseKind.Sniper => Battle.NoiseSniper, NoiseKind.Grenade => Battle.NoiseGrenade, _ => Battle.NoiseEngine,
+                };
+                Check(n.Radius == expected, "noise radius");
+            }
+        }
+        Check(seenKinds.IsSupersetOf(new[] { NoiseKind.Rifle, NoiseKind.Shotgun, NoiseKind.Sniper }), "gun noise missing: " + string.Join(",", seenKinds));
+        Check(near.Mind == ZombieMind.Investigate && near.Goal.DistanceTo(At(0)) < 3 * T, "gunfire not heard");
+        Check(far.Mind == ZombieMind.Wander, "gunfire heard beyond its radius");
+        loud.Queue(new(OrderKind.Grenade, At(4)));
+        bool exploded = false;
+        for (int t = 0; t < 120 && !exploded; t++)
+        {
+            loud.Step();
+            exploded = loud.Noises.Any(n => n.Kind == NoiseKind.Grenade);
+        }
+        Check(exploded && far.Mind == ZombieMind.Investigate && far.Goal.DistanceTo(At(4)) < Battle.GrenadeRange, "grenade not heard");
+
+        // Motor sesi: hareket eden sürücülü ambulans çevresini uyarır, duran araç uyarmaz
+        var van = NewGame();
+        var listener = Add(van, CellCenter(row + new Vector2I(0, 2)) + new Vector2(-8 * T, 0), ZombieKind.Normal, Mathf.Pi, 20);
+        van.Queue(new(OrderKind.ToggleBoard));
+        for (int t = 0; t < 90; t++) van.Step();
+        Check(van.Heal.HasDriver && !van.Noises.Any() && listener.Mind == ZombieMind.Wander, "idle engine made noise");
+        van.Queue(new(OrderKind.Drive, At(30)));
+        bool engine = false;
+        for (int t = 0; t < 240 && !engine; t++)
+        {
+            van.Step();
+            engine = van.Noises.Any(n => n.Kind == NoiseKind.Engine);
+        }
+        Check(engine && listener.Mind is ZombieMind.Investigate or ZombieMind.Chase, "engine not heard");
+
+        // Kalıcı nüfusta sesi duyan seyrek zombi kaynağa yürür
+        var pop = ZombiePopulation.Generate(map, w.Seed, new[] { CellCenter(w.Start) });
+        var world = new Battle(map, row, row + new Vector2I(0, 2), w.Seed);
+        world.AttachPopulation(pop);
+        int hub = Enumerable.Range(0, pop.Count).First(i => pop.TierOf(i) == ZombieTier.Dormant && pop.PositionOf(i).DistanceTo(CellCenter(w.Start)) > 200 * T);
+        foreach (var s in world.Soldiers) { s.Position = s.PreviousPosition = pop.PositionOf(hub) + new Vector2(30 * T, 0) + s.SlotOffset; s.FireCooldown = 1e6f; }
+        pop.Refresh(world);
+        var roamers = pop.Roaming.Where(z => z.Position.DistanceTo(world.Soldiers[0].Position) < Battle.NoiseGrenade - T).ToList();
+        world.MakeNoise(world.Soldiers[0].Position, Battle.NoiseGrenade, NoiseKind.Grenade);
+        Check(roamers.Count > 0 && roamers.All(z => z.Mind == ZombieMind.Investigate), "roaming zombies ignored noise");
+        float before = roamers.Average(z => z.Position.DistanceTo(world.Soldiers[0].Position));
+        for (int t = 0; t < 120; t++) world.Step();
+        float after = roamers.Where(z => z.Alive).Average(z => z.Position.DistanceTo(world.Soldiers[0].Position));
+        Check(after < before - 2 * T, "roaming zombies did not approach the noise");
+        GD.Print($"PASS zombie behaviour: sight, buildings ({blocked}), chase/investigate/wander, gun/grenade/engine noise, roaming {roamers.Count}");
+    }
+
+    private const int SenseIntervalTicks = Battle.SenseInterval;
 
     private static void Teleport(Battle b, Vector2 near)
     {

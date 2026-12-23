@@ -164,7 +164,7 @@ public partial class Main : Node2D
         _fx = new Effects(seed ^ 0x257E);
         _audio.SetSeed(seed ^ 0x53A1);
         _step = Step;
-        GD.Print($"Ashes of Order v0.12 | seed={seed} | speed={_time.Speed}x");
+        GD.Print($"Ashes of Order v0.13 | seed={seed} | speed={_time.Speed}x");
         _minimap.Setup(_battle, _map, this);
         _camera.Position = Iso(CellCenter(start));
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);

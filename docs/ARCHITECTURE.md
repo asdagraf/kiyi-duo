@@ -1,4 +1,4 @@
-# v0.12 · Dünya, nüfus, simülasyon ve zaman
+# v0.13 · Dünya, nüfus, zombi zekâsı, simülasyon ve zaman
 
 Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../godot/scenes/County.tscn), arena ve ortak sahne [Main.tscn](../godot/scenes/Main.tscn). [README](../README.md) dosya haritası ve çalıştırma komutlarını, [HANDOFF](../HANDOFF.md) son ölçümleri içerir.
 
@@ -17,7 +17,15 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - Katmanlar canlı askerlere ve sürülen ambulansa en kısa uzaklıkla belirlenir. Active: 20 karoda girer, 26 karoda çıkar, en çok 160, `Battle.Zombies` içinde mevcut çatışma koduyla tam simülasyon. Roaming: 48 karoda girer, 56 karoda çıkar. Gövdesi vardır ama çatışmaya girmez, her adım doğrusal yürür, 12 adımda bir (kimliğe göre kaydırılmış) yön veya bekleme kararı verir ve kovasını günceller. Dormant: yalnızca kayıt. Geçişler 15 adımda bir (0,25 sn) kimlik ve uzaklık sırasıyla yapılır. Battle.Step, PreviousPosition kaydından sonra `Population.Step` çağırır.
 - Tam simülasyonda ölen zombi `RemoveDeadZombies` içinde nüfustan silinir. Açık dünyada doğum yoktur. Arena `Population == null` ile eski dalga yolunu kullanır.
 - Main yalnızca görünüm alanındaki Active ve Roaming gövdeleri çizer. Mini harita Roaming zombileri soluk gösterir. Geliştirici paneli katman sayılarını ve `Battle.Step` süresini (üstel ortalama ve 2 sn tepe) yazar.
-- Ölçek: tam simülasyon üst sınırı ayrışmayı 160²/2 ≈ 12.800 çiftle sınırlar. Uyuyan nüfus adım başına maliyet üretmez. Algı, ses ve sürü davranışı v0.13’e bırakıldı. Active zombiler mevcut kuralla en yakın askeri izler.
+- Ölçek: tam simülasyon üst sınırı ayrışmayı 160²/2 ≈ 12.800 çiftle sınırlar. Uyuyan nüfus adım başına maliyet üretmez. Algı ve ses v0.13’te eklendi. Sürü davranışı açık.
+
+### Zombi zekâsı (v0.13)
+
+- [ZombieSenses](../godot/scripts/ZombieSenses.cs) Battle’ın parçalı sınıfıdır. `UpdateZombies` fırlatmadan sonra açık dünyada (`Map.County != null`) `UpdateMind` çağırır. Arenada eski en yakın asker takibi aynen çalışır; ortak yaklaşma ve yakın dövüş `Engage` içindedir. Arena izleri bu yüzden değişmedi.
+- Algı 6 adımda bir (10 Hz), kimlik ile kaydırılarak yapılır. `Sees`: 1,75 karo içinde yön bakılmaz; ötesinde türe göre menzil (Normal 11, Runner 13, Tank 9 karo) ve 140° koni. Her iki durumda `WorldMap.ClearSight` gerekir. Bu Amanatides–Woo ızgara DDA’sıdır: geçilen her karo sırayla denetlenir, başlangıç ve bitiş karosu sayılmaz. `BlocksSight` bina ve engelde doğru, suda yanlıştır. Eski örneklemeli `LineOfSight` asker ateşi ve arena için korunur.
+- Durumlar: Wander evin (`Home`) 4 karo çevresinde düz görüşlü noktalara %30 hızla yürür, 3–6 sn’de bir yeni nokta seçer. Investigate hedefe (`Goal`) %75 hızla gider (2,5 karo içinde ve görüş açıksa düz, değilse A* ve 1,2–1,8 sn yeniden rota). Vardığında 3 sn döner, sonra Wander. 25 sn’de varamazsa vazgeçer. Chase hedefi `Engage` ile tam hızla izler. Hedef 60 adım (1 sn) görülmezse son görülen konum araştırılır. Dışarıda asker varken görülen sürücülü ambulans araştırma hedefi olur, sürücü yalnız dışarıda asker kalmayınca hedeflenir.
+- Ses: `MakeNoise` atış olayında role göre (pompalı 20, piyade 24, keskin nişancı 30 karo), patlamada 48 karo ve sürücülü hareketli ambulansta 30 adımda bir 10 karo yarıçap üretir. Oranlar tasarım belgesindeki araç < tüfek < patlama önerisini izler. Nüfus varsa ızgara sorgusu, yoksa aktif liste taranır. Takipteki zombi sesle hedef değiştirmez. Uyuyan zombi etkilenmez. Seyrek zombi `Mind != Wander` iken hedefe düz yürür, varınca veya süre dolunca gezinmeye döner. Aktife geçerken durumunu korur, seyreğe inen takipçi araştırmaya geçer.
+- Rastgelelik kimlik, adım ve tuzdan türetilen durumsuz bir karma ile üretilir. Paylaşılan akış tüketilmez; sıra farkı sonucu değiştirmez. Ses ve durum geçişleri aynı adım sırasında uygulanır, böylece tekrar oynatma aynı kalır.
 
 ### Yollar, parseller ve çizim
 

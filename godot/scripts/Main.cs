@@ -124,6 +124,7 @@ public partial class Main : Node2D
         CacheKind.Repair => LootRepair,
         CacheKind.Fort => LootFort,
         CacheKind.Mine => LootMine,
+        CacheKind.Medkit => LootMedkit,
         _ => LootGrenade,
     };
     private static readonly Color HullColor = new(0.55f, 0.85f, 0.50f), WarnColor = new(1f, 0.38f, 0.26f);
@@ -151,6 +152,9 @@ public partial class Main : Node2D
             _supplies.AddSibling(_vehicleInfo);
             _fortInfo = (Label)_supplies.Duplicate();
             _vehicleInfo.AddSibling(_fortInfo);
+            _squadInfo = (Label)_supplies.Duplicate();
+            _fortInfo.AddSibling(_squadInfo);
+            SetupInventoryPanel();
         }
         _keys = GetNode<Label>("HUD/Hints/Keys");
         _timeHud = GetNode<TimeHud>("HUD/Time");
@@ -203,7 +207,7 @@ public partial class Main : Node2D
             var population = _battle.Population!;
             var loot = _battle.Loot!;
             GD.Print($"Kalıcı nüfus: {population.Count} zombi (Koşucu {population.CountOf(ZombieKind.Runner)}, Ağır {population.CountOf(ZombieKind.Tank)}, Çığlıkçı {population.CountOf(ZombieKind.Screamer)}), ikmal: {loot.All.Count} nokta (mermi {loot.CountOf(CacheKind.Ammo)}, " +
-                     $"sağlık {loot.CountOf(CacheKind.Medical)}, bomba {loot.CountOf(CacheKind.Grenade)}, yakıt {loot.CountOf(CacheKind.Fuel)}, tamir {loot.CountOf(CacheKind.Repair)}, tahkimat {loot.CountOf(CacheKind.Fort)}, mayın {loot.CountOf(CacheKind.Mine)}), kurulum {(Time.GetTicksUsec() - begin) / 1000}ms");
+                     $"sağlık {loot.CountOf(CacheKind.Medical)}, bomba {loot.CountOf(CacheKind.Grenade)}, yakıt {loot.CountOf(CacheKind.Fuel)}, tamir {loot.CountOf(CacheKind.Repair)}, tahkimat {loot.CountOf(CacheKind.Fort)}, mayın {loot.CountOf(CacheKind.Mine)}, ilk yardım {loot.CountOf(CacheKind.Medkit)}), kurulum {(Time.GetTicksUsec() - begin) / 1000}ms");
             if (_pendingLoad is SaveData pending)
             {
                 _pendingLoad = null;
@@ -452,6 +456,8 @@ public partial class Main : Node2D
                 case Key.M: _audio.ToggleMute(); break;
                 case Key.Escape when Placing != null: Placing = null; break;
                 case Key.Escape when _attackArmed: _attackArmed = false; break;
+                case Key.Escape when PanelOpen: TogglePanel(); break;
+                case Key.I when OpenWorld: TogglePanel(); break;
                 case Key.Escape:
                 case Key.P:
                     EndPointerOrders();
@@ -484,6 +490,8 @@ public partial class Main : Node2D
                 // B barikat, T mayın (tuzak) yerleştirme modu; M ses kısayolu olarak kalır
                 case Key.B when OpenWorld && _time.CanOrder: TogglePlacing(FortKind.Barricade); break;
                 case Key.T when OpenWorld && _time.CanOrder: TogglePlacing(FortKind.Mine); break;
+                // K: ilk yardım kiti (H geliştirici panelinde HUD tuşudur)
+                case Key.K when OpenWorld && _time.CanOrder: OrderMedkit(); break;
                 // L: seçili askerlerin feneri / araçların farı; seçimde yanan ışık varsa hepsi kapanır, yoksa açılır
                 case Key.L when _time.CanOrder && _selection.Any:
                     _battle.Queue(BattleOrder.Lights(_selection.SelectedSoldierIds, _selection.SelectedVehicleIds, !AnySelectedLightOn()));
@@ -493,6 +501,7 @@ public partial class Main : Node2D
                 case Key.Key3: _time.SetSpeed(4); break;
                 case Key.Key4: _time.SetSpeed(8); break;
                 case Key.Q when _time.CanOrder && _battle.GrenadeCooldownLeft <= 0 && !_grenadeOrder.HasValue:
+                    if (OpenWorld) { OrderThrow(); break; }
                     _grenadeOrder = _map.ClampToMap(CanvasToWorld(GetGlobalMousePosition()));
                     _battle.Queue(new(OrderKind.Grenade, _grenadeOrder.Value));
                     break;
@@ -653,6 +662,9 @@ public partial class Main : Node2D
             if (e.Kind is BattleEventKind.VehicleBroken or BattleEventKind.VehicleEmpty)
                 _timeHud.Flash($"{_battle.Vehicles[(int)e.Strength].Name}: {(e.Kind == BattleEventKind.VehicleBroken ? "bozuldu" : "yakıt bitti")}", WarnColor, 5f);
             if (e.Kind == BattleEventKind.BarricadeBroken) _popups.Add((e.Position, "Barikat yıkıldı", WarnColor, 0f));
+            if (e.Kind == BattleEventKind.MedkitUsed) _popups.Add((e.Position, "İlk yardım", LootMedical, 0f));
+            if (e.Kind == BattleEventKind.GearGiven) AddStacked(e.Position, $"+{(int)e.Direction.X} {ItemCatalog.Name((ItemKind)(int)e.Strength)}", SelectColor);
+            if (e.Kind == BattleEventKind.GearDropped) _popups.Add((e.Position, "Ekipman yere düştü", BagMark, 0f));
             if (e.Kind != BattleEventKind.LootPicked) continue;
             int n = (int)e.Direction.X;
             var (text, color) = (CacheKind)(int)e.Strength switch
@@ -663,9 +675,10 @@ public partial class Main : Node2D
                 CacheKind.Repair => ($"+{n} Tamir", LootRepair),
                 CacheKind.Fort => ($"+{n} Barikat", LootFort),
                 CacheKind.Mine => ($"+{n} Mayın", LootMine),
+                CacheKind.Medkit => ($"+{n} İlk yardım", LootMedkit),
                 _ => ($"+{n} Bomba", LootGrenade),
             };
-            _popups.Add((e.Position, text, color, 0f));
+            AddStacked(e.Position, text, color);
         }
         _audio.Consume(_battle.Events);
         return running;
@@ -686,11 +699,13 @@ public partial class Main : Node2D
         if (OpenWorld)
         {
             UpdateVehicleInfo();
-            UpdateFortInfo();
+            UpdateInventoryInfo();
+            RefreshPanel();
+            _supplies.Text = $"Tedavi {_battle.Heal.Stock:0} HP    ·    {AmbulanceStatus()}{OverdriveInfo()}{SquadOrdersInfo()}";
             var pop = _battle.Population;
             _info.Text = $"REDWOOD COUNTY     /     Manga {_battle.SoldierCount}/4     /     Zombi {_battle.ZombiesRemaining:N0}     /     " +
                          $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}     /     İkmal {_battle.Loot?.Remaining ?? 0}";
-            _keys.Text = $"Sol tık  Seç ({SelectionInfo()})   Çift tık  Manga   Sağ tık  Git   A+tık  Saldırarak ilerle   S  Dur   F  Ateş kuralı   L  Işık   B / T + tık  Barikat / Mayın   E  Bin / İn   Alt+1–4 / F2–F4, F6  Grup\n" +
+            _keys.Text = $"Sol tık  Seç ({SelectionInfo()})   Çift tık  Manga   Sağ tık  Git   A+tık  Saldır   S  Dur   F  Ateş kuralı   L  Işık   B / T + tık  Kur   Q  Bomba   K  Kit   E  Bin / İn   Alt+1–4 / F2–F4, F6  Grup\n" +
                 $"Oklar / WASD (seçimsiz) / Ctrl+sürükle  Kamera   Tekerlek  Zoom {_camera.Zoom.X:0.00}×   V  Araç takibi   C  Manga   Space  Taktik   1–4  Hız   F5 / F9  Kaydet / Yükle   Tab  Geliştirici   Esc  Menü";
         }
         _timeHud.Refresh(_time, _battle);
@@ -751,7 +766,7 @@ public partial class Main : Node2D
     private string AmbulanceStatus()
     {
         HealStation h = _battle.Heal;
-        string text = h.HasDriver ? $"Ambulans {h.Crew.Count}/{Vehicle.Capacity}{(h.Moving ? " (seyirde)" : "")}{(h.CrewHealing ? " · içeride tedavi" : "")}"
+        string text = h.HasDriver ? $"Ambulans {h.Crew.Count}/{Vehicle.Capacity}{(h.Moving ? " (seyirde)" : "")}{(OpenWorld ? WoundedCrew() : h.CrewHealing ? " · içeride tedavi" : "")}"
             : _battle.Boarding != null ? "Ambulans: asker biniyor" : "Ambulans: boş";
         if (_battle.Jeep is Jeep jeep) text += $"    ·    Jeep {jeep.Crew.Count}/{Vehicle.Capacity}{(jeep.Moving ? " (seyirde)" : "")}";
         return text;
@@ -818,6 +833,8 @@ public partial class Main : Node2D
             for (int i = 0; i < caches.Open.Count; i++)
                 if (cull.HasPoint(Iso(caches.Open[i].Position))) _drawList.Add((Depth(caches.Open[i].Position), 8, i));
         CollectForts(cull);
+        for (int i = 0; i < _battle.Bags.Count; i++)
+            if (cull.HasPoint(Iso(_battle.Bags[i].Position))) _drawList.Add((Depth(_battle.Bags[i].Position), 10, i));
         _drawList.Sort((a, b) => a.Depth.CompareTo(b.Depth));
         foreach (var item in _drawList)
         {
@@ -832,6 +849,7 @@ public partial class Main : Node2D
                 case 7: DrawJeep(_battle.Jeep!); break;
                 case 4: DrawCrate(_battle.Crates[item.Index], px); break;
                 case 8: DrawLoot(_battle.Loot!.Open[item.Index], px); break;
+                case 10: DrawBag(_battle.Bags[item.Index], px); break;
                 case 9:
                     Barricade wall = _battle.Barricades[item.Index];
                     DrawBarricade(wall.Cell, wall.Hp / Barricade.MaxHp, _battle.Tick - wall.HitTick < 6 ? 1f : 0f);
@@ -854,7 +872,7 @@ public partial class Main : Node2D
             DrawLine(c + new Vector2(-7, -4), c + new Vector2(7, 4), AttackColor with { A = a }, 2f * px);
             DrawLine(c + new Vector2(-7, 4), c + new Vector2(7, -4), AttackColor with { A = a }, 2f * px);
         }
-        if (_grenadeOrder is Vector2 aim && _battle.PreviewGrenade(aim) is Vector2 landing)
+        if (_grenadeOrder is Vector2 aim && _battle.PreviewGrenade(aim, OpenWorld ? _throwers : null) is Vector2 landing)
             DrawIsoEllipse(Iso(landing), Battle.GrenadeRadius, GrenadeWarn, false, 2 * px);
         DrawVehicleStatus(px);
         DrawFortStatus();
@@ -952,7 +970,7 @@ public partial class Main : Node2D
         Color body = c.Kind switch
         {
             CacheKind.Ammo => new Color(0.36f, 0.40f, 0.24f),
-            CacheKind.Medical => new Color(0.90f, 0.91f, 0.87f),
+            CacheKind.Medical or CacheKind.Medkit => new Color(0.90f, 0.91f, 0.87f),
             CacheKind.Fuel => new Color(0.16f, 0.50f, 0.54f),
             CacheKind.Repair => new Color(0.45f, 0.36f, 0.58f),
             CacheKind.Fort => new Color(0.50f, 0.42f, 0.28f),
@@ -999,6 +1017,9 @@ public partial class Main : Node2D
                 // Takım çantası üstünde anahtar
                 DrawLine(top + new Vector2(-4f, 2.5f), top + new Vector2(3f, -2.5f), Colors.White, 2f);
                 DrawArc(top + new Vector2(4.5f, -3.6f), 2.6f, -0.2f, 4.2f, 10, Colors.White, 1.7f);
+                break;
+            case CacheKind.Medkit:
+                DrawMedkitMark(top);
                 break;
             case CacheKind.Fort or CacheKind.Mine:
                 DrawFortLoot(c, top, d, cc, up);
@@ -1394,7 +1415,9 @@ public partial class Main : Node2D
             Vector2 p = top + new Vector2((i - 1.5f) * 7f, 0);
             bool seat = i < v.Crew.Count;
             DrawCircle(p, 3f, new Color(0, 0, 0, 0.55f));
-            DrawCircle(p, 2.1f, seat ? new Color(0.92f, 0.90f, 0.78f) : new Color(0.35f, 0.35f, 0.32f));
+            // Açık dünyada yaralı koltuğu can rengine döner
+            bool hurt = seat && OpenWorld && v.Crew[i].Hp < v.Crew[i].MaxHp;
+            DrawCircle(p, 2.1f, hurt ? v.Crew[i].Hp > 0.4f * v.Crew[i].MaxHp ? HoldColor : HpLow : seat ? new Color(0.92f, 0.90f, 0.78f) : new Color(0.35f, 0.35f, 0.32f));
         }
         if (v is HealStation { CrewHealing: true })
         {

@@ -40,6 +40,14 @@ public sealed class UnitSelection
         foreach (var s in battle.Soldiers) if (s.Alive) _ids.Add(s.Id);
     }
 
+    /// <summary>Envanter paneli: yalnızca bu askeri, araçtaysa aracını seçer.</summary>
+    public void SelectOnly(Battle battle, int id)
+    {
+        if (battle.FindSoldier(id, out Vehicle? vehicle) == null) return;
+        Clear();
+        if (vehicle != null) _vehicles.Add(vehicle.Index); else _ids.Add(id);
+    }
+
     /// <summary>Çift tık: bir askere çift tıklanırsa dışarıdaki tüm mangayı seçer. Askere isabet yoksa false.</summary>
     public bool DoubleClick(Battle battle, Vector2 point, Func<Soldier, Vector2> soldierFeet)
     {

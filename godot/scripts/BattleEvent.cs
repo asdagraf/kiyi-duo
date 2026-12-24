@@ -22,6 +22,9 @@ public enum BattleEventKind
     BarricadeHit,  // zombi barikata vurdu (kısıtlı aralıkla, Strength = zombi boyutu)
     BarricadeBroken, // barikat yıkıldı
     MineExploded,  // mayın patladı (Strength = vurulan zombi sayısı)
+    MedkitUsed,    // ilk yardım başladı (Position = yaralı, Strength = yaralının kimliği)
+    GearGiven,     // askerler arası aktarım (Position = alan, Direction.X = miktar, Strength = ItemKind)
+    GearDropped,   // ölen askerin ekipmanı yere düştü (Strength = askerin kimliği)
 }
 
 /// <summary>Simülasyonun bir karede ürettiği olay; çizim ve ses katmanı tarafından tüketilir.</summary>

@@ -13,10 +13,11 @@ namespace AshesOfOrder;
 
 public sealed class SaveData
 {
-    public const int CurrentSchema = 4;
+    public const int CurrentSchema = 5;
     /// <summary>
     /// 1 (v0.17) araç canı ve yakıtı içermez: araçlar dolu yüklenir. 1 ve 2 (v0.18) tek tip tür dağılımıyla yazılmıştır:
-    /// dünya eski türlerle sürer (<see cref="SaveZombies.LegacyKinds"/>). 1–3 tahkimat içermez: manga başlangıç stoğunu alır.
+    /// dünya eski türlerle sürer (<see cref="SaveZombies.LegacyKinds"/>). 1–3 tahkimat içermez. 1–4 ortak stok taşır:
+    /// yaşayan askerlere dağıtılır (<see cref="Battle.RestoreInventories"/>).
     /// </summary>
     public static bool Supports(int schema) => schema is >= 1 and <= CurrentSchema;
 
@@ -37,6 +38,8 @@ public sealed class SaveData
     public SaveZombies Zombies = new();
     public SaveForts? Forts;                    // şema 4 (v0.20)
     public int[] LootTaken = Array.Empty<int>();
+    public SaveLootLeft[] LootLeft = Array.Empty<SaveLootLeft>(); // şema 5: bir kısmı alınmış kutular
+    public SaveBag[] Bags = Array.Empty<SaveBag>();               // şema 5: yerdeki ekipman
     public SaveOrder[] Orders = Array.Empty<SaveOrder>();
     public long NextSequence;
 
@@ -56,7 +59,7 @@ public sealed class SaveData
     }
 }
 
-/// <summary>Manga geneli: bomba stoğu ve bekleme, overdrive, manga emri iç durumu.</summary>
+/// <summary>Manga geneli: bomba beklemesi (stok yalnız şema 1–4), overdrive, manga emri iç durumu.</summary>
 public sealed class SaveSquad
 {
     public int GrenadeStock;
@@ -83,6 +86,20 @@ public sealed class SaveSoldier
     public bool AttackMove;
     public bool LightOn;
     public float[]? Path;
+    public int[]? Items;                        // şema 5: ItemKind sırasıyla adetler
+    public float TreatLeft;
+    public long MedkitReady;
+}
+
+public sealed class SaveBag
+{
+    public float[]? Pos;
+    public int[]? Items;
+}
+
+public sealed class SaveLootLeft
+{
+    public int Id, Amount;
 }
 
 public sealed class SaveVehicle
@@ -106,7 +123,7 @@ public sealed class SaveGrenade
     public float Age;
 }
 
-/// <summary>Tahkimat: kalan stok, kurulu barikatlar ve mayınlar (kuruluş sırasıyla).</summary>
+/// <summary>Tahkimat: ortak stok (yalnız şema 4), kurulu barikatlar ve mayınlar (kuruluş sırasıyla).</summary>
 public sealed class SaveForts
 {
     public int BarricadeStock, MineStock;
@@ -229,6 +246,7 @@ public sealed partial class Battle
         battle.UseLimitedAmmo();
         battle.UseLimitedGrenades();
         battle.UseFortifications();
+        battle.UseMedkits();
         battle.UseDayNight();
         var clear = new[] { CellCenter(start), CellCenter(heal), jeep.Position };
         battle.AttachPopulation(ZombiePopulation.Generate(map, seed, clear));
@@ -273,7 +291,6 @@ public sealed partial class Battle
             Draws = _rng.Draws,
             Squad = new SaveSquad
             {
-                GrenadeStock = GrenadeStock,
                 GrenadeCooldown = GrenadeCooldownLeft,
                 Overdrive = OverdriveLeft,
                 HitSoundCooldown = _soldierHitSoundCooldown,
@@ -321,6 +338,10 @@ public sealed partial class Battle
         var taken = new List<int>();
         foreach (var c in Loot!.All) if (c.Taken) taken.Add(c.Id);
         data.LootTaken = taken.ToArray();
+        var left = new List<SaveLootLeft>();
+        foreach (var c in Loot.Open) if (c.Amount != LootCache.FullAmount(c.Kind)) left.Add(new SaveLootLeft { Id = c.Id, Amount = c.Amount });
+        data.LootLeft = left.ToArray();
+        data.Bags = CaptureBags();
 
         var (pending, next) = Commands.Export();
         var orders = new List<SaveOrder>();
@@ -352,6 +373,9 @@ public sealed partial class Battle
         AttackMove = s.AttackMove,
         LightOn = s.LightOn,
         Path = SaveData.Path(s.Waypoints),
+        Items = s.Items.ToArray(),
+        TreatLeft = s.TreatLeft,
+        MedkitReady = s.MedkitReadyTick,
     };
 
     /// <summary>Tohumdan yeni kurulmuş, henüz adım atmamış açık dünya savaşına kaydı uygular.</summary>
@@ -367,7 +391,6 @@ public sealed partial class Battle
         _startHour = data.StartHour;
         Kills = data.Kills;
         _rng.Restore(data.Draws);
-        GrenadeStock = data.Squad.GrenadeStock;
         GrenadeCooldownLeft = data.Squad.GrenadeCooldown;
         OverdriveLeft = data.Squad.Overdrive;
         _soldierHitSoundCooldown = data.Squad.HitSoundCooldown;
@@ -419,6 +442,8 @@ public sealed partial class Battle
             s.AttackMove = d.AttackMove;
             s.LightOn = d.LightOn;
             SaveData.Path(d.Path, s.Waypoints);
+            s.TreatLeft = d.TreatLeft;
+            s.MedkitReadyTick = d.MedkitReady;
             if (d.Vehicle < 0) { s.Riding = null; Soldiers.Add(s); }
             else { s.Riding = Vehicles[d.Vehicle]; Vehicles[d.Vehicle].Crew.Add(s); }
         }
@@ -426,6 +451,7 @@ public sealed partial class Battle
         Grenades.Clear();
         foreach (var g in data.Grenades) Grenades.Add(new Grenade(SaveData.V(g.From), SaveData.V(g.To)) { Age = g.Age });
 
+        RestoreInventories(data, byId);
         RestoreForts(data.SchemaVersion >= 4 ? data.Forts : null);
         data.Zombies.LegacyKinds |= data.SchemaVersion < 3;
         Population!.Import(this, data.Zombies, id => byId.TryGetValue(id, out var s) && s.Alive ? s : null);
@@ -440,7 +466,8 @@ public sealed partial class Battle
         Tracers.Clear();
     }
 
-    public string SaveJson() => JsonSerializer.Serialize(Capture(), Json);
+    public string SaveJson() => SaveText(Capture());
+    internal static string SaveText(SaveData data) => JsonSerializer.Serialize(data, Json);
 
     public static SaveData ParseSave(string json) =>
         JsonSerializer.Deserialize<SaveData>(json, Json) ?? throw new InvalidDataException("Kayıt okunamadı.");

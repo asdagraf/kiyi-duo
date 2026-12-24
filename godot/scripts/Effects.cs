@@ -70,8 +70,9 @@ public sealed class Effects
                 case BattleEventKind.ZombieDied: AddDecal(e.Position, e.Direction, e.Strength); break;
                 case BattleEventKind.CratePicked: PickupSparkle(e.Position, (CrateKind)(int)e.Strength); break;
                 case BattleEventKind.LootPicked:
-                    PickupSparkle(e.Position, (CacheKind)(int)e.Strength == CacheKind.Medical ? CrateKind.Medical : CrateKind.Ammo);
+                    PickupSparkle(e.Position, (CacheKind)(int)e.Strength is CacheKind.Medical or CacheKind.Medkit ? CrateKind.Medical : CrateKind.Ammo);
                     break;
+                case BattleEventKind.MedkitUsed: PickupSparkle(e.Position, CrateKind.Medical); break;
                 case BattleEventKind.Scream: ScreamWave(e.Position, e.Strength); break;
                 case BattleEventKind.VehicleHit: BulletImpact(e.Position, e.Direction); break;
                 case BattleEventKind.VehicleBroken: RamImpact(e.Position, Vector2.Up, 1f); break;

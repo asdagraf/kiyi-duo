@@ -4,12 +4,12 @@ using Godot;
 
 namespace AshesOfOrder;
 
-public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits, Board, Stop, AttackMove, SetStance, Lights, PlaceBarricade, PlaceMine }
+public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits, Board, Stop, AttackMove, SetStance, Lights, PlaceBarricade, PlaceMine, UseMedkit, GiveItem }
 
 // Hedef komut verildiği anda dünya koordinatına çevrilir. Kamera daha sonra kayabilir.
 // MoveUnits, emir anındaki seçili asker kimliklerinin kopyasını taşır: tekrar oynatmada seçim durumuna bağlı kalmaz.
 // Vehicles: Drive/Steer/Board için araç kimlikleri (Battle.Vehicles sırası); Drive/Steer'de null ise ambulans.
-// Value: SetStance için FireStance değeri.
+// Value: SetStance için FireStance, GiveItem için ItemKind değeri.
 public readonly record struct BattleOrder(OrderKind Kind, Vector2 Target = default, int[]? Units = null, int[]? Vehicles = null, int Value = 0)
 {
     /// <summary>S: seçili askerler ve araçlar mevcut hareketini bırakıp yerinde durur.</summary>
@@ -24,6 +24,15 @@ public readonly record struct BattleOrder(OrderKind Kind, Vector2 Target = defau
     /// <summary>B / T + tık: verilen askerlerden en yakını hedef karoya barikat veya mayın kurar.</summary>
     public static BattleOrder Fortify(FortKind kind, IEnumerable<int> soldiers, Vector2 target) =>
         new(kind == FortKind.Barricade ? OrderKind.PlaceBarricade : OrderKind.PlaceMine, target, [.. soldiers]);
+    /// <summary>Q (açık dünya): verilen askerlerden bombası olan ve hedefe en yakın olanı atar. Units null ise herkes (arena).</summary>
+    public static BattleOrder Throw(IEnumerable<int> soldiers, Vector2 target) =>
+        new(OrderKind.Grenade, target, [.. soldiers]);
+    /// <summary>K: verilen askerler kendi ilk yardım kitini kullanır.</summary>
+    public static BattleOrder Medkit(IEnumerable<int> soldiers) =>
+        new(OrderKind.UseMedkit, default, [.. soldiers]);
+    /// <summary>Envanter paneli: from askeri to askerine bir tıklık eşya (veya bir şarjör mermi) verir.</summary>
+    public static BattleOrder Give(int from, int to, ItemKind kind) =>
+        new(OrderKind.GiveItem, default, [from, to], null, (int)kind);
     public static BattleOrder SetStance(IEnumerable<int> soldiers, FireStance stance) =>
         new(OrderKind.SetStance, default, [.. soldiers], null, (int)stance);
     public static BattleOrder MoveUnits(IEnumerable<int> ids, Vector2 target) =>
@@ -59,13 +68,15 @@ public sealed class CommandQueue
                 case OrderKind.Drive: battle.DriveVehicles(order.Vehicles, order.Target, true); break;
                 case OrderKind.Steer: battle.DriveVehicles(order.Vehicles, order.Target, false); break;
                 case OrderKind.Board: battle.BoardUnits(order.Units ?? [], order.Vehicles ?? []); break;
-                case OrderKind.Grenade: battle.ThrowGrenade(order.Target); break;
+                case OrderKind.Grenade: battle.ThrowGrenade(order.Target, order.Units); break;
                 case OrderKind.MoveUnits: battle.CommandUnits(order.Units ?? [], order.Target); break;
                 case OrderKind.Stop: battle.StopUnits(order.Units ?? [], order.Vehicles ?? []); break;
                 case OrderKind.AttackMove: battle.CommandUnits(order.Units ?? [], order.Target, attack: true); break;
                 case OrderKind.Lights: battle.SetLights(order.Units ?? [], order.Vehicles ?? [], order.Value != 0); break;
                 case OrderKind.PlaceBarricade: battle.PlaceFort(FortKind.Barricade, order.Units ?? [], order.Target); break;
                 case OrderKind.PlaceMine: battle.PlaceFort(FortKind.Mine, order.Units ?? [], order.Target); break;
+                case OrderKind.UseMedkit: battle.UseMedkit(order.Units ?? []); break;
+                case OrderKind.GiveItem: if (order.Units is { Length: 2 } pair) battle.Transfer(pair[0], pair[1], (ItemKind)order.Value); break;
                 case OrderKind.SetStance: battle.SetStance(order.Units ?? [], (FireStance)order.Value); break;
                 default: throw new ArgumentOutOfRangeException(nameof(order));
             }

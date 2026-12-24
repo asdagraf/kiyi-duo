@@ -5,7 +5,7 @@ using static AshesOfOrder.IsoMath;
 
 namespace AshesOfOrder;
 
-public enum CacheKind : byte { Ammo, Medical, Grenade, Fuel, Repair, Fort, Mine }
+public enum CacheKind : byte { Ammo, Medical, Grenade, Fuel, Repair, Fort, Mine, Medkit }
 
 /// <summary>Kalıcı ikmal noktası. Alınınca Taken olur ve bir daha doğmaz.</summary>
 public sealed class LootCache
@@ -14,12 +14,18 @@ public sealed class LootCache
     public readonly Vector2 Position;
     public readonly CacheKind Kind;
     public bool Taken;
+    /// <summary>Mermi kutusu birimi: 100 = bir askerin tam yükü. 5’in altında keskin nişancıya bir mermi bile çıkmaz.</summary>
+    public const int FullLoad = 100, MinLoad = 5;
+    /// <summary>Kişisel eşya kutusunda kalan adet, mermi kutusunda kalan birim; diğer türlerde 0.</summary>
+    public int Amount;
+    public static int FullAmount(CacheKind kind) => kind == CacheKind.Ammo ? FullLoad : ItemCatalog.From(kind)?.BoxAmount ?? 0;
 
     public LootCache(int id, Vector2 position, CacheKind kind)
     {
         Id = id;
         Position = position;
         Kind = kind;
+        Amount = FullAmount(kind);
     }
 }
 
@@ -27,13 +33,13 @@ public sealed class LootCache
 /// Redwood County ikmal noktaları (v0.15). Tohumdan, bina türü ve bölgeye göre kapı önlerine yerleşir:
 /// mermi polis / askerî / şehir merkezi / banliyö, sağlık hastane / klinik / eczane / şehir merkezi ağırlıklı,
 /// el bombası seyrek ve askerî ağırlıklı, yakıt ve tamir kiti (v0.18) istasyon / garaj / sanayi / yol kenarı ağırlıklı,
-/// barikat ve mayın (v0.20) askerî / polis / sanayi ağırlıklı. Su, engel ve başlangıçtan ulaşılamayan karolar dışlanır.
+/// barikat ve mayın (v0.20) askerî / polis / sanayi ağırlıklı, ilk yardım kiti (v0.21) hastane / klinik / eczane
+/// ve konut ağırlıklı. Su, engel ve başlangıçtan ulaşılamayan karolar dışlanır.
 /// Zamanla yeni ikmal oluşmaz (bkz. DECISIONS ve ROADMAP "kalıcı ikmal seferi").
 /// </summary>
 public sealed class LootCaches
 {
     public const float PickupRadius = 1.75f * T;     // dışarıdaki asker bu mesafede otomatik toplar
-    public const float AmmoShareRadius = 3f * T;     // mermi kutusu bu yarıçaptaki askerleri doldurur
     public const int StartClearanceCells = 10;       // başlangıç güvenli alanında ikmal yok
     public const int SpacingCells = 4;               // iki ikmal arasında en az bu kadar karo
     public const float MedicalStock = 100f;          // ambulansın ortak tedavi stoğuna
@@ -122,6 +128,7 @@ public sealed class LootCaches
         }
         AddVehicleSupplies(loot, w, seed, reach, used, clear, clearSq);
         AddFortSupplies(loot, w, seed, reach, used, clear, clearSq);
+        AddMedkitSupplies(loot, w, seed, reach, used, clear, clearSq);
         loot._open.AddRange(loot.All);
         return loot;
     }
@@ -201,6 +208,31 @@ public sealed class LootCaches
                 used.Add(cell);
                 loot.All.Add(new LootCache(loot.All.Count, CellCenter(cell), kind));
             }
+        }
+    }
+
+    // v0.21 · Bina başına ilk yardım kiti olasılığı: sağlık binaları ve (sayıca çok oldukları için düşük oranla) konutlar.
+    private static float MedkitOdds(House type) => type switch
+    {
+        House.Hospital => 1f,
+        House.Clinic => 0.6f,
+        House.Pharmacy => 0.45f,
+        House.Laboratory or House.Fire => 0.2f,
+        House.Cottage or House.Colonial or House.Villa or House.Apartments => 0.035f,
+        House.Trailer or House.Farmhouse or House.Cabin => 0.02f,
+        _ => 0f,
+    };
+
+    /// <summary>İlk yardım kitleri ayrı akışla en sona eklenir: v0.15–v0.20 noktalarının kimliği ve yeri değişmez.</summary>
+    private static void AddMedkitSupplies(LootCaches loot, County w, int seed, bool[] reach, List<Vector2I> used, IReadOnlyList<Vector2> clear, float clearSq)
+    {
+        var rng = new Random(unchecked(seed * 7919 + 0x3ED1));
+        foreach (var b in w.Buildings)
+        {
+            float odds = MedkitOdds(b.Type);
+            if (odds <= 0f || rng.NextDouble() >= odds || !Spot(w, reach, b.Door, b.Lot, used, clear, clearSq, rng, out Vector2I cell)) continue;
+            used.Add(cell);
+            loot.All.Add(new LootCache(loot.All.Count, CellCenter(cell), CacheKind.Medkit));
         }
     }
 

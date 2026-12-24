@@ -1,6 +1,6 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.20 · Fortifications**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.21 · Field Medicine & Inventory**
 
 ## Proje Özeti
 
@@ -16,14 +16,41 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
 
+## v0.21 ile kişisel envanter ve saha tıbbı (`feat/v0.21-field-medicine-and-inventory`)
+
+Açık dünyada tüketilebilir ekipman ortak havuzda değil, her askerin üzerindedir. Arena değişmedi.
+
+| Eşya | Tuş | Başlangıç | Çantada yer | Kutudan |
+| --- | --- | --- | --- | --- |
+| İlk yardım kiti | **K** | 1 | 1 | 1 |
+| El bombası | **Q** | iki piyadede 1 | 1 | 2 |
+| Barikat | **B** | 1 | 2 | 2 |
+| Kara mayını | **T** | 1 | 2 | 2 |
+| Mermi | otomatik | tam yük | çantada yer kaplamaz; silah cebi 90 / 32 / 24 (piyade / pompalı / keskin nişancı) | bir askerlik tam yük |
+
+- **Ortak çanta:** Her asker toplam **10 birim** taşır. Tür başına sınır yoktur; yer oldukça istenen eşyadan istenen kadar alınır (ör. 6 bomba veya 5 kit). Yer yetmeyen eşya yerde veya kutuda kalır.
+
+- **Envanter paneli (I):** I veya mini haritanın üstündeki düğme açar; I, Esc veya Kapat kapatır. Her yaşayan askerin kartında silahı, mermisi (`60/90`), çanta doluluğu (`Çanta: 6/10` ve çubuk), her eşyanın ikonu, adı, kapladığı yer ve adedi görünür. Eşya listesi sabit yüksekliktedir: dört satır görünür, daha fazlası fare tekerleğiyle kayar, üst bilgiler yerinde kalır. Karta tıklamak askeri seçer ve veren yapar (mavi çerçeve).
+- **Aktarım:** Diğer karttaki **→**, verenden o askere 1 eşya veya bir şarjör mermi (piyade 30, pompalı 10, keskin nişancı 8) geçirir. İki asker dışarıda ve en çok 3 karo aralıklı ya da aynı araçta olmalıdır; değilse düğme pasiftir ve kartta “Yakında değil” yazar. Alıcının çantasında o eşyaya yer yoksa da pasiftir (“Yer yok”). Mermi yalnızca aynı silahı taşıyanlar arasında geçer. Duraklatmada verilen aktarım sarı sayıyla görünür, devam edince işlenir.
+- **Sürükle-bırak:** Herhangi bir askerin adedi 0’dan büyük eşya veya mermi satırı başka karta sürüklenebilir; imlecin yanında ikonu ve adı görünür. Kart yeşilse bırakınca → ile aynı miktar geçer. Kırmızıysa bırakılamaz, nedeni kartın altında yazar. Sürüklemek vereni ve seçimi değiştirmez.
+- **Mermi:** Kutu yalnızca toplayan askeri kendi sınırına kadar doldurur, kalanı kutuda kalır (önceden 3 karodaki herkesi dolduruyordu).
+- **Kullanım:** Eşya yalnızca seçili askerlerden harcanır. Birkaç asker seçiliyse bombayı ve tahkimatı, üzerinde o eşya olan ve hedefe en yakın asker kullanır.
+- **Toplama:** Kutuyu 1,75 karo içindeki, yeri olan en yakın asker alır. Yalnızca onun envanterine girer; sığmayan kısım kutuda kalır, yeri olan yoksa kutu harcanmaz.
+- **Düşen ekipman:** Ölen askerin eşyası sarı kayışlı çanta olarak yerde kalır (araçta öldüyse aracın yanında). Yaklaşan askerler yerleri kadar alır. Ölen askerin mermisi düşmez.
+- **İlk yardım (K):** 2 sn’de 50 can verir, kullanan asker 5 sn bekler. Seçili asker yaralıysa kendini, tam canlıysa 1,5 karo içindeki en yaralı arkadaşını iyileştirir. Yaralı yoksa kit harcanmaz. H, geliştirici panelinde HUD tuşu olduğu için K seçildi.
+- **Ambulans:** Bozuk değilse içerideki her yaralı, tek başına ve seyirde de, ortak stoktan 15 can/sn iyileşir. Yanında yeterli kişi varsa (dururken 2, seyirde 3 kişi) en yaralı 25 can/sn alır. Stok bitince içeride 2 can/sn sürer. Yanındaki yeşil çemberde, araç dururken 8 can/sn (önceden 25). Bozuk ambulans tedavi etmez.
+- **İkmal:** 120 yeni ilk yardım kutusu (seed 42; hastane, klinik, eczane ve konut kapıları). Eski 719 nokta ve kimlikleri aynı, toplam 839.
+- **HUD:** Tek asker seçiliyken çanta doluluğu ve adetler, birden fazlasında toplam ve kişi başı döküm. Tedavide ambulans üstünde yeşil artı, can rengine dönen koltuk noktaları ve HUD’da `TEDAVİ` ile yaralının canı görünür.
+- **Kayıt:** Envanter, süren tedavi, yerdeki çantalar ve yarım kutular kaydedilir. v0.17–v0.20 kayıtları açılır: ortak stok yaşayan askerlere sırayla dağıtılır; sığmayan kısım silinmez, askerin yanına çanta olarak düşer. Herkese 1 kit verilir.
+
 ## v0.20 ile savunma ve tahkimat (`feat/v0.20-fortifications`)
 
 Yalnızca Redwood County’de geçerlidir; arena değişmedi.
 
-- **Yerleştirme:** Dışarıdaki bir askeri seç, **B** (barikat) veya **T** (mayın, tuzak) ile modu aç, 3 karo içindeki bir karoya sol tıkla. Yeşil karo geçerli, çarpılı kırmızı karo geçersizdir. Mod stok bitene kadar açık kalır; sağ tık, Esc veya aynı tuş kapatır. M ses kısayolu olarak kaldı. Seçili askerlerden karoya en yakın olan hemen kurar.
+- **Yerleştirme:** Dışarıdaki bir askeri seç, **B** (barikat) veya **T** (mayın, tuzak) ile modu aç, 3 karo içindeki bir karoya sol tıkla. Yeşil karo geçerli, çarpılı kırmızı karo geçersizdir. Mod, seçili askerlerin eşyası bitene kadar açık kalır; sağ tık, Esc veya aynı tuş kapatır. M ses kısayolu olarak kaldı. Üzerinde eşya olan seçili askerlerden karoya en yakını hemen kurar.
 - **Barikat (400 can):** Bir karoyu kaplar. Asker, zombi ve araçları durdurur; asker çevresinden dolaşır, yol kapalıysa önünde bekler. Zombi çevresinden dolaşır, geçit kapalıysa veya dolanma yaklaşık 20 karodan uzunsa saldırıp kırar. Normal zombi tek başına 28,6 sn’de, Ağır (barikata 2 kat hasar) 4,4 sn’de yıkar. Alçak siperdir: askerler arkasından ateş eder, zombi görüşünü kesmez. Üzerinde asker, zombi veya araç olan karoya kurulmaz. Araçlar dolaşır, yol yoksa önünde durur.
 - **Kara mayını:** 1 sn sonra etkinleşir. Yalnızca zombi (0,6 karo) tetikler, dost asker ve araç tetiklemez. 2,2 karo yarıçapta 320 hasar (kenarda %40), Ağır’a 1,6 kat; zombileri fırlatır ve 48 karodan duyulur. Patlama yarıçapındaki askerler el bombasındaki dost ateşi kadar (18–44) hasar alır, araçlar almaz.
-- **Stok ve ikmal:** Manga 3 barikat ve 3 mayınla başlar, her birinden en çok 8 taşır. Askerî, polis ve sanayi ağırlıklı yeni kutular +2 verir (seed 42: 39 tahkimat, 20 mayın). Eski 660 nokta ve kimlikleri aynı.
+- **Stok ve ikmal:** Stok v0.21’de kişisel envantere taşındı. Askerî, polis ve sanayi ağırlıklı yeni kutular +2 verir (seed 42: 39 tahkimat, 20 mayın). Eski 660 nokta ve kimlikleri aynı.
 - **HUD:** Kalan barikat ve mayın sayısı, etkin yerleştirme modu; hasarlı barikatta can çubuğu, mayında kurulurken sarı, etkinken kırmızı ışık.
 - **Kayıt:** Barikatlar, mayınlar, stok ve ikmaller F5 ile kaydedilir. v0.17–v0.19 kayıtları açılır ve başlangıç stoğuyla sürer.
 
@@ -79,7 +106,7 @@ Yalnızca Redwood County’de geçerlidir; arena değişmedi.
 ## v0.15 ile yağma ve ikmal (`feat/v0.15-loot-and-resupply`)
 
 - **Kalıcı ikmal noktaları:** Redwood County açılırken tohumdan, bina türü ve bölgeye göre kapı önlerine ikmal yerleşir (seed 42: 444 nokta; 229 mermi, 183 sağlık, 32 el bombası). Mermi polis, kışla ve askerî kapılarda, sağlık hastane, klinik ve eczanede, ikisi de şehir merkezi ve banliyöde yoğunlaşır. Su, bina ve lot alanları, başlangıcın 10 karo çevresi ve başlangıçtan ulaşılamayan karolar dışarıda kalır. Noktalar arası en az 4 karo vardır.
-- **Toplama:** Dışarıdaki bir asker 1,75 karoya gelince otomatik alır; araç içindeyken alınamaz, inmek gerekir. Mermi kutusu 3 karo içindeki askerleri sınıf kapasitesine (90 / 32 / 24) doldurur, sağlık ambulans stoğuna +100 ekler, bomba kutusu el bombası stoğuna +2 ekler (açık dünya 2 bombayla başlar, en çok 6). İşe yaramayacak kutu (mermiler dolu, bomba stoğu dolu) yerinde kalır. Alınan kutu kalıcı olarak silinir, zamanla yeni ikmal oluşmaz.
+- **Toplama:** Dışarıdaki bir asker 1,75 karoya gelince otomatik alır; araç içindeyken alınamaz, inmek gerekir. Mermi kutusu askeri sınıf kapasitesine (90 / 32 / 24) doldurur (v0.21: yalnızca toplayanı), sağlık ambulans stoğuna +100 ekler, bomba kutusu 2 bomba verir (v0.21: toplayan askerin envanterine). İşe yaramayacak kutu (mermiler veya envanter dolu) yerinde kalır. Alınan kutu kalıcı olarak silinir, zamanla yeni ikmal oluşmaz.
 - **Görünüm:** Mermi zeytin yeşili sandık ve pirinç fişek (amber halka), sağlık beyaz çanta ve yeşil artı, bomba koyu sandık ve turuncu bant. Bina arkasında kalan kutunun halkası soluk olarak üstte görünür. Mini haritada aynı renklerde noktalar, HUD’da kalan ikmal ve bomba sayısı. Alınca `+80 Mermi`, `+100 Tedavi`, `+2 Bomba` yazısı yükselir.
 - Arena dalgaları, düşen sandıklar ve sınırsız bomba değişmedi.
 
@@ -97,7 +124,7 @@ Yalnızca Redwood County’de geçerlidir; arena değişmedi.
 - **Jeep (yalnız açık dünya):** Başlangıçta ambulansın yanında, güvenli alanda zeytin yeşili, açık kasalı 4 kişilik Jeep durur. Hızı 168 (yürüme 120’nin %140’ı), dönüşü 5,5 rad/sn.
 - **Biniş:** Açık dünyada E, seçili askerleri (seçim yoksa bir araca 3 karodan yakın olanları) en yakın boş koltuğa bindirir: 3 karo içindeyse anında, uzaktaysa yürüyerek. Seçili mürettebatlı araç varsa E onu boşaltır. Arenada E eski tek sürücü akışını korur.
 - **Sürüş:** İçinde en az 1 asker olan araç sol tık veya kutuyla seçilir, sağ tıkla `CommandQueue` üzerinden deterministik sürülür. Birden fazla araç hedef çevresine yayılır. Hareket eden her mürettebatlı araç motor sesi üretir (10 karo).
-- **Ambulans:** 4 kişi alır, hızı 155 (%129). Dururken çemberdeki dışarıdaki yaralıları iyileştirmeye devam eder. Ayrıca içerideki en yaralı tek askeri 25 HP/sn ile ortak stoktan iyileştirir: dururken en az 2, hareket halindeyken en az 3 kişi gerekir. Tedavi sırasında aracın üstünde yeşil artı nabız atar.
+- **Ambulans:** 4 kişi alır, hızı 155 (%129). Dururken çemberdeki dışarıdaki yaralıları iyileştirmeye devam eder. Ayrıca içerideki en yaralı tek askeri 25 HP/sn ile ortak stoktan iyileştirir: dururken en az 2, hareket halindeyken en az 3 kişi gerekir (açık dünyada v0.21 kuralları geçerlidir). Tedavi sırasında aracın üstünde yeşil artı nabız atar.
 - **Görünür mürettebat:** Jeep açık kasalıdır; binen askerler ön sol (sürücü), ön sağ, arka sol ve arka sağ koltukta aracın yönüne göre rol şeritleriyle çizilir. Araçlar son emirlerini seçim değişse veya temizlense de korur.
 - **Göstergeler:** Ambulansın üstünde 4 koltuk noktası, HUD’da `Ambulans n/4` ve `Jeep n/4`, mini haritada Jeep karesi.
 
@@ -163,7 +190,9 @@ Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapıl
 | Alt + 1–4 / F2–F4, F6 | Kontrol grubunu ata / çağır (arenada F5 de 4. grup) |
 | F5 / F9 | Açık dünyada hızlı kayıt / hızlı yükleme |
 | E | Açık dünya: seçili askerler en yakın boş koltuğa biner, seçili araç boşalır. Arena: ambulansa bin / in |
-| Q | İmlecin olduğu yere el bombası at (açık dünyada stoktan) |
+| Q | İmlecin olduğu yere el bombası at (açık dünyada seçili askerin envanterinden) |
+| I | Açık dünya: envanter panelini aç / kapat |
+| K | Açık dünya: seçili asker ilk yardım kitiyle kendini veya yanındaki en yaralıyı iyileştirir |
 | B / T + sol tık | Açık dünya: seçili askerle barikat / mayın kur (sağ tık, Esc veya aynı tuş bitirir) |
 | L | Seçili askerlerin fenerini / aracın farını aç veya kapat |
 | Ok tuşları / WASD (seçim yokken) / Orta tık sürükle / Ctrl + sol tık sürükle | Kamerayı kaydır (Ctrl basılıyken kutu seçimi başlamaz; seçim varken A ve S emirdir) |
@@ -277,7 +306,15 @@ godot/
     ├── ZombiePopulation.cs  Açık dünya kalıcı nüfusu: tohumlu üretim, mekânsal ızgara, uzaklık katmanları
     ├── ZombieSenses.cs      Zombi görüşü, ses yayılımı ve Gezinme / Araştırma / Takip durum makinesi
     ├── Fortifications.cs   Barikat ve mayın: yerleştirme, geçiş, patlama, kayıt
-    ├── FortView.cs         Yerleştirme modu, önizleme, barikat / mayın çizimi ve HUD satırı
+    ├── FortView.cs         Yerleştirme modu, önizleme, barikat / mayın çizimi
+    ├── Inventory.cs        Kişisel envanter, toplama, düşen ekipman, eski stok dağıtımı
+    ├── ItemCatalog.cs      Eşya tanımları (ad, çantada yer, kutu, ikon); yeni eşya buraya eklenir
+    ├── GearDrag.cs         Panelde sürükle-bırak: satır, kart vurgusu, önizleme
+    ├── ItemIcons.cs        Eşya ve silah ikonlarının piksel çizimleri
+    ├── GearTransfer.cs     Askerler arası aktarım, kişisel mermi kutusu, taşan yük
+    ├── InventoryPanel.cs   Envanter paneli kartları ve aktarım düğmeleri
+    ├── FieldMedicine.cs    İlk yardım kiti ve açık dünya tedavisi
+    ├── InventoryView.cs    Envanter HUD’u, K / Q emirleri, çanta çizimi
     ├── Vehicle.cs          Araç tabanı (4 koltuk, rota, yumuşak dönüş) ve Jeep
     ├── HealStation.cs      Ambulans: Vehicle + alan tedavisi ve içeride koşullu tedavi
     ├── SupplyCrate.cs      İkmal sandığı ve tipleri (Sağlık, Mühimmat)

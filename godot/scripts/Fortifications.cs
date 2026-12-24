@@ -43,7 +43,6 @@ public sealed class Mine
 /// </summary>
 public sealed partial class Battle
 {
-    public const int StartBarricades = 3, StartMines = 3, MaxFortStock = 8, FortsPerCache = 2;
     public const float BuildRange = 3f * T;              // asker ile karo merkezi arası
     public const int MineArmTicks = SimulationClock.Hz;  // 1 sn
     public const float MineTriggerRadius = 0.6f * T;
@@ -59,16 +58,14 @@ public sealed partial class Battle
     private readonly List<Mine> _mines = new();
     public IReadOnlyList<Barricade> Barricades => _barricades;
     public IReadOnlyList<Mine> Mines => _mines;
-    public int BarricadeStock { get; internal set; }
-    public int MineStock { get; internal set; }
 
     public void UseFortifications()
     {
-        BarricadeStock = StartBarricades;
-        MineStock = StartMines;
+        GiveEach(ItemKind.Barricade, StartBarricades);
+        GiveEach(ItemKind.Mine, StartMines);
     }
 
-    public int FortStock(FortKind kind) => kind == FortKind.Barricade ? BarricadeStock : MineStock;
+    public static ItemKind ItemOf(FortKind kind) => kind == FortKind.Barricade ? ItemKind.Barricade : ItemKind.Mine;
     public bool Armed(Mine m) => Tick >= m.ArmTick;
 
     private int CellKey(Vector2I c) => c.X + c.Y * Map.Size;
@@ -78,20 +75,29 @@ public sealed partial class Battle
 
     // ---------- Yerleştirme ----------
 
-    /// <summary>Hedef karoya, verilen dışarıdaki askerlerden en yakını kurabilir mi. Önizleme ve emir aynı denetimi kullanır.</summary>
-    public FortCheck CheckFort(FortKind kind, IReadOnlyCollection<int> soldiers, Vector2 target, out Vector2I cell, out Soldier? builder)
+    /// <summary>
+    /// Hedef karoya, verilen dışarıdaki askerlerden üzerinde bu eşya olan en yakını kurabilir mi. Önizleme ve emir aynı denetimi
+    /// kullanır. reserved: işlenmemiş emirlerde bu eşyayı harcayacak askerler (kimlik, harcama başına bir kez).
+    /// </summary>
+    public FortCheck CheckFort(FortKind kind, IReadOnlyCollection<int> soldiers, Vector2 target, out Vector2I cell, out Soldier? builder,
+        IReadOnlyCollection<int>? reserved = null)
     {
         cell = WorldToCell(target);
         builder = null;
-        if (!OpenWorld || FortStock(kind) <= 0) return FortCheck.NoStock;
+        if (!OpenWorld) return FortCheck.NoStock;
+        bool any = false;
         Vector2 center = CellCenter(cell);
         float best = float.MaxValue;
         foreach (var s in Soldiers)
         {
+            if (!s.Alive || !Contains(soldiers, s.Id)) continue;
+            any = true;
+            int left = s.Items[ItemOf(kind)];
+            if (reserved != null) foreach (int id in reserved) if (id == s.Id) left--;
             float d = s.Position.DistanceSquaredTo(center);
-            if (s.Alive && Contains(soldiers, s.Id) && d < best) { best = d; builder = s; }
+            if (left > 0 && d < best) { best = d; builder = s; }
         }
-        if (builder == null) return FortCheck.NoBuilder;
+        if (builder == null) return any ? FortCheck.NoStock : FortCheck.NoBuilder;
         if (!Map.Walkable(cell)) return FortCheck.Blocked;
         if (best > BuildRange * BuildRange) return FortCheck.TooFar;
         if (!Map.ClearSight(builder.Position, center)) return FortCheck.Blocked;
@@ -116,16 +122,9 @@ public sealed partial class Battle
         if (CheckFort(kind, soldiers, target, out Vector2I cell, out Soldier? builder) != FortCheck.Ok) return false;
         Vector2 delta = CellCenter(cell) - builder!.Position;
         if (delta.LengthSquared() > 0.01f) builder.Facing = Mathf.Atan2(delta.Y, delta.X);
-        if (kind == FortKind.Barricade)
-        {
-            BarricadeStock--;
-            AddBarricade(new Barricade(cell));
-        }
-        else
-        {
-            MineStock--;
-            AddMine(new Mine(cell, Tick + MineArmTicks));
-        }
+        builder.Items[ItemOf(kind)]--;
+        if (kind == FortKind.Barricade) AddBarricade(new Barricade(cell));
+        else AddMine(new Mine(cell, Tick + MineArmTicks));
         Events.Add(new BattleEvent(BattleEventKind.FortPlaced, CellCenter(cell), Vector2.Zero, (float)kind));
         return true;
     }
@@ -137,15 +136,6 @@ public sealed partial class Battle
     }
 
     internal void AddMine(Mine m) => _mines.Add(m);
-
-    /// <summary>İkmal: stoğa en çok 2 ekler; stok doluysa 0 döner ve kutu yerinde kalır.</summary>
-    private int AddFortStock(FortKind kind)
-    {
-        int n = Math.Min(FortsPerCache, MaxFortStock - FortStock(kind));
-        if (n <= 0) return 0;
-        if (kind == FortKind.Barricade) BarricadeStock += n; else MineStock += n;
-        return n;
-    }
 
     // ---------- Barikat: hareket ----------
 
@@ -329,7 +319,7 @@ public sealed partial class Battle
 
     private SaveForts CaptureForts()
     {
-        var data = new SaveForts { BarricadeStock = BarricadeStock, MineStock = MineStock, Barricades = new SaveBarricade[_barricades.Count], Mines = new SaveMine[_mines.Count] };
+        var data = new SaveForts { Barricades = new SaveBarricade[_barricades.Count], Mines = new SaveMine[_mines.Count] };
         for (int i = 0; i < _barricades.Count; i++)
             data.Barricades[i] = new SaveBarricade { X = _barricades[i].Cell.X, Y = _barricades[i].Cell.Y, Hp = _barricades[i].Hp, HitTick = _barricades[i].HitTick };
         for (int i = 0; i < _mines.Count; i++)
@@ -337,15 +327,13 @@ public sealed partial class Battle
         return data;
     }
 
-    /// <summary>Şema 3 ve öncesinde tahkimat yoktur: manga başlangıç stoğuyla sürer.</summary>
+    /// <summary>Şema 3 ve öncesinde kurulu tahkimat yoktur. Taşınanlar RestoreInventories içindedir.</summary>
     private void RestoreForts(SaveForts? data)
     {
         _barricades.Clear();
         _barricadeCells.Clear();
         _mines.Clear();
-        if (data == null) { UseFortifications(); return; }
-        BarricadeStock = data.BarricadeStock;
-        MineStock = data.MineStock;
+        if (data == null) return;
         foreach (var b in data.Barricades) AddBarricade(new Barricade(new Vector2I(b.X, b.Y)) { Hp = b.Hp, HitTick = b.HitTick });
         foreach (var m in data.Mines) _mines.Add(new Mine(new Vector2I(m.X, m.Y), m.ArmTick));
     }

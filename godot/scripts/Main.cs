@@ -110,6 +110,18 @@ public partial class Main : Node2D
     private static readonly Color LootAmmo = new(0.93f, 0.70f, 0.28f);
     private static readonly Color LootMedical = new(0.45f, 0.86f, 0.50f);
     private static readonly Color LootGrenade = new(0.96f, 0.47f, 0.22f);
+    private static readonly Color LootFuel = new(0.28f, 0.82f, 0.86f);
+    private static readonly Color LootRepair = new(0.78f, 0.62f, 0.96f);
+    internal static Color LootColor(CacheKind kind) => kind switch
+    {
+        CacheKind.Ammo => LootAmmo,
+        CacheKind.Medical => LootMedical,
+        CacheKind.Fuel => LootFuel,
+        CacheKind.Repair => LootRepair,
+        _ => LootGrenade,
+    };
+    private static readonly Color HullColor = new(0.55f, 0.85f, 0.50f), WarnColor = new(1f, 0.38f, 0.26f);
+    private Label? _vehicleInfo;                 // açık dünyada araç canı ve yakıtı satırı
     private bool _attackArmed;                 // A basıldı: sıradaki sol / sağ tık saldırarak ilerle hedefidir
     private Vector2? _attackMarker;
     private float _attackMarkerLeft;
@@ -127,6 +139,11 @@ public partial class Main : Node2D
         _camera = GetNode<CameraController>("Camera");
         _info = GetNode<Label>("HUD/Status/Lines/Info");
         _supplies = GetNode<Label>("HUD/Status/Lines/Supplies");
+        if (OpenWorld)
+        {
+            _vehicleInfo = (Label)_supplies.Duplicate();
+            _supplies.AddSibling(_vehicleInfo);
+        }
         _keys = GetNode<Label>("HUD/Hints/Keys");
         _timeHud = GetNode<TimeHud>("HUD/Time");
         _timeHud.Setup(_time, ToggleTactical);
@@ -178,7 +195,7 @@ public partial class Main : Node2D
             var population = _battle.Population!;
             var loot = _battle.Loot!;
             GD.Print($"Kalıcı nüfus: {population.Count} zombi, ikmal: {loot.All.Count} nokta (mermi {loot.CountOf(CacheKind.Ammo)}, " +
-                     $"sağlık {loot.CountOf(CacheKind.Medical)}, bomba {loot.CountOf(CacheKind.Grenade)}), kurulum {(Time.GetTicksUsec() - begin) / 1000}ms");
+                     $"sağlık {loot.CountOf(CacheKind.Medical)}, bomba {loot.CountOf(CacheKind.Grenade)}, yakıt {loot.CountOf(CacheKind.Fuel)}, tamir {loot.CountOf(CacheKind.Repair)}), kurulum {(Time.GetTicksUsec() - begin) / 1000}ms");
             if (_pendingLoad is SaveData pending)
             {
                 _pendingLoad = null;
@@ -254,7 +271,7 @@ public partial class Main : Node2D
             _timeHud.Flash("Kayıt okunamadı", SaveWarn);
             return;
         }
-        if (data.SchemaVersion != SaveData.CurrentSchema) { _timeHud.Flash("Kayıt sürümü uyumsuz", SaveWarn); return; }
+        if (!SaveData.Supports(data.SchemaVersion)) { _timeHud.Flash("Kayıt sürümü uyumsuz", SaveWarn); return; }
         EndPointerOrders();
         _pendingLoad = data;
         _newSeed = data.Seed;
@@ -611,12 +628,16 @@ public partial class Main : Node2D
         _fx.Consume(_battle.Events);
         foreach (var e in _battle.Events)
         {
+            if (e.Kind is BattleEventKind.VehicleBroken or BattleEventKind.VehicleEmpty)
+                _timeHud.Flash($"{_battle.Vehicles[(int)e.Strength].Name}: {(e.Kind == BattleEventKind.VehicleBroken ? "bozuldu" : "yakıt bitti")}", WarnColor, 5f);
             if (e.Kind != BattleEventKind.LootPicked) continue;
             int n = (int)e.Direction.X;
             var (text, color) = (CacheKind)(int)e.Strength switch
             {
                 CacheKind.Ammo => ($"+{n} Mermi", LootAmmo),
                 CacheKind.Medical => ($"+{n} Tedavi", LootMedical),
+                CacheKind.Fuel => ($"+{n} L Yakıt", LootFuel),
+                CacheKind.Repair => ($"+{n} Tamir", LootRepair),
                 _ => ($"+{n} Bomba", LootGrenade),
             };
             _popups.Add((e.Position, text, color, 0f));
@@ -639,6 +660,7 @@ public partial class Main : Node2D
                      $"Ok tuşları / WASD (seçim yokken) / Orta tık / Ctrl + sol sürükle  Kamera     Tekerlek  Zoom {_camera.Zoom.X:0.00}×     M  Ses {(_audio.Muted ? "kapalı" : "açık")}     R  Yeniden başlat";
         if (OpenWorld)
         {
+            UpdateVehicleInfo();
             var pop = _battle.Population;
             _info.Text = $"REDWOOD COUNTY     /     Manga {_battle.SoldierCount}/4     /     Zombi {_battle.ZombiesRemaining:N0}     /     " +
                          $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}     /     İkmal {_battle.Loot?.Remaining ?? 0}";
@@ -707,6 +729,23 @@ public partial class Main : Node2D
             : _battle.Boarding != null ? "Ambulans: asker biniyor" : "Ambulans: boş";
         if (_battle.Jeep is Jeep jeep) text += $"    ·    Jeep {jeep.Crew.Count}/{Vehicle.Capacity}{(jeep.Moving ? " (seyirde)" : "")}";
         return text;
+    }
+
+    /// <summary>Açık dünya: her aracın canı ve yakıtı; bozuk, yakıtsız veya düşükse satır uyarı rengine döner.</summary>
+    private void UpdateVehicleInfo()
+    {
+        if (_vehicleInfo == null) return;
+        var parts = new List<string>();
+        bool warn = false;
+        foreach (var v in _battle.Vehicles)
+        {
+            string hull = v.Broken ? "BOZUK" : $"Can %{Mathf.CeilToInt(100f * v.Hp / v.MaxHp)}{(v.LowHp ? " (!)" : "")}";
+            string fuel = v.Fuel <= 0f ? "YAKIT YOK" : $"Yakıt %{Mathf.CeilToInt(100f * v.Fuel / v.MaxFuel)}{(v.LowFuel ? " (!)" : "")}";
+            parts.Add($"{v.Name}: {hull}, {fuel}");
+            warn |= v.LowHp || v.LowFuel;
+        }
+        _vehicleInfo.Text = string.Join("    ·    ", parts);
+        _vehicleInfo.Modulate = warn ? WarnColor.Lightened(0.25f) : Colors.White;
     }
 
     // ---------- Çizim ----------
@@ -785,6 +824,7 @@ public partial class Main : Node2D
         }
         if (_grenadeOrder is Vector2 aim && _battle.PreviewGrenade(aim) is Vector2 landing)
             DrawIsoEllipse(Iso(landing), Battle.GrenadeRadius, GrenadeWarn, false, 2 * px);
+        DrawVehicleStatus(px);
         DrawLootHints(px);
         DrawPopups();
         DrawSelectionBox(px);
@@ -849,7 +889,7 @@ public partial class Main : Node2D
         {
             Vector2 g = Iso(c.Position);
             if (!cull.HasPoint(g)) continue;
-            Color ring = c.Kind switch { CacheKind.Ammo => LootAmmo, CacheKind.Medical => LootMedical, _ => LootGrenade };
+            Color ring = LootColor(c.Kind);
             DrawIsoEllipse(g, 14f, ring with { A = 0.35f }, false, 1.2f * px);
             DrawCircle(g - new Vector2(0, 20f), 2.2f, ring with { A = 0.55f });
         }
@@ -874,11 +914,13 @@ public partial class Main : Node2D
     /// </summary>
     private void DrawLoot(LootCache c, float px)
     {
-        Color ring = c.Kind switch { CacheKind.Ammo => LootAmmo, CacheKind.Medical => LootMedical, _ => LootGrenade };
+        Color ring = LootColor(c.Kind);
         Color body = c.Kind switch
         {
             CacheKind.Ammo => new Color(0.36f, 0.40f, 0.24f),
             CacheKind.Medical => new Color(0.90f, 0.91f, 0.87f),
+            CacheKind.Fuel => new Color(0.16f, 0.50f, 0.54f),
+            CacheKind.Repair => new Color(0.45f, 0.36f, 0.58f),
             _ => new Color(0.24f, 0.28f, 0.20f),
         };
         Vector2 g = Iso(c.Position);
@@ -888,6 +930,7 @@ public partial class Main : Node2D
         DrawIsoEllipse(g, 8f, Shadow, true, 1f);
 
         float hx = c.Kind == CacheKind.Medical ? 6f : 8f, hy = c.Kind == CacheKind.Medical ? 5f : 6f, h = c.Kind == CacheKind.Medical ? 9f : 8f;
+        if (c.Kind == CacheKind.Fuel) { hx = 6f; hy = 3.5f; h = 15f; }     // dik bidon
         var up = new Vector2(0, h);
         Vector2 a = Iso(c.Position.X - hx, c.Position.Y - hy), b = Iso(c.Position.X + hx, c.Position.Y - hy);
         Vector2 cc = Iso(c.Position.X + hx, c.Position.Y + hy), d = Iso(c.Position.X - hx, c.Position.Y + hy);
@@ -908,6 +951,18 @@ public partial class Main : Node2D
             case CacheKind.Medical:
                 FillPolygon(this, new[] { top + new Vector2(-1.4f, -4f), top + new Vector2(1.4f, -4f), top + new Vector2(1.4f, 4f), top + new Vector2(-1.4f, 4f) }, MedGreen);
                 FillPolygon(this, new[] { top + new Vector2(-4.5f, -1.2f), top + new Vector2(4.5f, -1.2f), top + new Vector2(4.5f, 1.2f), top + new Vector2(-4.5f, 1.2f) }, MedGreen);
+                break;
+            case CacheKind.Fuel:
+                // Bidon: ağızlık, sap ve yan yüzde çapraz kabartma
+                DrawRect(new Rect2(top.X - 5f, top.Y - 4f, 3f, 4f), LootFuel);
+                DrawPolyline(new[] { top + new Vector2(0f, 0f), top + new Vector2(0f, -4f), top + new Vector2(5f, -3f), top + new Vector2(5f, 1f) }, LootFuel, 1.4f);
+                DrawLine(d - up * 0.2f, cc - up * 0.8f, LootFuel, 1.1f);
+                DrawLine(d - up * 0.8f, cc - up * 0.2f, LootFuel, 1.1f);
+                break;
+            case CacheKind.Repair:
+                // Takım çantası üstünde anahtar
+                DrawLine(top + new Vector2(-4f, 2.5f), top + new Vector2(3f, -2.5f), Colors.White, 2f);
+                DrawArc(top + new Vector2(4.5f, -3.6f), 2.6f, -0.2f, 4.2f, 10, Colors.White, 1.7f);
                 break;
             default:
                 FillPolygon(this, new[] { d - up * 0.45f, cc - up * 0.45f, cc - up * 0.7f, d - up * 0.7f }, LootGrenade);
@@ -1247,6 +1302,47 @@ public partial class Main : Node2D
             float f = Mathf.Clamp(s.Hp / s.MaxHp, 0f, 1f);
             DrawRect(new Rect2(p.X - 7f, p.Y - 26f, 14f, 3f), new Color(0.08f, 0.08f, 0.06f, 0.8f));
             DrawRect(new Rect2(p.X - 6.5f, p.Y - 25.5f, 13f * f, 2f), f > 0.4f ? HpGood : HpLow);
+        }
+    }
+
+    /// <summary>
+    /// Açık dünyada araç üstü durum: can ve yakıt çubuğu (düşükken yanıp söner), hasarda duman, bozuk araçta ünlemli uyarı.
+    /// Karanlık katmanının üstünde çizilir, gece de okunur.
+    /// </summary>
+    private void DrawVehicleStatus(float px)
+    {
+        if (!OpenWorld) return;
+        var cull = (GetCanvasTransform().AffineInverse() * GetViewportRect()).Grow(80);
+        foreach (var v in _battle.Vehicles)
+        {
+            Vector2 feet = VehicleFeet(v);
+            if (!cull.HasPoint(feet)) continue;
+            Vector2 hood = Iso(VehicleRender(v) + new Vector2(Mathf.Cos(v.Facing), Mathf.Sin(v.Facing)) * v.Length * 0.6f) - new Vector2(0, 14f);
+            if (v.LowHp)
+                for (int i = 0; i < (v.Broken ? 9 : 4); i++)
+                {
+                    float t = (_clock * 0.45f + i / (v.Broken ? 9f : 4f)) % 1f;
+                    float sway = Mathf.Sin(_clock * 1.3f + i * 2.1f) * 5f * t;
+                    Color smoke = v.Broken ? new Color(0.10f, 0.10f, 0.11f) : new Color(0.42f, 0.42f, 0.43f);
+                    DrawCircle(hood + new Vector2(sway + 6f * t, -46f * t), 3f + 8f * t, smoke with { A = (v.Broken ? 0.75f : 0.5f) * (1f - t) });
+                }
+
+            float blink = 0.45f + 0.55f * (0.5f + 0.5f * Mathf.Sin(_clock * 7f));
+            Vector2 at = feet - new Vector2(15f, v == _battle.Heal ? 58f : 46f);
+            Gauge(at, v.Hp / v.MaxHp, v.LowHp ? WarnColor with { A = blink } : HullColor);
+            Gauge(at + new Vector2(0, 5f), v.Fuel / v.MaxFuel, v.LowFuel ? WarnColor with { A = blink } : LootFuel);
+            if (v.CanMove) continue;
+            Vector2 sign = at + new Vector2(15f, -13f);
+            FillPolygon(this, new[] { sign + new Vector2(0, -9f), sign + new Vector2(9.5f, 7f), sign + new Vector2(-9.5f, 7f) }, new Color(0.08f, 0.08f, 0.08f, 0.9f));
+            FillPolygon(this, new[] { sign + new Vector2(0, -6.5f), sign + new Vector2(7.2f, 5.6f), sign + new Vector2(-7.2f, 5.6f) }, (v.Broken ? WarnColor : LootAmmo) with { A = blink });
+            DrawRect(new Rect2(sign.X - 0.9f, sign.Y - 2.5f, 1.8f, 4.6f), Colors.Black);
+            DrawRect(new Rect2(sign.X - 0.9f, sign.Y + 3f, 1.8f, 1.6f), Colors.Black);
+        }
+
+        void Gauge(Vector2 at, float share, Color color)
+        {
+            DrawRect(new Rect2(at - new Vector2(1f, 1f), new Vector2(32f, 5f)), new Color(0.05f, 0.05f, 0.05f, 0.8f));
+            if (share > 0f) DrawRect(new Rect2(at, new Vector2(30f * share, 3f)), color);
         }
     }
 

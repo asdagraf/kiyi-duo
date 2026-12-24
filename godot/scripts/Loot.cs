@@ -5,7 +5,7 @@ using static AshesOfOrder.IsoMath;
 
 namespace AshesOfOrder;
 
-public enum CacheKind : byte { Ammo, Medical, Grenade }
+public enum CacheKind : byte { Ammo, Medical, Grenade, Fuel, Repair }
 
 /// <summary>Kalıcı ikmal noktası. Alınınca Taken olur ve bir daha doğmaz.</summary>
 public sealed class LootCache
@@ -26,7 +26,7 @@ public sealed class LootCache
 /// <summary>
 /// Redwood County ikmal noktaları (v0.15). Tohumdan, bina türü ve bölgeye göre kapı önlerine yerleşir:
 /// mermi polis / askerî / şehir merkezi / banliyö, sağlık hastane / klinik / eczane / şehir merkezi ağırlıklı,
-/// el bombası seyrek ve askerî ağırlıklı. Su, engel ve başlangıçtan ulaşılamayan karolar dışlanır.
+/// el bombası seyrek ve askerî ağırlıklı, yakıt ve tamir kiti (v0.18) istasyon / garaj / sanayi / yol kenarı ağırlıklı. Su, engel ve başlangıçtan ulaşılamayan karolar dışlanır.
 /// Zamanla yeni ikmal oluşmaz (bkz. DECISIONS ve ROADMAP "kalıcı ikmal seferi").
 /// </summary>
 public sealed class LootCaches
@@ -119,8 +119,59 @@ public sealed class LootCaches
                 }
             }
         }
+        AddVehicleSupplies(loot, w, seed, reach, used, clear, clearSq);
         loot._open.AddRange(loot.All);
         return loot;
+    }
+
+    // v0.18 · Bina başına (yakıt bidonu, tamir kiti) olasılığı: benzin istasyonu, garaj ve sanayi ağırlıklı.
+    private static (float Fuel, float Repair) VehicleOdds(House type) => type switch
+    {
+        House.Fuel => (1.6f, 0.3f),
+        House.Garage => (0.4f, 1f),
+        House.Mill or House.Depot or House.Tank => (0.15f, 0.13f),
+        House.Hangar or House.Terminal or House.Barracks => (0.1f, 0.1f),
+        House.Fire => (0.08f, 0.12f),
+        House.Barn or House.Farmhouse or House.Carport => (0.08f, 0.04f),
+        House.Diner or House.Motel => (0.06f, 0.02f),
+        _ => (0f, 0f),
+    };
+    private const int RoadsideAttempts = 40;         // bölge içi yol kenarı noktaları
+    private const float RoadsideFuelShare = 0.6f;
+
+    /// <summary>
+    /// Yakıt ve tamir ikmali ayrı bir rastgele akışla, eskilerin ardından eklenir: v0.15–v0.17 noktalarının kimliği ve yeri
+    /// değişmez, eski kayıtlardaki toplanmış ikmal geçerli kalır.
+    /// </summary>
+    private static void AddVehicleSupplies(LootCaches loot, County w, int seed, bool[] reach, List<Vector2I> used, IReadOnlyList<Vector2> clear, float clearSq)
+    {
+        var rng = new Random(unchecked(seed * 7919 + 0xF0E1));
+        void Add(Vector2I cell, CacheKind kind)
+        {
+            used.Add(cell);
+            Vector2 jitter = new(((float)rng.NextDouble() - 0.5f) * T * 0.4f, ((float)rng.NextDouble() - 0.5f) * T * 0.4f);
+            loot.All.Add(new LootCache(loot.All.Count, CellCenter(cell) + jitter, kind));
+        }
+        foreach (var b in w.Buildings)
+        {
+            var (fuel, repair) = VehicleOdds(b.Type);
+            if (fuel <= 0f) continue;
+            float boost = w.Has(b.Door.X, b.Door.Y) && w.Zones[w.Index(b.Door.X, b.Door.Y)] == District.Industry ? 1.5f : 1f;
+            foreach (var (kind, odds) in new[] { (CacheKind.Fuel, fuel), (CacheKind.Repair, repair) })
+                for (float p = odds * boost; p > 0f; p -= 1f)
+                    if (rng.NextDouble() < Math.Min(p, 1f) && Spot(w, reach, b.Door, b.Lot, used, clear, clearSq, rng, out Vector2I cell)) Add(cell, kind);
+        }
+        // Yol kenarı: rastgele yol karosunun yanındaki boş karo
+        Rect2I none = new(-1, -1, 0, 0);
+        for (int k = 0; k < RoadsideAttempts; k++)
+            for (int tries = 0; tries < 400; tries++)
+            {
+                var road = new Vector2I(rng.Next(w.Size), rng.Next(w.Size));
+                if (!County.IsRoad(w.Tiles[w.Index(road.X, road.Y)])) continue;
+                if (!Spot(w, reach, road, none, used, clear, clearSq, rng, out Vector2I cell) || County.IsRoad(w.Tiles[w.Index(cell.X, cell.Y)])) continue;
+                Add(cell, rng.NextDouble() < RoadsideFuelShare ? CacheKind.Fuel : CacheKind.Repair);
+                break;
+            }
     }
 
     /// <summary>Kapının çevresinde (3 karoya kadar), lot dışında, ulaşılabilir ve diğer ikmallerden uzak bir karo.</summary>

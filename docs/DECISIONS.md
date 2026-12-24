@@ -28,6 +28,10 @@ Keşif sahnesi ana giriş oldu. Dalga ve otomatik ikmal regresyon arenasında ka
 
 Kalıcı nüfustan önce ulaşımın ve keşfin okunabilirliği ele alındı. Tahliye ve terk edilmiş araç sahneleri görsel katmanda kaldı. Bu sürüm yağma, iç mekân, ekonomi veya yeni savaş kuralları getirmiyor. [Uygulama](ARCHITECTURE.md)
 
+## v0.18 denge değerleri · 24 Aralık 2026
+
+Proje sahibi ilk denge değerlerini onayladı: Jeep 300 can / 40 L, ambulans 400 can / 60 L, dolu depo yaklaşık 900 karo, yakıt bidonu +20 L, tamir kiti +150 can. Etkilenen sistem: açık dünyada araç yakıtı, gövdesi ve ikmali. Diğer teknik değerler [devir kaydında](../HANDOFF.md) izlenir. [Uygulama](ARCHITECTURE.md)
+
 ## Açık konular
 
 Gün süresi, örnek nüfus eğrisi, 100 bin zombi deneyi, tür dağılımları, yer adları, senaryolar, kesin tedavi, zafer koşulları, dil modeli ve ağ senkronizasyonu onay bekleyen örnek veya araştırma konularıdır. Eski sürüm tablosu teslim taahhüdü oluşturmaz. Yeni kararları tarih, gerekçe ve etkilenen sistemle kaydedin.

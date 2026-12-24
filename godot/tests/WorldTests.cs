@@ -41,6 +41,9 @@ public partial class WorldTests : Node
             SaveLoad(baseline);
             VehicleCollision(baseline);
             VehicleCover(baseline);
+            Herding(baseline);
+            VehicleSurvival(baseline);
+            SurvivalSave(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -951,6 +954,17 @@ public partial class WorldTests : Node
         int ammo = loot.CountOf(CacheKind.Ammo), med = loot.CountOf(CacheKind.Medical), nade = loot.CountOf(CacheKind.Grenade);
         GD.Print($"loot seed={w.Seed} count={loot.All.Count} ammo={ammo} medical={med} grenade={nade} generation={timer.ElapsedMilliseconds}ms");
         Check(loot.All.Count is >= 200 and <= 700 && ammo > 0 && med > 0 && nade > 0 && nade < med && nade < ammo, "loot counts");
+
+        // v0.18: yakıt ve tamir sonda, eskilerin kimliği korunur; istasyon, garaj, sanayi ve yol kenarında
+        int fuel = loot.CountOf(CacheKind.Fuel), repair = loot.CountOf(CacheKind.Repair), old = ammo + med + nade;
+        GD.Print($"vehicle supplies fuel={fuel} repair={repair}");
+        Check(fuel is >= 30 and <= 200 && repair is >= 20 and <= 200 && loot.All.Take(old).All(c => c.Kind <= CacheKind.Grenade), "vehicle supply counts");
+        Check(w.Seed != 42 || (ammo, med, nade) == (229, 183, 32), "v0.15 caches moved");
+        bool AtDoor(LootCache c, Func<House, bool> type) => w.Buildings.Any(b => type(b.Type) && (WorldToCell(c.Position) - b.Door).Abs() is var d && d.X <= 3 && d.Y <= 3);
+        bool AtRoad(LootCache c) => Enumerable.Range(0, 49).Any(k => { var n = WorldToCell(c.Position) + new Vector2I(k % 7 - 3, k / 7 - 3); return w.Has(n.X, n.Y) && County.IsRoad(w.Tiles[w.Index(n.X, n.Y)]); });
+        var serviced = loot.All.Skip(old).ToList();
+        Check(serviced.Count(c => AtDoor(c, h => h is House.Fuel or House.Garage or House.Mill or House.Depot or House.Tank) || AtRoad(c)) > serviced.Count * 0.8f
+              && serviced.Count(c => c.Kind == CacheKind.Fuel && AtDoor(c, h => h == House.Fuel)) >= 10, "vehicle supply places");
 
         // Tohum determinizmi
         var again = LootCaches.Generate(map, w.Seed, clear);

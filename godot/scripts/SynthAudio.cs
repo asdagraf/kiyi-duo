@@ -123,6 +123,8 @@ public partial class SynthAudio : Node
                 case BattleEventKind.Ram: Play(Sfx.Ram, e.Strength); break;
                 case BattleEventKind.ZombieDied: Play(Sfx.Death); break;
                 case BattleEventKind.SoldierHit: Play(Sfx.SoldierHit); break;
+                case BattleEventKind.VehicleHit: Play(Sfx.Ram, 0.15f); break;
+                case BattleEventKind.VehicleBroken: Play(Sfx.Ram, 1f); break;
             }
         }
     }

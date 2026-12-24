@@ -21,6 +21,7 @@ public sealed class HealStation : Vehicle
     public const float HalfLength = 23f;
     public const float HalfWidth = 13f;
     public const float BodyRadius = 24f;           // birimler bu mesafeden yakına giremez
+    public const float HullHp = 400f, TankLitres = 60f, RangeTiles = 900f;
     public const int ParkedCrewToHeal = 2;         // dururken içeride tedavi için en az kişi
     public const int MovingCrewToHeal = 3;         // hareket halindeyken en az kişi
 
@@ -33,7 +34,7 @@ public sealed class HealStation : Vehicle
     public Soldier? Patient { get; private set; }
     public override string Name => "Ambulans";
 
-    public HealStation(Vector2 position) : base(0, position, DriveSpeed, TurnRate, HalfLength, HalfWidth, BodyRadius) { }
+    public HealStation(Vector2 position) : base(0, position, DriveSpeed, TurnRate, HalfLength, HalfWidth, BodyRadius, HullHp, TankLitres, RangeTiles) { }
 
     public void Refill() => Stock += RefillPerWave;
 

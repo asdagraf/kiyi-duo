@@ -34,6 +34,15 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - Hareket, gövde itmesi, çarpma hasarı, sandık alma, motor sesi ve ölü mürettebat temizliği her araç için döngüde çalışır. Zombiler dışarıda asker yokken en yakın mürettebatlı aracın sürücüsünü hedefler. Hızlar: yürüme 120, ambulans 155, Jeep 168.
 - Ambulans içi tedavi `HealStation.UpdateHealing` içindedir: `Crew.Count >= (Moving ? 3 : 2)` ve stok varsa eksik canı en fazla olan (eşitlikte küçük kimlik) tek mürettebat 25 HP/sn iyileşir. `CrewHealing` ve `Patient` sunuma gider. Dışarıdaki alan tedavisi değişmedi; arena izleri bu yüzden aynı.
 
+### Sürü ve araç hayatta kalması (v0.18)
+
+- `Battle.Herd` yalnızca `UpdateMind` içinde, `Perceive` bir hedef döndürüp durum Chase’e geçerken çağrılır. `Population.Query` ile 5 karodaki kimlikleri sırayla `Alert` eder (Investigate, Chase değil); uyuyan kayıt `ZombiePopulation.Wake` ile gövde alır. `Zombie.HerdReadyTick` hem çeken hem çekilen için 360 adım ileri alınır: bu süre içinde Chase’e geçen zombi yaymaz ve zincir tek halkada kesilir. `MakeNoise` sürü başlatmaz.
+- [VehicleSurvival](../godot/scripts/VehicleSurvival.cs) yalnızca `OpenWorld` iken işler. `BurnFuel` çarpışma çözümünden sonra gerçek yer değiştirmeyi `FuelPerUnit` ile çarpar. `Immobile` bozuk veya yakıtsız aracın rotasını temizler, böylece diğer araç onu park etmiş sayıp dolaşır.
+- Zombi araçtaki hedefe eriştiğinde `Engage` hasarın %35’ini gövdeye yazar; gövde 0 ise eski kural (sürücüye doğrudan hasar) geçerlidir. Çarpma başına aşınma şiddete göre 2–5 × zombi boyutu.
+- `CacheKind.Fuel` ve `Repair`, [Loot](../godot/scripts/Loot.cs) içinde ayrı rastgele akışla ve listenin sonuna eklenir; önceki noktaların kimliği değişmez. `ServiceVehicle` 10 karodaki en düşük oranlı aracı seçer, 0 dönerse kutu kalır.
+- Kayıt `schemaVersion` 2: `SaveVehicle.Hp/Fuel`, `SaveZombieBody.HerdReady`. JSON varsayılan değerleri atladığından gerçek 0 ile eksik alan sürüm numarasıyla ayrılır; sürüm 1’de araçlar dolu yüklenir.
+- Olaylar: `VehicleHit`, `VehicleBroken`, `VehicleEmpty`. Çubuk, duman ve ünlem `DrawVehicleStatus` içinde, karanlık katmanının üstünde çizilir.
+
 ### Araçlar katı engel
 
 - [VehicleCollision](../godot/scripts/VehicleCollision.cs) hareket için araçları `Body` yarıçaplı daire sayar; en kısa merkez mesafesi iki yarıçapın toplamıdır (45). `Battle.Step` her aracı sırayla hareket ettirir, `ResolveVehicleMove` sonucu diğer araçların güncel konumuna göre teğet boyunca kaydırır. Yeni yer yürünemezse veya çakışıyorsa araç önceki konumunda kalır.
@@ -112,7 +121,7 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 ## Çatışma ve sunum sınırları
 
 - [WorldMap](../godot/scripts/WorldMap.cs) arenada 24×24 kare, sekiz engel tanımı, Godot AStarGrid2D ve görüş örneklemesi içerir. Zombi yoluna ilk hücrenin merkezi eklenmez. Arka zombi iterken öncünün geri yürüyüp kilitlenmesi böyle önlenir. Duvar köşesini kesmeyen ilk A* komşusu kullanılır.
-- Sürücü dışarıda asker varken hedef alınmaz. Dışarıda yaşayan asker kalmazsa zombi ambulansın konumuna ilerler. Gövde yarıçapı artı saldırı menzilinin yarısı içinde sürücüye normal yakın dövüş hasarını verir. Sürücü ölünce araç durur. Araç için ayrı can sistemi eklenmedi.
+- Arenada sürücü dışarıda asker varken hedef alınmaz. Dışarıda yaşayan asker kalmazsa zombi ambulansın konumuna ilerler. Gövde yarıçapı artı saldırı menzilinin yarısı içinde sürücüye normal yakın dövüş hasarını verir. Sürücü ölünce araç durur. Açık dünyada hasarı önce araç gövdesi alır (v0.18).
 - [WaveDirector.AdvanceArena](../godot/scripts/Waves.cs) dalga geçişi, otomatik tedavi takviyesi ve sandık düşüşünü bir araya getirir. Arena hâlâ Battle içindeki doğum ve HUD içindeki dalga verilerine bağlıdır. Kalıcı dünya geçişinde bu bağlantılar da değişecek.
 - Ses akışı ilk atıştan önce hazırlanır. Aynı ses türü gerçek zamanda 30 ms, isabet ve ölüm 55 ms aralıkla sınırlandırılır. Aynı anda en fazla 16 ses, 256 kıvılcım, 32 halka ve 30 iz tutulur. Önemli bomba olayları ayrı ses türleridir. Penceresiz Dummy sürücüsünde oynatıcı açılmaz.
 - Normal pencere kapanışında oynatıcı durur ve miksin tamamlanması için 150 ms tanınır. Sahne çıkışında ses referansları bırakılır. Motorun grafik modundaki zorunlu `--quit-after` çıkışı pencere kapanış yolunu atlayabilir. [RenderBenchmark](../godot/tests/RenderBenchmark.cs) normal pencere kapanışını kullanır.

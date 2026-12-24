@@ -1,5 +1,15 @@
 # Sürüm geçmişi
 
+## v0.18 · Swarm & Vehicle Survival (`feat/v0.18-swarm-and-vehicle-survival`, yayımlanmadı)
+
+- Sürü tetiklemesi: hedefi doğrudan görüp takibe geçen zombi 5 karo çevresini uyandırır; 6 sn bekleme, zincirleme yayılma yok.
+- Açık dünyada zombiler, görünürde asker yoksa mürettebatlı aracı hedefler; hasarı sürücü yerine gövde alır. Bozuk araçta sürücü korunmaz.
+- Araç yakıtı (yalnızca yolla azalır) ve gövde canı (ısırık ve çarpma); yakıtsız veya bozuk araç hareket etmez, mürettebat inebilir.
+- Yakıt bidonu ve tamir kiti ikmali (seed 42: 119 / 97). v0.15’in 444 noktası ve kimlikleri aynı kaldı.
+- Araç üstü çubuklar, duman ve arıza işareti, HUD araç satırı, bildirimler, mini harita renkleri.
+- Kayıt `schemaVersion` 2: araç canı ve yakıtı, sürü beklemesi. Sürüm 1 kayıtları araçlar dolu olarak yüklenir.
+- Testler: sürü halkası, bekleme, sesin ve boş aracın sürü çekmemesi, kalabalık nüfus; yakıt tüketimi ve bitişi, çarpma, ısırık, bozulma, inme; ikmal yerleşimi ve kullanımı; arena; kayıt eşitliği, 600 adım devam, v0.17 kaydı.
+
 ## Araçlar katı engel (`fix/vehicle-collision`, yayımlanmadı)
 
 - Açık dünyada Jeep ve ambulans birbirinin içinden geçmez (en az 45 birim) ve önünü kapatan aracın çevresinden dolaşıp hedefe varır. Hedef diğer aracın içindeyse ya da geçit kapalıysa durur. Karşılaşan iki araçtan ambulans yol verir.

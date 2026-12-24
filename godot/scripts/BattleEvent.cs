@@ -14,6 +14,9 @@ public enum BattleEventKind
     GrenadeThrown, // el bombası atıldı (Position = atan asker, Direction = hedef yönü)
     GrenadeExploded, // el bombası patladı (Position = patlama merkezi, Strength = vurulan zombi sayısı)
     LootPicked,    // kalıcı ikmal alındı (Strength = (float)CacheKind, Direction.X = eklenen miktar)
+    VehicleHit,    // zombi araca vurdu (Position = araç, kısıtlı aralıkla)
+    VehicleBroken, // araç bozuldu (Strength = araç sırası)
+    VehicleEmpty,  // yakıt bitti (Strength = araç sırası)
 }
 
 /// <summary>Simülasyonun bir karede ürettiği olay; çizim ve ses katmanı tarafından tüketilir.</summary>

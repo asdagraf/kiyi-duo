@@ -566,7 +566,7 @@ public sealed partial class Battle
     /// <summary>Sürücü varsa aracı A* ile hedefe sürer.</summary>
     public bool DriveVehicle(Vehicle v, Vector2 w, bool force)
     {
-        if (!v.HasDriver) return false;
+        if (!v.HasDriver || (OpenWorld && !v.CanMove)) return false;
         float moved = w.DistanceTo(v.LastDriveTarget);
         bool due = force || moved >= DragMinMove || (SurvivalTime - v.LastDriveTime >= DragInterval && moved >= DragMinMoveSlow);
         if (!due || !ResolveTarget(w, out Vector2I cell, out Vector2 final)) return false;
@@ -641,8 +641,9 @@ public sealed partial class Battle
         {
             v.PreviousPosition = v.Position;
             Vector2 before = v.Position;
-            if (!YieldsNow(v)) v.UpdateMovement(dt);
+            if (!Immobile(v) && !YieldsNow(v)) v.UpdateMovement(dt);
             if (OpenWorld && v.HasDriver) ResolveVehicleMove(v, before, dt);
+            BurnFuel(v, before);
             foreach (var c in v.Crew) c.Position = v.Position;
         }
         foreach (var v in Vehicles) UpdateRamming(v);
@@ -734,6 +735,18 @@ public sealed partial class Battle
             : z.Stats.Reach;
         if (dist <= reach)
         {
+            // Açık dünyada sağlam gövde mürettebatı korur; araç bozulunca sürücü hasar alır
+            if (OpenWorld && target.Riding is Vehicle { Broken: false } hull)
+            {
+                DamageVehicle(hull, z.Stats.Dps * VehicleBiteFactor * dt);
+                if (_soldierHitSoundCooldown <= 0f)
+                {
+                    _soldierHitSoundCooldown = 0.45f;
+                    Events.Add(new BattleEvent(BattleEventKind.VehicleHit, hull.Position, (hull.Position - z.Position).Normalized(), 0f));
+                }
+                z.Waypoints.Clear();
+                return;
+            }
             target.Hp -= z.Stats.Dps * dt;
             if (target.FlashGap <= 0f) { target.HitFlash = HitFlashTime; target.FlashGap = 0.35f; }
             if (_soldierHitSoundCooldown <= 0f)
@@ -971,6 +984,8 @@ public sealed partial class Battle
             z.Knockback = dir * RamKnockback * (0.6f + 0.4f * power) / Mathf.Sqrt(z.Stats.Size);
             z.Waypoints.Clear();
             Events.Add(new BattleEvent(BattleEventKind.Ram, v.Position + side * v.Body, dir, power));
+            DamageVehicle(v, Mathf.Lerp(RamWearMin, RamWearMax, power) * z.Stats.Size);
+            if (OpenWorld && v.Broken) return;
         }
     }
 
@@ -1106,7 +1121,7 @@ public sealed partial class Battle
     /// <summary>
     /// Kalıcı ikmal: dışarıdaki yaşayan asker (araçtakiler değil) 1,75 karoya gelince otomatik alır. Kimlik sırasıyla.
     /// Mermi kutusu 3 karo içindeki askerleri sınıf kapasitesine doldurur; sağlık ambulans stoğuna 100 ekler;
-    /// bomba kutusu stoğa 2 ekler (en çok 6). İşe yaramayacaksa (mermiler dolu, bomba stoğu dolu) kutu yerinde kalır.
+    /// bomba kutusu stoğa 2 ekler (en çok 6); yakıt bidonu ve tamir kiti 10 karodaki en muhtaç araca yarar. İşe yaramayacaksa (mermiler, bomba stoğu veya araçlar dolu) kutu yerinde kalır.
     /// </summary>
     private void UpdateLoot()
     {
@@ -1146,6 +1161,8 @@ public sealed partial class Battle
             case CacheKind.Medical:
                 Heal.AddStock(LootCaches.MedicalStock);
                 return (int)LootCaches.MedicalStock;
+            case CacheKind.Fuel or CacheKind.Repair:
+                return ServiceVehicle(c);
             default:
                 if (GrenadeStock < 0 || GrenadeStock >= MaxGrenades) return 0;
                 int n = Math.Min(GrenadesPerCache, MaxGrenades - GrenadeStock);

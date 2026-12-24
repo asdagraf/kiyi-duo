@@ -79,12 +79,12 @@ public partial class Minimap : Control
             DrawRect(new Rect2(p.X - 2.5f, p.Y - 2.5f, 5f, 5f), c.Kind == CrateKind.Medical ? MedDot : AmmoDot);
         }
 
-        // Kalıcı ikmal: mermi amber, sağlık yeşil, bomba turuncu (küçük kare)
+        // Kalıcı ikmal: mermi amber, sağlık yeşil, bomba turuncu, yakıt turkuaz, tamir leylak (küçük kare)
         if (_battle.Loot is LootCaches loot)
             foreach (LootCache c in loot.Open)
             {
                 Vector2 p = M(c.Position);
-                Color col = c.Kind switch { CacheKind.Ammo => AmmoDot, CacheKind.Medical => MedDot, _ => GrenadeDot };
+                Color col = c.Kind switch { CacheKind.Ammo => AmmoDot, CacheKind.Medical => MedDot, CacheKind.Grenade => GrenadeDot, _ => Main.LootColor(c.Kind) };
                 DrawRect(new Rect2(p.X - 1f, p.Y - 1f, 2f, 2f), col with { A = 0.9f });
             }
         // Zombiler (Tank daha büyük)

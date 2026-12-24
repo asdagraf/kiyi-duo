@@ -328,19 +328,7 @@ public sealed class ZombiePopulation
         foreach (int id in _scratch)
         {
             if (_tier[id] != ZombieTier.Dormant) continue;
-            var z = new Zombie(_pos[id], _kind[id], Stats(_kind[id]), _lean[id])
-            {
-                PopulationId = id,
-                Hp = _hp[id],
-                Facing = _heading[id],
-                RepathTimer = (id % 30) / 60f,
-                Home = _pos[id],
-                Goal = _pos[id],
-            };
-            _body[id] = z;
-            _tier[id] = ZombieTier.Roaming;
-            _touched[id] = true;
-            InsertRoaming(z);
+            WakeBody(id);
         }
 
         // En yakınları tam simülasyona al (uzaklık, sonra kimlik sırası; üst sınır MaxActive)
@@ -367,6 +355,28 @@ public sealed class ZombiePopulation
         }
         ActiveCount = active;
     }
+
+    /// <summary>Uyuyan kayda gövde verip seyrek katmana alır.</summary>
+    private Zombie WakeBody(int id)
+    {
+        var z = new Zombie(_pos[id], _kind[id], Stats(_kind[id]), _lean[id])
+        {
+            PopulationId = id,
+            Hp = _hp[id],
+            Facing = _heading[id],
+            RepathTimer = (id % 30) / 60f,
+            Home = _pos[id],
+            Goal = _pos[id],
+        };
+        _body[id] = z;
+        _tier[id] = ZombieTier.Roaming;
+        _touched[id] = true;
+        InsertRoaming(z);
+        return z;
+    }
+
+    /// <summary>Sürü tetiklemesi için: gövdesi varsa onu, uyuyorsa uyandırılmış gövdesini, ölüyse null döner.</summary>
+    internal Zombie? Wake(int id) => _tier[id] == ZombieTier.Dormant ? WakeBody(id) : _body[id];
 
     private void Sync(Zombie z)
     {

@@ -33,9 +33,6 @@ public sealed class ZombiePopulation
     public const int RoamInterval = 12;                   // adım (5 Hz karar)
     public const float RoamSpeedScale = 0.3f;             // gezinme hızı / koşu hızı
 
-    // Tür dağılımı teknik varsayılandır (DECISIONS: tür dağılımları açık konu).
-    public const double TankShare = 0.08, RunnerShare = 0.20;
-
     private readonly WorldMap _map;
     private readonly County _county;
     private readonly SimRandom _rng;
@@ -50,6 +47,9 @@ public sealed class ZombiePopulation
     private int[] _seen = Array.Empty<int>();
     private int _pass;
     private ZombieKind[] _kind = Array.Empty<ZombieKind>();
+    private ZombieKind[] _legacyKind = Array.Empty<ZombieKind>();
+    /// <summary>v0.18 veya daha eski bir kayıttan süren dünya: eski tür dağılımı ve istatistikler korunur.</summary>
+    public bool LegacyKinds { get; private set; }
     private ZombieTier[] _tier = Array.Empty<ZombieTier>();
     private Zombie?[] _body = Array.Empty<Zombie?>();
     /// <summary>En az bir kez uyanan (veya ölen) zombi: kayıt yalnızca bunları yazar, diğerleri tohumdan aynen gelir.</summary>
@@ -124,6 +124,8 @@ public sealed class ZombiePopulation
             cumulative[i] = total += CellWeight(w, i, x, y, boost[i], clear, clearSq);
         }
 
+        // Tür payı karoya göre değişir (v0.19). Akışın sırası aynı kaldığı için konumlar v0.18 ile birebir aynıdır.
+        var shares = SpecialZombies.Map(w);
         int count = p._rng.Next(MinCount, MaxCount + 1);
         p.Allocate(count);
         for (int id = 0; id < count; id++)
@@ -138,7 +140,8 @@ public sealed class ZombiePopulation
             Vector2 pos = CellCenter(new Vector2I(cx, cy)) + new Vector2(
                 ((float)p._rng.NextDouble() - 0.5f) * T * 0.7f, ((float)p._rng.NextDouble() - 0.5f) * T * 0.7f);
             double k = p._rng.NextDouble();
-            ZombieKind kind = k < TankShare ? ZombieKind.Tank : k < TankShare + RunnerShare ? ZombieKind.Runner : ZombieKind.Normal;
+            ZombieKind kind = shares(cx, cy).Pick(k);
+            p._legacyKind[id] = SpecialZombies.LegacyShares.Pick(k);
             p._pos[id] = pos;
             p._kind[id] = kind;
             p._hp[id] = Stats(kind).Hp;
@@ -174,14 +177,30 @@ public sealed class ZombiePopulation
         _bucket = new int[count];
         _seen = new int[count];
         _kind = new ZombieKind[count];
+        _legacyKind = new ZombieKind[count];
         _tier = new ZombieTier[count];
         _body = new Zombie?[count];
         _touched = new bool[count];
     }
 
-    private static readonly WaveDirector BaseStats = new();
-    /// <summary>Kalıcı nüfus dalga ölçeklemesi kullanmaz: Dalga 1 temel değerleri.</summary>
-    public static ZombieStats Stats(ZombieKind kind) => BaseStats.StatsFor(kind);
+    /// <summary>Kalıcı nüfus dalga ölçeklemesi kullanmaz (bkz. SpecialZombies).</summary>
+    public static ZombieStats Stats(ZombieKind kind) => SpecialZombies.Stats(kind);
+    private ZombieStats StatsOf(int id) => LegacyKinds ? SpecialZombies.LegacyStats(_kind[id]) : Stats(_kind[id]);
+
+    /// <summary>Tüm kayıtları v0.18 türlerine ve canına çevirir. Yalnızca deltası uygulanmamış nüfusta çağrılır.</summary>
+    private void UseLegacyKinds()
+    {
+        LegacyKinds = true;
+        _legacyKind.CopyTo(_kind, 0);
+        for (int id = 0; id < Count; id++) _hp[id] = StatsOf(id).Hp;
+    }
+
+    public int CountOf(ZombieKind kind)
+    {
+        int n = 0;
+        foreach (var k in _kind) if (k == kind) n++;
+        return n;
+    }
 
     // ---------- Sorgular ----------
 
@@ -359,7 +378,7 @@ public sealed class ZombiePopulation
     /// <summary>Uyuyan kayda gövde verip seyrek katmana alır.</summary>
     private Zombie WakeBody(int id)
     {
-        var z = new Zombie(_pos[id], _kind[id], Stats(_kind[id]), _lean[id])
+        var z = new Zombie(_pos[id], _kind[id], StatsOf(id), _lean[id])
         {
             PopulationId = id,
             Hp = _hp[id],
@@ -427,7 +446,7 @@ public sealed class ZombiePopulation
     /// </summary>
     internal SaveZombies Export(Battle battle)
     {
-        var data = new SaveZombies { ActiveCount = ActiveCount, Draws = _rng.Draws };
+        var data = new SaveZombies { ActiveCount = ActiveCount, Draws = _rng.Draws, LegacyKinds = LegacyKinds };
         var dead = new List<int>();
         var records = new List<float>();
         var bodies = new List<SaveZombieBody>();
@@ -468,6 +487,7 @@ public sealed class ZombiePopulation
             return true;
         });
         Array.Clear(_touched);
+        if (data.LegacyKinds) UseLegacyKinds();
 
         float[] r = data.Records ?? Array.Empty<float>();
         for (int k = 0; k + 5 < r.Length; k += 6)
@@ -495,7 +515,7 @@ public sealed class ZombiePopulation
         var activeIds = new HashSet<int>(data.Active ?? Array.Empty<int>());
         foreach (var b in data.Bodies ?? Array.Empty<SaveZombieBody>())
         {
-            var z = new Zombie(SaveData.V(b.Pos), _kind[b.Id], Stats(_kind[b.Id]), _lean[b.Id]) { PopulationId = b.Id };
+            var z = new Zombie(SaveData.V(b.Pos), _kind[b.Id], StatsOf(b.Id), _lean[b.Id]) { PopulationId = b.Id };
             b.ApplyTo(z, soldier);
             _body[b.Id] = z;
             if (activeIds.Contains(b.Id)) { _tier[b.Id] = ZombieTier.Active; active[b.Id] = z; }

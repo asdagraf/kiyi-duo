@@ -30,6 +30,7 @@ public sealed class Effects
         public Vector2 Position;
         public float Age, Life, Radius;
         public Color Color;
+        public bool Hollow;   // yalnızca çizgi: geniş halkalar ekranı boyamasın
     }
 
     public struct Decal
@@ -71,6 +72,7 @@ public sealed class Effects
                 case BattleEventKind.LootPicked:
                     PickupSparkle(e.Position, (CacheKind)(int)e.Strength == CacheKind.Medical ? CrateKind.Medical : CrateKind.Ammo);
                     break;
+                case BattleEventKind.Scream: ScreamWave(e.Position, e.Strength); break;
                 case BattleEventKind.VehicleHit: BulletImpact(e.Position, e.Direction); break;
                 case BattleEventKind.VehicleBroken: RamImpact(e.Position, Vector2.Up, 1f); break;
                 case BattleEventKind.GrenadeExploded: Explosion(e.Position); break;
@@ -90,6 +92,13 @@ public sealed class Effects
                 Life = R(0.12f, 0.22f), Color = i < 3 ? SparkHot : SparkBlood, Size = R(1.2f, 2f)
             });
         }
+    }
+
+    /// <summary>Çığlık: ağızdan çekim yarıçapına açılan üç mor halka.</summary>
+    private void ScreamWave(Vector2 at, float radius)
+    {
+        for (int i = 0; i < 3; i++)
+            Rings.Add(new Ring { Position = at, Life = 0.6f + 0.25f * i, Radius = radius * (1f - 0.3f * i), Color = Main.ScreamerMark, Hollow = true });
     }
 
     public void RamImpact(Vector2 at, Vector2 dir, float power)

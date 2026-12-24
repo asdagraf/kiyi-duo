@@ -34,6 +34,14 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - Hareket, gövde itmesi, çarpma hasarı, sandık alma, motor sesi ve ölü mürettebat temizliği her araç için döngüde çalışır. Zombiler dışarıda asker yokken en yakın mürettebatlı aracın sürücüsünü hedefler. Hızlar: yürüme 120, ambulans 155, Jeep 168.
 - Ambulans içi tedavi `HealStation.UpdateHealing` içindedir: `Crew.Count >= (Moving ? 3 : 2)` ve stok varsa eksik canı en fazla olan (eşitlikte küçük kimlik) tek mürettebat 25 HP/sn iyileşir. `CrewHealing` ve `Patient` sunuma gider. Dışarıdaki alan tedavisi değişmedi; arena izleri bu yüzden aynı.
 
+### Araçlar katı engel
+
+- [VehicleCollision](../godot/scripts/VehicleCollision.cs) hareket için araçları `Body` yarıçaplı daire sayar; en kısa merkez mesafesi iki yarıçapın toplamıdır (45). `Battle.Step` her aracı sırayla hareket ettirir, `ResolveVehicleMove` sonucu diğer araçların güncel konumuna göre teğet boyunca kaydırır. Yeni yer yürünemezse veya çakışıyorsa araç önceki konumunda kalır.
+- `RouteAround` duran araçları `PathObstacle` olarak `CountyPaths.Find`’a verir: daireye giren adımlar reddedilir, daire içindeki başlangıçtan yalnızca dışarı çıkılır. Emir verilirken ve temasta çağrılır. Hareketli araç engel sayılmaz, yolu kapatırsa temasta rota yenilenir. Hedef örtülüyse ya da yol yoksa düz rota izlenir ve temasta durulur.
+- `Vehicle.BlockedTicks` ilerleyemeyen adımları sayar (30’da durur); negatif değer yol verme beklemesidir. İki araç da yoldaysa küçük sıra numaralı olan (ambulans) 90 adıma kadar bekler. Alan kayda yazılır, eski kayıtlarda 0 okunur; `schemaVersion` 1 kaldı. Eski kayıttaki çakışma, araç sürülürken sınırlı hızla açılır.
+- `VehicleBlocks(a, b)` parçayı aracın yönlü dikdörtgen gövdesiyle sınar. Gövde `Body` dairesinin içinde kalacak kadar küçültülür, böylece yandaki birim içeride sayılmaz; uç noktayı içeren araç o hattı kesmez. `PickTarget`, `RayHit` (her saçma) ve `Sees` kullanır, bomba kullanmaz.
+- `TeleportTo` ve `JeepCell` araçları ayrı karolara koyar. Arenada (`Map.County == null`) bunların hiçbiri çalışmaz.
+
 ### Kayıt ve yükleme (v0.17)
 
 - [SaveGame](../godot/scripts/SaveGame.cs) `Battle.CreateOpenWorld(map, seed)` açık dünya başlangıcını kurar (Main de bunu kullanır). `Capture` → `SaveData`, `Restore(data)` yalnızca tohumdan yeni kurulmuş ve adım atmamış savaşa uygulanır; sonra `Tick` kayıttaki değerden devam eder. JSON `System.Text.Json` ile alanlar üzerinden, camelCase ve varsayılan değerler atlanarak yazılır; float değerler en kısa geri dönüşlü biçimde korunur.

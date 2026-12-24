@@ -136,6 +136,10 @@ public sealed class WorldMap
         return result;
     }
 
+    /// <summary>Açık dünyada geçici daire engellerin çevresinden dolaşan yol; yoksa boş liste.</summary>
+    public List<Vector2I> FindPathAround(Vector2I from, Vector2I to, IReadOnlyList<PathObstacle> avoid) =>
+        _paths == null ? FindPath(from, to) : Walkable(from) && Walkable(to) ? _paths.Find(from, to, avoid) : new List<Vector2I>();
+
     /// <summary>Karo görüşü keser mi: bina ve engeller evet, su (geçilmez ama alçak) hayır.</summary>
     public bool BlocksSight(int x, int y)
     {

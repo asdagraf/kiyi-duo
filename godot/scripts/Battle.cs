@@ -570,10 +570,19 @@ public sealed partial class Battle
         float moved = w.DistanceTo(v.LastDriveTarget);
         bool due = force || moved >= DragMinMove || (SurvivalTime - v.LastDriveTime >= DragInterval && moved >= DragMinMoveSlow);
         if (!due || !ResolveTarget(w, out Vector2I cell, out Vector2 final)) return false;
+        // Açık dünyada duran diğer araçların çevresinden; o yol yoksa düz rota (temasta durur)
+        if (OpenWorld && RouteAround(v, final))
+        {
+            v.LastDriveTarget = w;
+            v.LastDriveTime = SurvivalTime;
+            v.BlockedTicks = 0;
+            return true;
+        }
         List<Vector2I> path = Map.FindPath(Map.WalkableCellOf(v.Position), cell);
         if (path.Count == 0) return false;
         v.LastDriveTarget = w;
         v.LastDriveTime = SurvivalTime;
+        v.BlockedTicks = 0;
         v.Waypoints.Clear();
         for (int k = 1; k < path.Count - 1; k++) v.Waypoints.Add(CellCenter(path[k]));
         v.Waypoints.Add(final);
@@ -631,7 +640,9 @@ public sealed partial class Battle
         foreach (var v in Vehicles)
         {
             v.PreviousPosition = v.Position;
-            v.UpdateMovement(dt);
+            Vector2 before = v.Position;
+            if (!YieldsNow(v)) v.UpdateMovement(dt);
+            if (OpenWorld && v.HasDriver) ResolveVehicleMove(v, before, dt);
             foreach (var c in v.Crew) c.Position = v.Position;
         }
         foreach (var v in Vehicles) UpdateRamming(v);
@@ -891,7 +902,7 @@ public sealed partial class Battle
             float score = s.Role == SoldierRole.Sniper
                 ? (z.Kind == ZombieKind.Tank ? 100000f : 0f) + z.Hp * 10f - Mathf.Sqrt(d2) * 0.01f
                 : -d2;
-            if (score <= bestScore || !Map.LineOfSight(s.Position, z.Position)) continue;
+            if (score <= bestScore || !Map.LineOfSight(s.Position, z.Position) || VehicleBlocks(s.Position, z.Position)) continue;
             bestScore = score;
             target = z;
         }
@@ -911,16 +922,16 @@ public sealed partial class Battle
             if (along <= 0f || along > bestT) continue;
             float radius = 7f + 5f * z.Stats.Size;
             if ((rel - dir * along).LengthSquared() > radius * radius) continue;
-            if (!Map.LineOfSight(from, z.Position)) continue;
+            if (!Map.LineOfSight(from, z.Position) || VehicleBlocks(from, from + dir * along)) continue;
             bestT = along;
             best = z;
         }
         at = from + dir * bestT;
         if (best == null)
         {
-            // Saçma duvarda biter
+            // Saçma duvarda veya araçta biter
             for (float t = 8f; t < range; t += 8f)
-                if (!Map.Walkable(from + dir * t)) { at = from + dir * t; break; }
+                if (!Map.Walkable(from + dir * t) || VehicleBlocks(from, from + dir * t)) { at = from + dir * t; break; }
         }
         return best;
     }

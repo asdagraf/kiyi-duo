@@ -16,6 +16,11 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
 
+## Araçlar katı engel (`fix/vehicle-collision`)
+
+- **Dolaşma:** Açık dünyada Jeep ve ambulans birbirinin içinden geçmez. Önü duran bir araçla kapanan araç çevresinden dolaşıp hedefine varır. Yalnızca hedef diğer aracın içindeyse ya da geçit tamamen kapalıysa durur. Yolda karşılaşırlarsa ambulans kısa süre bekler, Jeep dolaşır.
+- **Siper:** Araç gövdesi bina gibi ateş ve görüş hattını keser. Askerler araç arkasındaki zombiyi vuramaz, zombiler de araç arkasındaki askeri göremez. Açı değişince veya araç çekilince hat açılır. El bombası araç üstünden geçer.
+
 ## v0.17 ile kayıt ve yükleme (`feat/v0.17-save-load`)
 
 - **F5 hızlı kayıt, F9 hızlı yükleme** (yalnızca Redwood County). Kayıt `user://saves/quicksave.json` dosyasına önce geçici dosya yazılıp yerine taşınarak atomik yazılır; zaman panelinde `Kaydedildi`, `Yüklendi` ya da `Kayıt yok` görünür. Yükleme sahneyi kayıttaki tohumla yeniden kurar ve durumu uygular.

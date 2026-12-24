@@ -39,6 +39,8 @@ public partial class WorldTests : Node
             ZombieAI(baseline);
             Loot(baseline);
             SaveLoad(baseline);
+            VehicleCollision(baseline);
+            VehicleCover(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -464,6 +466,376 @@ public partial class WorldTests : Node
     }
 
     // v0.13 zombi zekâsı: görüş ve bina engeli, sesle uyarılma, hedeften vazgeçme.
+    // Araç-araç çarpışması: iç içe geçme yok, temasta durma / kayma, titreme yok, tekrar aynı, yerleşim ayrık
+    private static void VehicleCollision(County w)
+    {
+        var map = new WorldMap(w);
+        const int half = 9;
+        Vector2I center = default;
+        bool found = false;
+        for (int y = half; y < w.Size - half && !found; y += 3)
+        for (int x = half; x < w.Size - half && !found; x += 3)
+        {
+            found = true;
+            for (int j = -half; j <= half && found; j++)
+            for (int i = -half; i <= half && found; i++) found = map.Walkable(new Vector2I(x + i, y + j));
+            if (found) center = new Vector2I(x, y);
+        }
+        Check(found, "no open vehicle yard");
+        Vector2 At(float x, float y) => CellCenter(center) + new Vector2(x, y) * T;
+
+        // Ambulans ve Jeep verilen konumlarda, ikisinde de birer sürücü
+        (Battle B, Vehicle Van, Vehicle Jeep) Yard(Vector2 van, Vector2 jeep)
+        {
+            var b = new Battle(map, center + new Vector2I(0, 8), center, w.Seed);
+            var j = b.AddJeep(center + new Vector2I(4, 0));
+            Check(b.Embark(b.Soldiers[0], b.Heal) && b.Embark(b.Soldiers[0], j), "yard crew");
+            b.Heal.Position = b.Heal.PreviousPosition = van;
+            j.Position = j.PreviousPosition = jeep;
+            return (b, b.Heal, j);
+        }
+        void Drive(Battle b, Vehicle v, Vector2 to) => b.Queue(BattleOrder.DriveVehicles(new[] { v.Index }, to));
+        float Run(Battle b, int steps)
+        {
+            float min = float.MaxValue;
+            for (int t = 0; t < steps; t++)
+            {
+                b.Step();
+                min = Mathf.Min(min, b.Vehicles[0].Position.DistanceTo(b.Vehicles[1].Position));
+                foreach (var v in b.Vehicles) Check(map.Walkable(v.Position), "vehicle pushed into obstacle");
+            }
+            return min;
+        }
+
+        float closest = float.MaxValue;
+        foreach (bool jeepMoves in new[] { true, false })
+        {
+            string name = jeepMoves ? "jeep into ambulance" : "ambulance into jeep";
+            foreach (Vector2 from in new[] { At(-6, 0), At(6, 0), At(0, -6), At(0, 6), At(-5, -5) })
+            {
+                // Hedef diğer aracın tam içi: temasta durur
+                Vector2 mid = At(0, 0);
+                var (b, van, jeep) = jeepMoves ? Yard(mid, from) : Yard(from, mid);
+                var (mover, parked) = jeepMoves ? (jeep, van) : (van, jeep);
+                float limit = Battle.MinVehicleDistance(mover, parked);
+                Drive(b, mover, mid);
+                float min = Run(b, 420);
+                closest = Mathf.Min(closest, min);
+                Check(min >= limit && min < limit + 1f, $"{name} from {from} min={min}");
+                Check(parked.Position == mid, name + " moved the parked vehicle");
+                Check(mover.CurrentSpeed == 0f && mover.Waypoints.Count == 0, name + " did not stop");
+                Vector2 rest = mover.Position;
+                float facing = mover.Facing;
+                Run(b, 60);
+                Check(mover.Position == rest && mover.Facing == facing, name + " jitters");
+
+                // Temastan sonra tam arkadaki noktaya dolaşarak varır; iki koşu birebir aynı
+                List<Vector2> Detour(bool touching)
+                {
+                    var (g, gv, gj) = jeepMoves ? Yard(mid, touching ? rest : from) : Yard(touching ? rest : from, mid);
+                    var (m, p) = jeepMoves ? (gj, gv) : (gv, gj);
+                    Vector2 goal = mid + (mid - from);
+                    var trace = new List<Vector2>();
+                    Drive(g, m, goal);
+                    int stalled = 0;
+                    for (int t = 0; t < 480 && m.Position.DistanceTo(goal) >= 1f; t++)
+                    {
+                        Vector2 last = m.Position;
+                        float near = Run(g, 1);
+                        closest = Mathf.Min(closest, near);
+                        Check(near >= limit, $"{name} detour min={near}");
+                        if (t > 0 && m.Position.DistanceTo(last) < 0.05f) stalled++;
+                        trace.Add(m.Position);
+                    }
+                    Check(m.Position.DistanceTo(goal) < 1f && stalled == 0 && p.Position == mid, $"{name} detour from {(from - mid) / T} touching={touching} at={(m.Position - mid) / T} stalled={stalled}");
+                    return trace;
+                }
+                foreach (bool touching in new[] { false, true })
+                    Check(Detour(touching).SequenceEqual(Detour(touching)), name + " detour replay");
+            }
+
+            // Kenardan sürten araç kayarak geçer ve hedefe varır
+            {
+                var (b, van, jeep) = jeepMoves ? Yard(At(0, 0.5f), At(-6, 0)) : Yard(At(-6, 0), At(0, 0.5f));
+                var mover = jeepMoves ? jeep : van;
+                Drive(b, mover, At(6, 0));
+                float min = Run(b, 480);
+                Check(min >= Battle.MinVehicleDistance(van, jeep) && mover.Position.DistanceTo(At(6, 0)) < 1f, $"{name} slide min={min} at={mover.Position}");
+            }
+        }
+
+        // Karşılıklı gelen araçlar (düz, çapraz, dikey): ikisi de hedefine varır
+        foreach (Vector2 dir in new[] { new Vector2(6, 0), new Vector2(0, 6), new Vector2(5, 5), new Vector2(-6, 0), new Vector2(6, 1) })
+        {
+            Vector2 p = At(-dir.X, -dir.Y), q = At(dir.X, dir.Y);
+            var (b, van, jeep) = Yard(p, q);
+            Drive(b, van, q);
+            Drive(b, jeep, p);
+            float min = Run(b, 900);
+            Check(min >= Battle.MinVehicleDistance(van, jeep) && van.Position.DistanceTo(q) < 1f && jeep.Position.DistanceTo(p) < 1f,
+                $"head-on {dir} min={min} van={(van.Position - At(0, 0)) / T} jeep={(jeep.Position - At(0, 0)) / T}");
+        }
+
+        // Yola sonradan park eden araç: rota hareket halindeyken yenilenir
+        {
+            var (b, van, jeep) = Yard(At(-6, 0), At(0, 4));
+            Drive(b, van, At(6, 0));
+            Run(b, 10);
+            jeep.Position = jeep.PreviousPosition = At(0, 0);
+            float min = Run(b, 480);
+            Check(min >= Battle.MinVehicleDistance(van, jeep) && van.Position.DistanceTo(At(6, 0)) < 1f, $"late obstacle min={min}");
+        }
+
+        // Tek geçidi araçla kapalı avlu: durur, rotası biter; geçit açılınca çıkar
+        {
+            var walls = new List<int>();
+            for (int k = -4; k <= 4; k++)
+                foreach (var c in new[] { new Vector2I(k, -4), new Vector2I(k, 4), new Vector2I(-4, k), new Vector2I(4, k) })
+                    if (c != new Vector2I(4, 0)) walls.Add(w.Index(center.X + c.X, center.Y + c.Y));
+            walls = walls.Distinct().Where(k => !w.Blocked[k]).ToList();
+            foreach (int k in walls) w.Blocked[k] = true;
+            try
+            {
+                var (b, van, jeep) = Yard(At(4, 0), At(-2, 0));
+                Drive(b, jeep, At(7, 0));
+                float min = Run(b, 480);
+                Check(min >= Battle.MinVehicleDistance(van, jeep) && jeep.Waypoints.Count == 0 && jeep.CurrentSpeed == 0f && jeep.Position.X < van.Position.X, "sealed gate");
+                Drive(b, van, At(7, 3));
+                Run(b, 240);
+                Drive(b, jeep, At(7, 0));
+                Check(Run(b, 360) >= Battle.MinVehicleDistance(van, jeep) && jeep.Position.DistanceTo(At(7, 0)) < 1f, "opened gate");
+            }
+            finally { foreach (int k in walls) w.Blocked[k] = false; }
+        }
+
+        // Dolaşma sürerken kaydedip yüklemek sonucu değiştirmez
+        {
+            var a = Battle.CreateOpenWorld(map, w.Seed);
+            Check(a.Embark(a.Soldiers[0], a.Heal) && a.Embark(a.Soldiers[0], a.Jeep!), "detour save crew");
+            a.Heal.Position = a.Heal.PreviousPosition = At(0, 0);
+            a.Jeep!.Position = a.Jeep.PreviousPosition = At(-3, 0);
+            Drive(a, a.Jeep, At(4, 0));
+            for (int t = 0; t < 50; t++) a.Step();
+            Check(a.Jeep.Moving, "detour save while moving");
+            var c = Battle.CreateOpenWorld(map, w.Seed);
+            c.Restore(Battle.ParseSave(a.SaveJson()));
+            for (int t = 0; t < 240; t++) { a.Step(); c.Step(); }
+            Check(a.Jeep.Position.DistanceTo(At(4, 0)) < 1f && a.SaveJson() == c.SaveJson(), "detour save continuation");
+        }
+
+        // Önceden üst üste binmiş araçlar (eski kayıt) sıçramadan ayrılır
+        {
+            var (b, van, jeep) = Yard(At(0, 0), At(0.2f, 0));
+            for (int t = 0; t < 120; t++)
+            {
+                Vector2 v0 = van.Position, j0 = jeep.Position;
+                b.Step();
+                Check(van.Position.DistanceTo(v0) < 5f && jeep.Position.DistanceTo(j0) < 5f, "overlap snap");
+            }
+            Check(van.Position.DistanceTo(jeep.Position) >= Battle.MinVehicleDistance(van, jeep), "old overlap not separated");
+        }
+
+        // Rastgele çapraz emirler: hiç çakışma yok ve iki koşu bit düzeyinde aynı
+        List<Vector2> Soak()
+        {
+            var (b, van, jeep) = Yard(At(-3, 0), At(3, 0));
+            var rng = new Random(7);
+            var trace = new List<Vector2>();
+            for (int k = 0; k < 120; k++)
+            {
+                foreach (var v in b.Vehicles) Drive(b, v, At(rng.Next(-5, 6), rng.Next(-5, 6)));
+                Check(Run(b, 45) >= Battle.MinVehicleDistance(van, jeep), "soak overlap");
+                trace.Add(van.Position);
+                trace.Add(jeep.Position);
+            }
+            return trace;
+        }
+        Check(Soak().SequenceEqual(Soak()), "collision replay");
+
+        // Başlangıç ve ışınlama: haritanın her yanında araçlar ayrık ve yürünebilir karoda
+        var world = Battle.CreateOpenWorld(map, w.Seed);
+        bool Apart() => world.Heal.Position.DistanceTo(world.Jeep!.Position) >= Battle.MinVehicleDistance(world.Heal, world.Jeep)
+                        && map.Walkable(world.Heal.Position) && map.Walkable(world.Jeep.Position);
+        Check(Apart(), "start overlap");
+        int teleports = 0;
+        for (int y = 4; y < w.Size; y += 23)
+        for (int x = 4; x < w.Size; x += 23)
+        {
+            Vector2I target = map.WalkableCellOf(CellCenter(new Vector2I(x, y)));
+            if (world.TeleportTo(target)) teleports++;
+            Check(Apart(), $"teleport overlap {target}");
+            Vector2I heal = map.WalkableCellOf(CellCenter(target + new Vector2I(2, 0)));
+            if (heal != target && map.FindPath(heal, target).Count > 6)
+                Check(CellCenter(Battle.JeepCell(map, target, heal)).DistanceTo(CellCenter(heal)) >= HealStation.BodyRadius + Jeep.BodyRadius, "jeep start overlap");
+        }
+        // Jeep'in eski yerine ışınlanan ambulans da onun üstüne binmez
+        Vector2I old = WorldToCell(world.Jeep!.Position);
+        foreach (var o in new[] { Vector2I.Left * 2, Vector2I.Up * 2, Vector2I.Zero })
+            if (map.Walkable(old + o)) { world.TeleportTo(old + o); Check(Apart(), "teleport onto jeep"); }
+        Check(teleports > 100, "teleport count");
+        GD.Print($"PASS vehicle collision: closest={closest:F2} limit={HealStation.BodyRadius + Jeep.BodyRadius}, head-on, slide, separation, replay, {teleports} teleports");
+    }
+
+    // Araçlar ateş ve görüş hattını bina gibi keser; yandaki birimler ve bomba etkilenmez
+    private static void VehicleCover(County w)
+    {
+        var map = new WorldMap(w);
+        const int half = 7;
+        Vector2I center = default;
+        bool found = false;
+        for (int y = half; y < w.Size - half && !found; y += 3)
+        for (int x = half; x < w.Size - half && !found; x += 3)
+        {
+            found = true;
+            for (int j = -half; j <= half && found; j++)
+            for (int i = -half; i <= half && found; i++) found = map.Walkable(new Vector2I(x + i, y + j));
+            if (found) center = new Vector2I(x, y);
+        }
+        Check(found, "no open cover yard");
+        Vector2 At(float x, float y) => CellCenter(center) + new Vector2(x, y) * T;
+
+        // Bir araç ortada, diğeri uzakta; yalnızca seçilen asker ateş eder
+        (Battle B, Vehicle Cover, Soldier Shooter) Field(bool jeepCover, float facing, int shooter)
+        {
+            var b = new Battle(map, center, center, w.Seed);
+            b.AddJeep(center);
+            var cover = b.Vehicles[jeepCover ? 1 : 0];
+            var other = b.Vehicles[jeepCover ? 0 : 1];
+            cover.Position = cover.PreviousPosition = At(0, 0);
+            cover.Facing = facing;
+            other.Position = other.PreviousPosition = At(-6, 6);
+            foreach (var s in b.Soldiers)
+            {
+                s.Position = s.PreviousPosition = At(-6 + s.Id, -6);
+                s.Stance = FireStance.HoldFire;
+            }
+            var me = b.Soldiers.First(s => s.Id == shooter);
+            me.Stance = FireStance.FireAtWill;
+            me.Position = me.PreviousPosition = At(-1.5f, 0);
+            return (b, cover, me);
+        }
+        Zombie Add(Battle b, Vector2 p, int id)
+        {
+            var z = new Zombie(p, ZombieKind.Tank, ZombiePopulation.Stats(ZombieKind.Tank), 0) { PopulationId = id, Home = p, Goal = p, MindTimer = 99f };
+            b.Zombies.Add(z);
+            return z;
+        }
+        // Birimler yerinde tutulur: yalnızca hat sınanır
+        int Shots(Battle b, Soldier s, Vector2 at, (Zombie Z, Vector2 P)[] pinned, int steps = 200)
+        {
+            int shots = 0;
+            for (int t = 0; t < steps; t++)
+            {
+                s.Position = s.PreviousPosition = at;
+                foreach (var (z, p) in pinned) { z.Position = z.PreviousPosition = p; z.Waypoints.Clear(); z.Knockback = Vector2.Zero; }
+                b.Step();
+                shots += b.Events.Count(e => e.Kind == BattleEventKind.Shot);
+            }
+            return shots;
+        }
+
+        foreach (bool jeepCover in new[] { false, true })
+        foreach (float facing in new[] { 0f, Mathf.Pi / 2f, 0.7f })
+        foreach (int id in new[] { 0, 2, 3 })   // piyade, pompalı, keskin nişancı
+        {
+            string name = $"{(jeepCover ? "jeep" : "ambulance")} facing={facing:F1} soldier={id}";
+            var (b, cover, me) = Field(jeepCover, facing, id);
+            var z = Add(b, At(1, 0), 1);
+            float hp = z.Hp;
+            var pin = new[] { (z, At(1, 0)) };
+            Check(Shots(b, me, At(-1, 0), pin) == 0 && z.Hp == hp, name + " shot through vehicle");
+            // Açı değişince vurur
+            Check(Shots(b, me, At(1, -1.8f), pin, 120) > 0 && z.Hp < hp, name + " cannot shoot after flanking");
+            // Araç çekilince de vurur
+            var (b2, cover2, me2) = Field(jeepCover, facing, id);
+            var z2 = Add(b2, At(1, 0), 1);
+            cover2.Position = cover2.PreviousPosition = At(0, 6);
+            Check(Shots(b2, me2, At(-1, 0), new[] { (z2, At(1, 0)) }, 120) > 0 && z2.Hp < hp, name + " cannot shoot after vehicle left");
+        }
+
+        // Pompalının açık hedefe attığı saçma, araç arkasındaki ikinci zombiye geçmez
+        float Stray(bool vehicle)
+        {
+            // Açık hedef 18° yanda: saçmanın iç kenarı (~3°) arkadaki zombiye gider, araç yalnızca onu örter
+            Vector2 from = At(-1.2f, 0), seen = from + Vector2.Right.Rotated(Mathf.DegToRad(18f)) * 110f, behind = At(1, 0);
+            var (b, cover, me) = Field(false, 0f, 2);
+            if (!vehicle) cover.Position = cover.PreviousPosition = At(0, 6);
+            var open = Add(b, seen, 1);
+            var hidden = Add(b, behind, 2);
+            float hp = hidden.Hp;
+            int shots = 0;
+            for (int k = 0; k < 10; k++)
+            {
+                open.Hp = 1e5f;
+                shots += Shots(b, me, from, new[] { (open, seen), (hidden, behind) }, 60);
+            }
+            Check(shots >= 5, "pellet setup");
+            return hp - hidden.Hp;
+        }
+        Check(Stray(true) == 0f, "pellet passed through vehicle");
+        Check(Stray(false) > 0f, "pellet control never hits");
+
+        // Görüş: araç keser, çekilince veya yana çıkınca görülür; aracın kendisi görünür
+        foreach (bool jeepCover in new[] { false, true })
+        {
+            var (b, cover, me) = Field(jeepCover, 0.3f, 0);
+            me.Stance = FireStance.HoldFire;
+            var z = Add(b, At(-3, 0), 1);
+            z.Facing = 0f;
+            Check(!b.Sees(z, At(3, 0)) && !b.Sees(z, At(1, 0)) && b.Sees(z, At(3, 3)) && b.Sees(z, cover.Position), "vehicle sight");
+            Check(!b.Sees(z, At(3, 0), lit: true), "light seen through vehicle");
+            for (int t = 0; t < 3 * Battle.SenseInterval; t++)
+            {
+                z.Position = At(-3, 0);
+                z.Facing = 0f;
+                me.Position = At(3, 0);
+                b.Step();
+                Check(z.Mind != ZombieMind.Chase, "hidden soldier chased");
+            }
+            cover.Position = cover.PreviousPosition = At(0, 6);
+            Check(b.Sees(z, At(3, 0)), "sight after vehicle left");
+            z.Position = At(-3, 0);
+            z.Facing = 0f;
+            for (int t = 0; t < 2 * Battle.SenseInterval; t++) b.Step();
+            Check(z.Mind == ZombieMind.Chase, "exposed soldier not chased");
+        }
+
+        // Kenar: gövdeye yaslanan asker dışarı doğru engellenmez, gövdenin öte yanına bakamaz
+        foreach (bool jeepCover in new[] { false, true })
+        {
+            var (b, cover, me) = Field(jeepCover, 0.4f, 0);
+            for (int k = 0; k < 32; k++)
+            {
+                Vector2 n = Vector2.Right.Rotated(k * Mathf.Tau / 32f);
+                Vector2 near = cover.Position + n * cover.Body;
+                Check(!b.VehicleBlocks(near, near + n * 4 * T) && !b.VehicleBlocks(near + n * 4 * T, near), "adjacent soldier blocked outward");
+                Check(b.VehicleBlocks(near, cover.Position - n * 2 * T), "adjacent soldier sees through");
+            }
+            // İnen asker hemen dışarıdaki zombiye ateş edebilir
+            Check(b.Embark(me, cover), "cover crew");
+            var z = Add(b, At(3, 0), 3);
+            b.Queue(BattleOrder.Board(Array.Empty<int>(), new[] { cover.Index }));
+            b.Step();
+            Vector2 outside = me.Position;
+            Check(me.Riding == null && Shots(b, me, outside, new[] { (z, outside + (outside - cover.Position).Normalized() * 2 * T) }, 90) > 0, "unloaded soldier cannot fire");
+        }
+
+        // Bomba üstten geçer
+        {
+            var (b, cover, me) = Field(false, Mathf.Pi / 2f, 0);
+            var z = Add(b, At(1.5f, 0), 1);
+            float hp = z.Hp;
+            b.Queue(new(OrderKind.Grenade, At(1.5f, 0)));
+            Shots(b, me, At(-1.5f, 0), new[] { (z, At(1.5f, 0)) }, 60);
+            Check(z.Hp < hp, "grenade blocked by vehicle");
+        }
+
+        // Arena: araç hattı kesmez
+        var arena = new Battle(new WorldMap(), new(11, 12), new(12, 14), 42);
+        Check(!arena.VehicleBlocks(arena.Heal.Position + new Vector2(-2 * T, 0), arena.Heal.Position + new Vector2(2 * T, 0)), "arena vehicle cover");
+        GD.Print("PASS vehicle cover: fire line, pellets, flanking, sight, adjacent and unloading soldiers, grenade, arena");
+    }
+
     private static void SaveLoad(County w)
     {
         var map = new WorldMap(w);

@@ -90,6 +90,7 @@ public sealed class SaveVehicle
     public float[]? Path;
     public float[]? LastDriveTarget;
     public double LastDriveTime;
+    public int BlockedTicks;                    // eski kayıtlarda yok: 0
 }
 
 public sealed class SaveGrenade
@@ -214,7 +215,9 @@ public sealed partial class Battle
                 if (strict && !(map.Walkable(c + Vector2I.Right) && map.Walkable(c + Vector2I.Left) && map.Walkable(c + Vector2I.Up) && map.Walkable(c + Vector2I.Down))) continue;
                 return c;
             }
-        return map.WalkableCellOf(CellCenter(heal) + new Vector2(0, 2 * T));
+        const float min = HealStation.BodyRadius + Jeep.BodyRadius;
+        return FreeCellNear(map, map.WalkableCellOf(CellCenter(heal)), c => c != start && CellCenter(c).DistanceTo(CellCenter(heal)) >= min)
+               ?? throw new InvalidOperationException("Jeep için ambulanstan ayrı yer yok.");
     }
 
     /// <summary>Kayıt yalnızca açık dünyada (kalıcı nüfus ve ikmal bağlıyken) desteklenir.</summary>
@@ -270,6 +273,7 @@ public sealed partial class Battle
                 Path = SaveData.Path(v.Waypoints),
                 LastDriveTarget = SaveData.V(v.LastDriveTarget),
                 LastDriveTime = v.LastDriveTime,
+                BlockedTicks = v.BlockedTicks,
             });
         data.Vehicles = vehicles.ToArray();
 
@@ -356,6 +360,7 @@ public sealed partial class Battle
             SaveData.Path(d.Path, v.Waypoints);
             v.LastDriveTarget = SaveData.V(d.LastDriveTarget);
             v.LastDriveTime = d.LastDriveTime;
+            v.BlockedTicks = d.BlockedTicks;
         }
         foreach (var d in data.Soldiers)
         {

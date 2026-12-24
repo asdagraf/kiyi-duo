@@ -4,6 +4,22 @@ using System.Collections.Generic;
 
 namespace AshesOfOrder;
 
+/// <summary>Rota hesabında geçici daire engel (ör. duran araç).</summary>
+public readonly record struct PathObstacle(Vector2 Center, float Radius)
+{
+    public bool Contains(Vector2 p) => p.DistanceTo(Center) < Radius;
+
+    /// <summary>Doğru parçası daireye giriyor mu. İçeride başlayan parça yalnızca dışarı doğruysa serbesttir.</summary>
+    public bool Crosses(Vector2 a, Vector2 b)
+    {
+        Vector2 d = b - a, rel = a - Center;
+        if (rel.Length() < Radius) return d.Dot(rel) < 0f;
+        float len = d.LengthSquared();
+        float t = len > 0f ? Mathf.Clamp(-rel.Dot(d) / len, 0f, 1f) : 0f;
+        return (rel + d * t).Length() < Radius;
+    }
+}
+
 /// <summary>Weighted A* on implicit neighbours. Reuse buffers, reset only visited cells.</summary>
 internal sealed class CountyPaths(County world)
 {
@@ -11,7 +27,8 @@ internal sealed class CountyPaths(County world)
     private readonly int[] previous = new int[world.Tiles.Length];
     private readonly List<int> touched = new();
     private readonly PriorityQueue<int, int> open = new();
-    public List<Vector2I> Find(Vector2I start, Vector2I end)
+    /// <param name="avoid">Geçici daire engeller (dünya birimi): hiçbir adım bu dairelere girmez.</param>
+    public List<Vector2I> Find(Vector2I start, Vector2I end, IReadOnlyList<PathObstacle>? avoid = null)
     {
         int n = world.Size;
         var path = new List<Vector2I>();
@@ -43,6 +60,7 @@ internal sealed class CountyPaths(County world)
                     if (costs[j] < 0 || world.Blocked[j]) continue;
                     bool diagonal = dx != 0 && dy != 0;
                     if (diagonal && (world.Blocked[i + dx] || world.Blocked[i + dy * n])) continue;
+                    if (avoid != null && Crosses(avoid, new Vector2I(x, y), new Vector2I(a, b))) continue;
                     int step = world.Tiles[j] switch
                     {
                         Land.Bridge or Land.Road or Land.Gravel => 10,
@@ -60,5 +78,12 @@ internal sealed class CountyPaths(County world)
                 }
         }
         return path;
+    }
+
+    private static bool Crosses(IReadOnlyList<PathObstacle> avoid, Vector2I from, Vector2I to)
+    {
+        Vector2 a = IsoMath.CellCenter(from), b = IsoMath.CellCenter(to);
+        foreach (var o in avoid) if (o.Crosses(a, b)) return true;
+        return false;
     }
 }

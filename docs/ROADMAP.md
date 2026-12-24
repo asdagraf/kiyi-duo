@@ -26,6 +26,7 @@ Yedi yol sınıfı, kavşak işaretleri, kapı bağlantıları, 37 yapı tipi, y
 | v0.14 · RTS Selection & Command System | Bireysel asker ve manga seçimi, kontrolü ve emirler. |
 | v0.15 · Loot & Resupply (öneri) | Tohumlu kalıcı ikmal noktaları, toplama ve sınırlı cephane / bomba ekonomisi. |
 | v0.16 · Day-Night Cycle (öneri) | Deterministik oyun saati, karanlık, fener / far ve gece zombi algısı. |
+| v0.17 · Save & Load (öneri) | Tohum + delta hızlı kayıt / yükleme, birebir deterministik devam. |
 
 ## Uzun vadeli tasarım denemeleri
 

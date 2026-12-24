@@ -25,7 +25,7 @@ public sealed class HealStation : Vehicle
     public const int MovingCrewToHeal = 3;         // hareket halindeyken en az kişi
 
     public Vector2 Center => Position;
-    public float Stock { get; private set; } = StartStock;
+    public float Stock { get; internal set; } = StartStock;
     /// <summary>Bu karede en az bir dışarıdaki asker iyileştiyse true (çizim için).</summary>
     public bool Active { get; private set; }
     /// <summary>Bu karede içerideki bir asker iyileştiyse true; <see cref="Patient"/> o askerdir.</summary>

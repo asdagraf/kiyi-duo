@@ -16,6 +16,13 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
 
+## v0.17 ile kayıt ve yükleme (`feat/v0.17-save-load`)
+
+- **F5 hızlı kayıt, F9 hızlı yükleme** (yalnızca Redwood County). Kayıt `user://saves/quicksave.json` dosyasına önce geçici dosya yazılıp yerine taşınarak atomik yazılır; zaman panelinde `Kaydedildi`, `Yüklendi` ya da `Kayıt yok` görünür. Yükleme sahneyi kayıttaki tohumla yeniden kurar ve durumu uygular.
+- **Kompakt delta:** Harita, nüfus ve ikmal tohumdan yeniden üretilir. Dosyada `schemaVersion`, tohum, adım, gün ve saat, öldürülen sayısı; askerlerin konumu, canı, mermisi, ateş kuralı, feneri, yolu ve araç / koltuğu; araçların konumu, yönü, hızı, farı, rotası ve ambulans stoğu; el bombası stoğu ve beklemesi, uçuştaki bombalar; ölü zombi kimlikleri, en az bir kez uyanmış zombilerin kaydı ve aktif / seyrek gövdeleri; toplanan ikmal kimlikleri; bekleyen emirler ve iki rastgele akışın çekilen örnek sayısı bulunur. Hiç uyanmamış zombiler yazılmaz. Başlangıç kaydı ~3 KB, çatışmadan sonra ~7 KB.
+- **Deterministik:** Yüklenen oyun, kesintisiz devam eden koşuyla aynı adımları üretir (testte 1200 adım boyunca kayıt metni birebir aynı).
+- **Kısayol değişikliği:** 4. kontrol grubu artık F6 ile çağrılır; arenada F5 de 4. grubu çağırmaya devam eder, F9 bir şey yapmaz.
+
 ## v0.16 ile gece-gündüz döngüsü (`feat/v0.16-day-night-cycle`)
 
 - **Oyun saati:** Redwood County 07:00’de başlar. Bir gün 1× hızda 12 gerçek dakika sürer (GAME_DESIGN zaman modeli önerisi); saat yalnızca simülasyon adımından hesaplanır, hız çarpanı ve kare hızından bağımsızdır. Evreler: Şafak 05–07, Gündüz 07–18, Alacakaranlık 18–20, Gece 20–05. Zaman panelinde `Gün 1 · 07:30 · Gündüz`.
@@ -38,7 +45,7 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 - **Sınırlı mermi (açık dünya):** Piyade 90, pompalı 32, keskin nişancı 24 mermiyle başlar. Her atış 1 mermi (pompalının 5 saçması tek atış). Mermisi biten asker ateş etmez ve ses çıkarmaz; yanında kırmızı boş şarjör ve 0 görünür. Seçili askerlerin kalan mermisi hem HUD’da hem askerin yanında okunur. Açık dünyada ikmal yok. Arenada mermi sınırsız.
 - **Dur (S):** Seçili askerler yolunu ve biniş yürüyüşünü, seçili araçlar rotasını bırakır.
 - **Saldırarak ilerle (A + sol / sağ tık):** Seçili askerler hedefe yürür; Serbest Ateş’te ve mermisi varken ateş edebileceği bir zombi görünce durup çatışır, hedef kalmayınca yürüyüşe devam eder. Seçili araçlar aynı hedefe sürülür. Esc bekleyen A’yı iptal eder.
-- **Hızlı seçim:** Askere çift tık dışarıdaki tüm mangayı seçer. Alt + 1–4 seçimi kontrol grubuna yazar, F2–F5 grubu çağırır. Araca binmiş grup üyesinin yerine aracı seçilir.
+- **Hızlı seçim:** Askere çift tık dışarıdaki tüm mangayı seçer. Alt + 1–4 seçimi kontrol grubuna yazar, F2–F4 ve F6 grubu çağırır (arenada F5 de 4. grup). Araca binmiş grup üyesinin yerine aracı seçilir.
 - **Tuş çakışması:** Seçim varken A ve S emir tuşudur ve kamerayı kaydırmaz; kamera ok tuşları, orta tık ve Ctrl + sol sürüklemeyle kayar. Seçim yokken WASD eskisi gibi çalışır.
 
 ## Jeep ve ambulans mekanikleri (`feat/jeep-and-ambulance-mechanics`)
@@ -109,7 +116,8 @@ Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapıl
 | S | Seçili askerleri ve araçları durdur |
 | A + sol / sağ tık | Saldırarak ilerle (Esc iptal) |
 | Askere çift sol tık | Dışarıdaki tüm mangayı seç |
-| Alt + 1–4 / F2–F5 | Kontrol grubunu ata / çağır |
+| Alt + 1–4 / F2–F4, F6 | Kontrol grubunu ata / çağır (arenada F5 de 4. grup) |
+| F5 / F9 | Açık dünyada hızlı kayıt / hızlı yükleme |
 | E | Açık dünya: seçili askerler en yakın boş koltuğa biner, seçili araç boşalır. Arena: ambulansa bin / in |
 | Q | İmlecin olduğu yere el bombası at (açık dünyada stoktan) |
 | L | Seçili askerlerin fenerini / aracın farını aç veya kapat |

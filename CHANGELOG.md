@@ -1,5 +1,14 @@
 # Sürüm geçmişi
 
+## v0.17 · Save & Load (`feat/v0.17-save-load`, yayımlanmadı)
+
+- Açık dünyada F5 hızlı kayıt ve F9 hızlı yükleme; `user://saves/quicksave.json`, geçici dosya + taşıma ile atomik, `schemaVersion` 1.
+- Tohum + delta biçimi: askerler, araçlar, stoklar, ölü ve uyanmış zombiler, toplanan ikmal, bekleyen emirler, rastgele akış konumu.
+- `SimRandom`: `System.Random` ile aynı değerler, çekilen örnek sayısıyla geri yüklenebilir akış (Battle ve nüfus).
+- `Battle.CreateOpenWorld` ortak açık dünya kurulumu (Main ve testler).
+- 4. kontrol grubu F6’ya taşındı (arenada F5 de çalışır).
+- Testler: kayıt başlığı, ölü listesi, ikmal deltası, atomik yazma, gidiş-dönüş eşitliği, asker / araç / stok alanları, ölü zombi ve ikmalin geri gelmemesi, 1200 adım birebir devam, sürüm ve hatalı yükleme reddi, arena kaydetmez, gerçek tuşlarla F9 / F5 / F9.
+
 ## v0.16 · Day-Night Cycle (`feat/v0.16-day-night-cycle`, yayımlanmadı)
 
 - Açık dünyada adımdan türeyen deterministik oyun saati: 07:00 başlangıç, 1× hızda 12 dakikalık gün, Şafak / Gündüz / Alacakaranlık / Gece evreleri, panelde gün ve saat.

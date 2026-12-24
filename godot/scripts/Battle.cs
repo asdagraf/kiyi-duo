@@ -138,7 +138,7 @@ public sealed partial class Battle
     public const float BoardInstantDistance = 3f * T;   // bu mesafedeki asker anında biner
     private const float BoardReach = 1.2f * T;           // yürüyen asker bu mesafede biner
 
-    private readonly Random _rng;
+    private readonly SimRandom _rng;
     private Vector2 _destPoint;
     private bool _dragging;
     private bool _formationSet = true;
@@ -151,7 +151,7 @@ public sealed partial class Battle
     {
         Map = map;
         Seed = seed;
-        _rng = new Random(seed);
+        _rng = new SimRandom(seed);
         Heal = new HealStation(CellCenter(healCell));
         Vehicles.Add(Heal);
         Vector2 c = CellCenter(startCell);

@@ -38,7 +38,7 @@ public sealed class ZombiePopulation
 
     private readonly WorldMap _map;
     private readonly County _county;
-    private readonly Random _rng;
+    private readonly SimRandom _rng;
     private readonly int _cols;
     private readonly List<int>[] _buckets;
     private Vector2[] _pos = Array.Empty<Vector2>();
@@ -52,6 +52,8 @@ public sealed class ZombiePopulation
     private ZombieKind[] _kind = Array.Empty<ZombieKind>();
     private ZombieTier[] _tier = Array.Empty<ZombieTier>();
     private Zombie?[] _body = Array.Empty<Zombie?>();
+    /// <summary>En az bir kez uyanan (veya ölen) zombi: kayıt yalnızca bunları yazar, diğerleri tohumdan aynen gelir.</summary>
+    private bool[] _touched = Array.Empty<bool>();
     private readonly List<int> _scratch = new();
     private readonly List<Vector2> _anchors = new();
 
@@ -66,7 +68,7 @@ public sealed class ZombiePopulation
     {
         _map = map;
         _county = map.County ?? throw new ArgumentException("Kalıcı nüfus açık dünya ister.");
-        _rng = new Random(unchecked(seed * 7919 + 0x5EED));
+        _rng = new SimRandom(unchecked(seed * 7919 + 0x5EED));
         _cols = (_county.Size + BucketCells - 1) / BucketCells;
         _buckets = new List<int>[_cols * _cols];
         for (int i = 0; i < _buckets.Length; i++) _buckets[i] = new List<int>();
@@ -174,6 +176,7 @@ public sealed class ZombiePopulation
         _kind = new ZombieKind[count];
         _tier = new ZombieTier[count];
         _body = new Zombie?[count];
+        _touched = new bool[count];
     }
 
     private static readonly WaveDirector BaseStats = new();
@@ -336,6 +339,7 @@ public sealed class ZombiePopulation
             };
             _body[id] = z;
             _tier[id] = ZombieTier.Roaming;
+            _touched[id] = true;
             InsertRoaming(z);
         }
 
@@ -402,6 +406,96 @@ public sealed class ZombiePopulation
         return Mathf.Sqrt(best);
     }
 
+    // ---------- Kayıt (v0.17) ----------
+
+    public long RandomDraws => _rng.Draws;
+    public int TouchedCount { get { int n = 0; foreach (bool t in _touched) n += t ? 1 : 0; return n; } }
+
+    /// <summary>
+    /// Nüfus deltası: ölü kimlikleri, dokunulmuş yaşayanların kaydı (id, x, y, can, yön, yürüyor), gövdeli zombiler
+    /// (seyrek ve aktif) ve aktif listenin sırası. Hiç uyanmamış zombiler yazılmaz.
+    /// </summary>
+    internal SaveZombies Export(Battle battle)
+    {
+        var data = new SaveZombies { ActiveCount = ActiveCount, Draws = _rng.Draws };
+        var dead = new List<int>();
+        var records = new List<float>();
+        var bodies = new List<SaveZombieBody>();
+        for (int id = 0; id < Count; id++)
+        {
+            if (!_touched[id]) continue;
+            if (_tier[id] == ZombieTier.Dead) { dead.Add(id); continue; }
+            records.AddRange(new[] { id, _pos[id].X, _pos[id].Y, _hp[id], _heading[id], _walking[id] ? 1f : 0f });
+        }
+        foreach (Zombie z in Roaming) bodies.Add(SaveZombieBody.From(z, battle));
+        var active = new List<int>();
+        foreach (Zombie z in battle.Zombies)
+        {
+            if (z.PopulationId < 0) continue;
+            active.Add(z.PopulationId);
+            bodies.Add(SaveZombieBody.From(z, battle));
+        }
+        data.Dead = dead.ToArray();
+        data.Records = records.ToArray();
+        data.Bodies = bodies.ToArray();
+        data.Active = active.ToArray();
+        return data;
+    }
+
+    /// <summary>
+    /// Tohumdan yeni üretilmiş (henüz adım atmamış) nüfusa deltayı uygular. Önce ilk katman geçişinin uyandırdıkları
+    /// uykuya döner (değerleri üretimle aynıdır), sonra kayıtlar, ölüler ve gövdeler yazılır.
+    /// </summary>
+    internal void Import(Battle battle, SaveZombies data, Func<int, Soldier?> soldier)
+    {
+        foreach (Zombie z in Roaming) { _body[z.PopulationId] = null; _tier[z.PopulationId] = ZombieTier.Dormant; }
+        Roaming.Clear();
+        battle.Zombies.RemoveAll(z =>
+        {
+            if (z.PopulationId < 0) return false;
+            _body[z.PopulationId] = null;
+            _tier[z.PopulationId] = ZombieTier.Dormant;
+            return true;
+        });
+        Array.Clear(_touched);
+
+        float[] r = data.Records ?? Array.Empty<float>();
+        for (int k = 0; k + 5 < r.Length; k += 6)
+        {
+            int id = (int)r[k];
+            _pos[id] = new Vector2(r[k + 1], r[k + 2]);
+            _hp[id] = r[k + 3];
+            _heading[id] = r[k + 4];
+            _walking[id] = r[k + 5] != 0f;
+            _touched[id] = true;
+            Rebucket(id);
+        }
+        int alive = Count;
+        foreach (int id in data.Dead ?? Array.Empty<int>())
+        {
+            _buckets[_bucket[id]].Remove(id);
+            _tier[id] = ZombieTier.Dead;
+            _touched[id] = true;
+            _hp[id] = 0f;
+            alive--;
+        }
+        Alive = alive;
+
+        var active = new Dictionary<int, Zombie>();
+        var activeIds = new HashSet<int>(data.Active ?? Array.Empty<int>());
+        foreach (var b in data.Bodies ?? Array.Empty<SaveZombieBody>())
+        {
+            var z = new Zombie(SaveData.V(b.Pos), _kind[b.Id], Stats(_kind[b.Id]), _lean[b.Id]) { PopulationId = b.Id };
+            b.ApplyTo(z, soldier);
+            _body[b.Id] = z;
+            if (activeIds.Contains(b.Id)) { _tier[b.Id] = ZombieTier.Active; active[b.Id] = z; }
+            else { _tier[b.Id] = ZombieTier.Roaming; InsertRoaming(z); }
+        }
+        foreach (int id in data.Active ?? Array.Empty<int>()) battle.Zombies.Add(active[id]);
+        ActiveCount = data.ActiveCount;
+        _rng.Restore(data.Draws);
+    }
+
     /// <summary>Tam simülasyonda ölen zombi kalıcı olarak silinir.</summary>
     internal void Kill(Zombie z)
     {
@@ -409,6 +503,7 @@ public sealed class ZombiePopulation
         if (id < 0 || _tier[id] == ZombieTier.Dead) return;
         _buckets[_bucket[id]].Remove(id);
         _tier[id] = ZombieTier.Dead;
+        _touched[id] = true;
         _body[id] = null;
         _hp[id] = 0f;
         Alive--;

@@ -75,7 +75,8 @@ public sealed partial class Battle
     public readonly List<Grenade> Grenades = new();
     /// <summary>El bombası bekleme süresi; 0 ise hazır.</summary>
     public float GrenadeCooldownLeft { get; private set; }
-    public bool GrenadeReady => GrenadeCooldownLeft <= 0f && !SquadDown && Soldiers.Count > 0 && GrenadeStock != 0;
+    public bool GrenadeReady => GrenadeCooldownLeft <= 0f && !SquadDown && Soldiers.Count > 0 &&
+        (!_limitedGrenades || Soldiers.Exists(s => s.Items[ItemKind.Grenade] > 0));
     /// <summary>Overdrive (mühimmat sandığı) kalan süresi; 0 ise etkin değil.</summary>
     public float OverdriveLeft { get; private set; }
     public readonly WaveDirector Waves = new();
@@ -118,12 +119,6 @@ public sealed partial class Battle
     public LootCaches? Loot { get; private set; }
     public void AttachLoot(LootCaches loot) => Loot = loot;
 
-    public const int StartGrenades = 2;            // açık dünya başlangıç el bombası
-    public const int MaxGrenades = 6;
-    public const int GrenadesPerCache = 2;
-    /// <summary>Kalan el bombası; -1 sınırsız (arena, yalnız bekleme süresi).</summary>
-    public int GrenadeStock { get; private set; } = -1;
-    public void UseLimitedGrenades() => GrenadeStock = StartGrenades;
     /// <summary>Arenada aktif dalgada kalan zombi (doğmamış + haritadaki); açık dünyada yaşayan kalıcı nüfus.</summary>
     public int ZombiesRemaining => Population?.Alive ?? Waves.ToSpawn + Zombies.Count;
 
@@ -686,13 +681,15 @@ public sealed partial class Battle
         UpdateGrenades(dt);
         UpdateMines();
         RemoveDeadZombies();
-        Heal.UpdateHealing(dt, Soldiers);
+        if (OpenWorld) UpdateMedicine(dt); else Heal.UpdateHealing(dt, Soldiers);
         if (Map.County == null) Waves.AdvanceArena(dt, this);
         UpdateCrates(dt);
         UpdateLoot();
+        UpdateBags();
         if (OverdriveLeft > 0f) OverdriveLeft = Mathf.Max(0f, OverdriveLeft - dt);
         AgeTracers(dt);
 
+        DropGear();
         Soldiers.RemoveAll(s => !s.Alive);
         foreach (var v in Vehicles)
         {
@@ -1009,16 +1006,18 @@ public sealed partial class Battle
 
     // ---------- El bombası ----------
 
-    public Vector2? PreviewGrenade(Vector2 target) =>
-        ResolveThrow(ref target) == null ? null : target;
+    public Vector2? PreviewGrenade(Vector2 target, IReadOnlyCollection<int>? ids = null) =>
+        ResolveThrow(ref target, ids) == null ? null : target;
 
-    private Soldier? ResolveThrow(ref Vector2 target)
+    /// <summary>Atıcı: verilen askerlerden (null ise hepsi) bombası olan ve hedefe en yakın olanı. Hedef menzile çekilir.</summary>
+    private Soldier? ResolveThrow(ref Vector2 target, IReadOnlyCollection<int>? ids)
     {
         target = Map.ClampToMap(target);
         Soldier? thrower = null;
         float best = float.MaxValue;
         foreach (var s in Soldiers)
         {
+            if (ids != null && !Contains(ids, s.Id) || _limitedGrenades && s.Items[ItemKind.Grenade] == 0) continue;
             float d = s.Position.DistanceSquaredTo(target);
             if (s.Alive && d < best) { best = d; thrower = s; }
         }
@@ -1026,14 +1025,14 @@ public sealed partial class Battle
         return thrower;
     }
 
-    internal bool ThrowGrenade(Vector2 target)
+    internal bool ThrowGrenade(Vector2 target, IReadOnlyCollection<int>? ids = null)
     {
-        if (!GrenadeReady || ResolveThrow(ref target) is not Soldier thrower) return false;
+        if (!GrenadeReady || ResolveThrow(ref target, ids) is not Soldier thrower) return false;
         Vector2 delta = target - thrower.Position;
         if (delta.LengthSquared() > 0.01f) thrower.Facing = Mathf.Atan2(delta.Y, delta.X);
         Grenades.Add(new Grenade(thrower.Position, target));
         GrenadeCooldownLeft = GrenadeCooldown;
-        if (GrenadeStock > 0) GrenadeStock--;
+        if (_limitedGrenades) thrower.Items[ItemKind.Grenade]--;
         Events.Add(new BattleEvent(BattleEventKind.GrenadeThrown, thrower.Position, delta.Normalized(), 0f));
         return true;
     }
@@ -1138,9 +1137,9 @@ public sealed partial class Battle
 
     /// <summary>
     /// Kalıcı ikmal: dışarıdaki yaşayan asker (araçtakiler değil) 1,75 karoya gelince otomatik alır. Kimlik sırasıyla.
-    /// Mermi kutusu 3 karo içindeki askerleri sınıf kapasitesine doldurur; sağlık ambulans stoğuna 100 ekler;
-    /// bomba kutusu stoğa 2 ekler (en çok 6); yakıt bidonu ve tamir kiti 10 karodaki en muhtaç araca yarar;
-    /// tahkimat ve mayın kutusu ilgili stoğa 2 ekler (en çok 8). İşe yaramayacaksa (mermiler, bomba stoğu veya araçlar dolu) kutu yerinde kalır.
+    /// Mermi kutusu yalnızca toplayan askeri kendi sınırına kadar doldurur (<see cref="CollectAmmo"/>); sağlık ambulans stoğuna 100 ekler;
+    /// yakıt bidonu ve tamir kiti 10 karodaki en muhtaç araca yarar. Bomba, tahkimat, mayın ve ilk yardım kutusu yalnızca
+    /// toplayan askerin envanterine girer; sığmayan kısım kutuda kalır. İşe yaramayacak kutu yerinde kalır.
     /// </summary>
     private void UpdateLoot()
     {
@@ -1155,8 +1154,10 @@ public sealed partial class Battle
             if (!near) continue;
             int amount = ApplyLoot(c);
             if (amount <= 0) continue;
-            (taken ??= new()).Add(c);
             Events.Add(new BattleEvent(BattleEventKind.LootPicked, c.Position, new Vector2(amount, 0), (float)c.Kind));
+            if (ItemOf(c.Kind) != null) c.Amount -= amount;   // mermi kutusu kendi biriminden düşer
+            if (c.Amount > 0) continue;
+            (taken ??= new()).Add(c);
         }
         if (taken != null) foreach (var c in taken) Loot.Take(c);
     }
@@ -1166,31 +1167,14 @@ public sealed partial class Battle
         switch (c.Kind)
         {
             case CacheKind.Ammo:
-                int added = 0;
-                const float share = LootCaches.AmmoShareRadius * LootCaches.AmmoShareRadius;
-                foreach (var s in Soldiers)
-                {
-                    if (!s.Alive || !s.LimitedAmmo || s.Position.DistanceSquaredTo(c.Position) > share) continue;
-                    int cap = RoleStats.StartAmmo(s.Role);
-                    if (s.Ammo >= cap) continue;
-                    added += cap - s.Ammo;
-                    s.Ammo = cap;
-                }
-                return added;
+                return CollectAmmo(c);
             case CacheKind.Medical:
                 Heal.AddStock(LootCaches.MedicalStock);
                 return (int)LootCaches.MedicalStock;
             case CacheKind.Fuel or CacheKind.Repair:
                 return ServiceVehicle(c);
-            case CacheKind.Fort:
-                return AddFortStock(FortKind.Barricade);
-            case CacheKind.Mine:
-                return AddFortStock(FortKind.Mine);
             default:
-                if (GrenadeStock < 0 || GrenadeStock >= MaxGrenades) return 0;
-                int n = Math.Min(GrenadesPerCache, MaxGrenades - GrenadeStock);
-                GrenadeStock += n;
-                return n;
+                return ItemOf(c.Kind) is ItemKind item ? Collect(c.Position, item, c.Amount) : 0;
         }
     }
 

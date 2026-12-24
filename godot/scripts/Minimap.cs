@@ -90,6 +90,7 @@ public partial class Minimap : Control
         // Kurulu barikat (kum rengi) ve mayın (kırmızı)
         foreach (var b in _battle.Barricades) DrawRect(new Rect2(M(b.Position) - Vector2.One, new Vector2(2.4f, 2.4f)), Main.LootColor(CacheKind.Fort));
         foreach (var m in _battle.Mines) DrawCircle(M(m.Position), 1.3f, Main.LootColor(CacheKind.Mine));
+        foreach (var bag in _battle.Bags) DrawCircle(M(bag.Position), 1.8f, new Color(1f, 0.86f, 0.42f));
         // Zombiler (Tank daha büyük)
         if (_battle.Population is ZombiePopulation pop)
             foreach (Zombie z in pop.Roaming) DrawCircle(M(z.Position), 1.1f, ZombieDot with { A = 0.45f });

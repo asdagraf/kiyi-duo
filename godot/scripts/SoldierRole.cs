@@ -28,6 +28,16 @@ public readonly record struct RoleStats(
         _ => 90,
     };
 
+    /// <summary>Kişisel mermi taşıma sınırı: tam başlangıç yükü.</summary>
+    public static int MaxAmmo(SoldierRole role) => StartAmmo(role);
+
+    public static string Weapon(SoldierRole role) => role switch
+    {
+        SoldierRole.Shotgunner => "Pompalı Tüfek",
+        SoldierRole.Sniper => "Keskin Nişancı Tüfeği",
+        _ => "Piyade Tüfeği",
+    };
+
     public static string Short(SoldierRole role) => role switch
     {
         SoldierRole.Shotgunner => "Pm",

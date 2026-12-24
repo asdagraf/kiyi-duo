@@ -63,7 +63,7 @@ public partial class WorldTests
             b.Queue(BattleOrder.Fortify(FortKind.Barricade, all, C(9, 7)));
             b.Step();
             Check(b.Barricades.Count == 1 && b.Barricades[0].Cell == mid + new Vector2I(2, 0) && b.Barricades[0].Hp == Barricade.MaxHp && b.Mines.Count == 1
-                  && b.BarricadeStock == Battle.StartBarricades - 1 && b.MineStock == Battle.StartMines - 1
+                  && b.TotalOf(ItemKind.Barricade) == 3 && b.TotalOf(ItemKind.Mine) == 3
                   && b.Events.Count(e => e.Kind == BattleEventKind.FortPlaced) == 2, "queued fort orders");
             // Araçtaki asker kuramaz
             var c = Lone();
@@ -330,7 +330,7 @@ public partial class WorldTests
         arena.Queue(BattleOrder.Fortify(FortKind.Barricade, all, arena.Soldiers[0].Position + new Vector2(T, 0)));
         arena.Queue(BattleOrder.Fortify(FortKind.Mine, all, arena.Soldiers[0].Position + new Vector2(T, 0)));
         arena.Step();
-        Check(arena.Barricades.Count == 0 && arena.Mines.Count == 0 && new Battle(new WorldMap(), new(11, 12), new(12, 14), 42).MineStock == 0, "arena fortified");
+        Check(arena.Barricades.Count == 0 && arena.Mines.Count == 0 && new Battle(new WorldMap(), new(11, 12), new(12, 14), 42).TotalOf(ItemKind.Mine) == 0, "arena fortified");
         var wave = new WaveDirector();
         Check(new[] { ZombieKind.Normal, ZombieKind.Runner, ZombieKind.Tank }.All(k => wave.StatsFor(k).BarricadeScale == 1f && wave.StatsFor(k).BlastScale == 1f), "arena stats");
         GD.Print($"PASS fortifications: placement, soldiers blocked, detour, breach (normal {normal / 60f:F1}s, brute {brute / 60f:F1}s), fire over cover, vehicles, mines, crowd, arena");
@@ -341,12 +341,13 @@ public partial class WorldTests
         var map = new WorldMap(w);
         var clear = new[] { CellCenter(w.Start), CellCenter(w.Start + new Vector2I(2, 0)) };
         var loot = LootCaches.Generate(map, w.Seed, clear);
-        int fort = loot.CountOf(CacheKind.Fort), mine = loot.CountOf(CacheKind.Mine), old = loot.All.Count - fort - mine;
+        int fort = loot.CountOf(CacheKind.Fort), mine = loot.CountOf(CacheKind.Mine), old = loot.All.Count - fort - mine - loot.CountOf(CacheKind.Medkit);
         GD.Print($"fort supplies fort={fort} mine={mine} total={loot.All.Count}");
         Check(fort is >= 20 and <= 120 && mine is >= 15 and <= 100 && loot.All.Take(old).All(c => c.Kind <= CacheKind.Repair) && loot.All.Select((c, i) => c.Id == i).All(x => x), "fort supply counts or order");
         bool At(LootCache c, Func<House, bool> type) => w.Buildings.Any(b => type(b.Type) && (WorldToCell(c.Position) - b.Door).Abs() is var d && d.X <= 3 && d.Y <= 3);
         bool Armed(House h) => h is House.Police or House.Barracks or House.Gate or House.Watch;
-        var added = loot.All.Skip(old).ToList();
+        var added = loot.All.Skip(old).Take(fort + mine).ToList();
+        Check(added.All(c => c.Kind is CacheKind.Fort or CacheKind.Mine), "fort supplies moved");
         Check(added.Count(c => At(c, h => Armed(h) || h is House.Mill or House.Depot)) > 0.75f * added.Count && added.Where(c => c.Kind == CacheKind.Mine).Count(c => At(c, Armed)) * 2 > mine, "fort supply places");
 
         var b = new Battle(map, w.Start, w.Start + new Vector2I(2, 0), w.Seed);
@@ -354,14 +355,17 @@ public partial class WorldTests
         b.AttachLoot(loot);
         foreach (var kind in new[] { CacheKind.Fort, CacheKind.Mine })
         {
-            var f = kind == CacheKind.Fort ? FortKind.Barricade : FortKind.Mine;
-            foreach (int expected in new[] { 5, 7, 8, 8 })
+            var item = kind == CacheKind.Fort ? ItemKind.Barricade : ItemKind.Mine;
+            // Yalnızca bu türden 4 × 5 = 20 adet sığar; 11. kutu yerinde kalır
+            foreach (var s in b.Soldiers) s.Items.Load(null);
+            for (int i = 1; i <= 11; i++)
             {
+                int expected = Math.Min(2 * i, 20);
                 var c = loot.Open.First(x => x.Kind == kind);
                 foreach (var s in b.Soldiers) Place(s, c.Position);
-                int before = b.FortStock(f);
-                b.Step();
-                Check(b.FortStock(f) == expected && c.Taken == (before < Battle.MaxFortStock), $"{kind} pickup {before}->{b.FortStock(f)}");
+                int before = b.TotalOf(item);
+                for (int k = 0; k < 3; k++) b.Step();
+                Check(b.TotalOf(item) == expected && c.Taken == (before < 20), $"{kind} pickup {before}->{b.TotalOf(item)}");
             }
         }
         GD.Print("PASS fort supplies: seeded, old ids kept, pickup and cap");
@@ -378,11 +382,11 @@ public partial class WorldTests
         Vector2I post = a.Map.WalkableCellOf(zp + (start - zp).Normalized() * 5f * T);
         foreach (var s in a.Soldiers) { Place(s, CellCenter(post) + s.SlotOffset); s.Stance = FireStance.HoldFire; s.Hp = 60f; }
         int[] ids = { 0, 1, 2, 3 };
-        a.BarricadeStock = 6;
+        foreach (var s in a.Soldiers) s.Items[ItemKind.Barricade] = 2;
         foreach (var o in Sides) a.Queue(BattleOrder.Fortify(FortKind.Barricade, ids, CellCenter(post + o)));
         a.Step();
         int walls = a.Barricades.Count;
-        Check(walls >= 3 && a.BarricadeStock == 6 - walls, "save walls");
+        Check(walls >= 3 && a.TotalOf(ItemKind.Barricade) == 8 - walls, "save walls");
         for (int t = 0; t < 1500 && a.Barricades.All(x => x.Hp == Barricade.MaxHp); t++)
         {
             if (t % 60 == 0) a.MakeNoise(CellCenter(post), 40 * T, NoiseKind.Rifle);
@@ -395,10 +399,10 @@ public partial class WorldTests
         a.Queue(BattleOrder.Fortify(FortKind.Mine, ids, CellCenter(post + new Vector2I(-1, 1))));
         string json = a.SaveJson();
         var data = Battle.ParseSave(json);
-        Check(data.SchemaVersion == 4 && data.Forts!.Barricades.Length == a.Barricades.Count && data.Forts.Mines.Length == 2 && data.Orders.Length == 1, "fort save fields");
+        Check(data.SchemaVersion == 5 && data.Forts!.Barricades.Length == a.Barricades.Count && data.Forts.Mines.Length == 2 && data.Orders.Length == 1, "fort save fields");
         var b = Battle.CreateOpenWorld(new WorldMap(w), w.Seed);
         b.Restore(data);
-        Check(b.SaveJson() == json && b.BarricadeStock == a.BarricadeStock && b.MineStock == a.MineStock
+        Check(b.SaveJson() == json && b.TotalOf(ItemKind.Barricade) == a.TotalOf(ItemKind.Barricade) && b.TotalOf(ItemKind.Mine) == a.TotalOf(ItemKind.Mine)
               && b.Barricades.Zip(a.Barricades).All(p => p.First.Cell == p.Second.Cell && p.First.Hp == p.Second.Hp && b.BarricadeAt(p.First.Cell) == p.First)
               && b.Mines.Zip(a.Mines).All(p => p.First.Cell == p.Second.Cell && p.First.ArmTick == p.Second.ArmTick) && b.Mines.Select(b.Armed).SequenceEqual(a.Mines.Select(a.Armed)), "fort round trip");
         int blasts = 0, wallsAtSave = a.Barricades.Count;
@@ -436,24 +440,12 @@ public partial class WorldTests
         Check(old.SchemaVersion == 3 && old.Forts == null, "v0.19 fixture");
         var e1 = Battle.CreateOpenWorld(new WorldMap(w), 42);
         e1.Restore(old);
-        Check(e1.BarricadeStock == Battle.StartBarricades && e1.MineStock == Battle.StartMines && e1.Barricades.Count == 0 && !e1.Population!.LegacyKinds
+        Check(e1.TotalOf(ItemKind.Barricade) == e1.SoldierCount && e1.TotalOf(ItemKind.Mine) == e1.SoldierCount && e1.TotalOf(ItemKind.Medkit) == e1.SoldierCount && e1.Barricades.Count == 0 && !e1.Population!.LegacyKinds
               && e1.Kills == old.Kills && e1.Jeep!.Hp == 200f && e1.Loot!.CountOf(CacheKind.Mine) > 0, "v0.19 save world");
         var e2 = Battle.CreateOpenWorld(new WorldMap(w), 42);
         e2.Restore(Battle.ParseSave(e1.SaveJson()));
         for (int t = 0; t < 600; t++) { e1.Step(); e2.Step(); }
         Check(e1.SaveJson() == e2.SaveJson(), "v0.19 continuation diverged");
-        string? reference = OS.GetEnvironment("AOO_V019_REFERENCE");
-        if (!string.IsNullOrEmpty(reference))
-        {
-            // Tek seferlik karşılaştırma: v0.19 kodunun aynı kayıttan ürettiği 600 adımlık sonuç
-            var was = Battle.ParseSave(System.IO.File.ReadAllText(reference));
-            was.SchemaVersion = 4;
-            was.Forts = e1.Capture().Forts;
-            var again = Battle.CreateOpenWorld(new WorldMap(w), 42);
-            again.Restore(was);
-            Check(again.SaveJson() == e1.SaveJson(), "differs from v0.19 code");
-            GD.Print("v0.19 reference identical");
-        }
         GD.Print($"PASS fort save: {json.Length / 1024f:F1} KB, 2400-step continuation (blasts {blasts}, walls {wallsAtSave}->{a.Barricades.Count}), roaming kill, real v0.19 save");
     }
 }

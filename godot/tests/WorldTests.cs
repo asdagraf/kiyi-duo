@@ -50,6 +50,10 @@ public partial class WorldTests : Node
             Fortifications(baseline);
             FortLoot(baseline);
             FortSave(baseline);
+            PersonalGear(baseline);
+            GearTransfer(baseline);
+            FieldMedicine(baseline);
+            GearSave(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -333,7 +337,7 @@ public partial class WorldTests : Node
                 Check(g.Placing == null && b3.Barricades.Count == 0, "placing without a soldier");
                 await KeyTap(Godot.Key.F2);
                 await KeyTap(Godot.Key.B);
-                Check(g.Placing == FortKind.Barricade && g.FortText.Contains("BARİKAT") && g.FortText.Contains("Barikat 3"), "B placement mode " + g.FortText);
+                Check(g.Placing == FortKind.Barricade && g.InventoryText.Contains("BARİKAT") && g.InventoryText.Contains($"Barikat {outside.Count} "), "B placement mode " + g.InventoryText);
                 Vector2 self = outside[0].Position;
                 Vector2 free = CellCenter(WorldToCell(self)) + new[] { new Vector2(2, 0), new Vector2(-2, 0), new Vector2(0, 2), new Vector2(0, -2), new Vector2(2, 1), new Vector2(-2, -1) }
                     .Select(o => o * T).First(o => b3.CheckFort(FortKind.Barricade, new[] { outside[0].Id }, CellCenter(WorldToCell(self)) + o, out _, out _) == FortCheck.Ok);
@@ -341,11 +345,11 @@ public partial class WorldTests : Node
                 Check(b3.Barricades.Count == 0 && g.Placing != null, "invalid cell accepted");
                 await Tap(MouseButton.Left, free);
                 for (int k = 0; k < 3; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-                Check(b3.Barricades.Count == 1 && g.Placing == FortKind.Barricade && g.Selection.SelectedSoldierIds.Count == outside.Count && g.FortText.Contains("Barikat 2"), "B click");
+                Check(b3.Barricades.Count == 1 && g.Placing == FortKind.Barricade && g.Selection.SelectedSoldierIds.Count == outside.Count && g.InventoryText.Contains($"Barikat {outside.Count - 1} "), "B click");
                 await KeyTap(Godot.Key.Escape);
                 Check(g.Placing == null && !g.Clock.MenuOpen, "Esc left placement mode");
                 await KeyTap(Godot.Key.T);
-                Check(g.Placing == FortKind.Mine && g.FortText.Contains("MAYIN"), "T placement mode");
+                Check(g.Placing == FortKind.Mine && g.InventoryText.Contains("MAYIN"), "T placement mode");
                 int[] routes = outside.Select(x => x.Waypoints.Count).ToArray();
                 await Tap(MouseButton.Right, free + new Vector2(0, 2 * T));
                 Check(g.Placing == null && b3.Mines.Count == 0 && outside.Select(x => x.Waypoints.Count).SequenceEqual(routes), "right click cancels without a move order");
@@ -355,13 +359,186 @@ public partial class WorldTests : Node
                 Vector2 spot = CellCenter(WorldToCell(outside[0].Position));
                 await Tap(MouseButton.Left, spot);
                 await Tap(MouseButton.Left, spot);
-                Check(b3.Mines.Count == 0 && b3.Commands.Count == 1 && g.FortText.Contains("Mayın 2"), "paused mine order " + g.FortText);
+                Check(b3.Mines.Count == 0 && b3.Commands.Count == 1 && g.InventoryText.Contains($"Mayın {outside.Count - 1} "), "paused mine order " + g.InventoryText);
                 await KeyTap(Godot.Key.A);
                 Check(g.Placing == null, "A left placement mode");
                 await KeyTap(Godot.Key.Escape);
                 await KeyTap(Godot.Key.Space);
                 for (int k = 0; k < 3; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-                Check(b3.Mines.Count == 1 && b3.MineStock == Battle.StartMines - 1, "mine placed after pause");
+                Check(b3.Mines.Count == 1 && b3.TotalOf(ItemKind.Mine) == 3, "mine placed after pause");
+            }
+
+            // v0.21 gerçek tuşlarla: K seçili askerin kitini, Q yalnızca seçili askerin bombasını harcar; HUD onun envanterini gösterir
+            {
+                async System.Threading.Tasks.Task Frames(int n) { for (int k = 0; k < n; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame); }
+                Soldier one = outside[0], other = outside[1];
+                await KeyTap(Godot.Key.K);
+                await Frames(3);
+                Check(outside.All(x => x.Items[ItemKind.Medkit] == 1) && g.TimeNotice.Contains("yaralı yok"), "K wasted a kit " + g.TimeNotice);
+                await Tap(MouseButton.Left, one.Position);
+                one.Items[ItemKind.Grenade] = 0;
+                other.Items[ItemKind.Grenade] = 1;
+                Check(g.Selection.SelectedSoldierIds.Count == 1, "single selection");
+                await KeyTap(Godot.Key.Q);
+                await Frames(3);
+                Check(other.Items[ItemKind.Grenade] == 1 && g.TimeNotice.Contains("bomba yok"), "Q used another soldier's grenade");
+                one.Items[ItemKind.Grenade] = 2;
+                one.Hp = 40f;
+                await KeyTap(Godot.Key.K);
+                await KeyTap(Godot.Key.Q);
+                await Frames(3);
+                Check(one.Items[ItemKind.Medkit] == 0 && one.TreatLeft > 0f && one.Items[ItemKind.Grenade] == 1 && other.Items[ItemKind.Grenade] == 1, "K and Q on the selected soldier");
+                Check(g.InventoryText.Contains("İlk yardım 0 (K)") && g.InventoryText.Contains("Bomba 1 (Q)") && g.InventoryText.Contains($"Çanta {one.Items.Used}/10"), "personal HUD " + g.InventoryText);
+                one.Hp = 100f;
+                await KeyTap(Godot.Key.F2);
+                Check(g.InventoryText.Contains("Kişi başı"), "squad HUD " + g.InventoryText);
+
+                // Panel: I ve HUD düğmesi açar, Esc yalnızca paneli kapatır; → gerçek fare tıkıyla aktarır
+                async System.Threading.Tasks.Task ClickOn(Control c)
+                {
+                    Vector2 at = c.GetGlobalRect().Position + c.GetGlobalRect().Size / 2f;
+                    foreach (bool down in new[] { true, false })
+                    {
+                        using var press = new InputEventMouseButton { Pressed = down, ButtonIndex = MouseButton.Left, Position = at, GlobalPosition = at };
+                        tree.Root.PushInput(press, true);
+                        await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                    }
+                }
+                var panel = g.Panel!;
+                Check(!panel.Visible, "panel starts open");
+                await KeyTap(Godot.Key.I);
+                Check(panel.Visible, "I opens the panel");
+                await KeyTap(Godot.Key.Escape);
+                Check(!panel.Visible && !g.Clock.MenuOpen, "Esc closes only the panel");
+                await ClickOn(g.PanelButton!);
+                Check(panel.Visible, "HUD button opens the panel");
+                one.Position = one.PreviousPosition = other.Position + new Vector2(T, 0);
+                one.Waypoints.Clear(); other.Waypoints.Clear();
+                one.Items.Load(new[] { 0, 3, 1, 1 }); other.Items.Load(new[] { 1, 1, 2, 1 });   // 7/10 ve 8/10
+                await Frames(3);
+                await ClickOn(panel.CardRoot(one.Id));
+                await Frames(3);
+                Check(g.Selection.SelectedSoldierIds.SequenceEqual(new[] { one.Id }) && panel.NoteText(one.Id) == "Veren" && panel.NoteText(other.Id) == "Yakında"
+                      && panel.CountText(one.Id, ItemKind.Grenade) == "3" && panel.BagText(one.Id) == "Çanta: 7/10" && panel.BagText(other.Id) == "Çanta: 8/10" && panel.CountText(one.Id, ItemKind.Ammo).EndsWith("/" + RoleStats.MaxAmmo(one.Role))
+                      && panel.WeaponText(one.Id).Contains(RoleStats.Weapon(one.Role)), "giver card");
+                // Duraklatmada iki tık: panel bekleyeni gösterir, dolan alıcıya fazlası gitmez, devam edince işlenir
+                await KeyTap(Godot.Key.Space);
+                for (int k = 0; k < 3; k++) await ClickOn(panel.GiveButton(other.Id, ItemKind.Grenade));
+                Check(b3.Commands.Count == 2 && other.Items[ItemKind.Grenade] == 1 && panel.CountText(other.Id, ItemKind.Grenade) == "3" && panel.CountText(one.Id, ItemKind.Grenade) == "1"
+                      && panel.BagText(other.Id) == "Çanta: 10/10" && panel.BagText(one.Id) == "Çanta: 5/10", "paused transfer");
+                await KeyTap(Godot.Key.Space);
+                await Frames(3);
+                Check(one.Items[ItemKind.Grenade] == 1 && other.Items[ItemKind.Grenade] == 3 && panel.NoteText(other.Id).Contains("yer yok")
+                      && ItemCatalog.All.Where(d => one.Items[d.Kind] > 0).All(d => panel.GiveButton(other.Id, d.Kind) is { Disabled: true, TooltipText: "Yer yok" }), "panel transfer");
+                Vector2 back = one.Position;
+                one.Items[ItemKind.Mine] = 1; other.Items[ItemKind.Mine] = 0;
+                await Frames(3);
+                Check(!panel.GiveButton(other.Id, ItemKind.Mine).Disabled, "room for a mine");
+                one.Position = one.PreviousPosition = other.Position + new Vector2(5 * T, 0);
+                await Frames(3);
+                Check(panel.NoteText(other.Id) == "Yakında değil" && panel.GiveButton(other.Id, ItemKind.Mine).Disabled && panel.GiveButton(other.Id, ItemKind.Mine).TooltipText == "Yakında değil", "far note");
+                await ClickOn(panel.GiveButton(other.Id, ItemKind.Mine));
+                await Frames(3);
+                Check(one.Items[ItemKind.Mine] == 1 && other.Items[ItemKind.Mine] == 0, "far click transferred");
+                one.Position = one.PreviousPosition = back;
+
+                // İkonlar ayrı, doğru boyutta; uzun listede yalnızca eşyalar kayar, kart büyümez, harita yakınlaşmaz
+                var icons = ItemCatalog.All.Select(d => d.Icon).Append(ItemIcons.Ammo).ToArray();
+                Check(icons.Select(a => string.Concat(a)).Distinct().Count() == icons.Length && icons.All(a => a.Length == ItemIcons.Pixels && a.All(l => l.Length == ItemIcons.Pixels))
+                      && icons.All(a => ItemIcons.Build(a).GetSize() == new Vector2(28, 28)), "item icons");
+                await Frames(2);
+                var scroll = panel.ListScroll(other.Id);
+                var list = panel.ItemList(other.Id);
+                Check(ItemCatalog.All.All(d => panel.InList(other.Id, panel.GiveButton(other.Id, d.Kind))) && panel.FixedParts(other.Id).All(c => !panel.InList(other.Id, c))
+                      && scroll.Size.Y == InventoryPanel.ListHeight, "only items scroll");
+                Vector2 size = panel.Size;
+                var extra = Enumerable.Range(0, 20).Select(_ => new Control { CustomMinimumSize = new Vector2(0, 28), MouseFilter = Control.MouseFilterEnum.Ignore }).ToArray();
+                foreach (var c in extra) list.AddChild(c);
+                await Frames(3);
+                Vector2 zoom = g.Camera.Zoom, header = panel.FixedParts(other.Id)[0].GlobalPosition;
+                float top = list.GlobalPosition.Y;
+                async System.Threading.Tasks.Task Wheel(MouseButton button, Vector2 at)
+                {
+                    foreach (bool down in new[] { true, false })
+                    {
+                        using var turn = new InputEventMouseButton { Pressed = down, ButtonIndex = button, Position = at, GlobalPosition = at };
+                        tree.Root.PushInput(turn, true);
+                    }
+                    await Frames(2);
+                }
+                Vector2 overButton = panel.GiveButton(other.Id, ItemKind.Medkit).GetGlobalRect().GetCenter();
+                await Wheel(MouseButton.WheelDown, overButton);
+                await Wheel(MouseButton.WheelDown, scroll.GetGlobalRect().GetCenter());
+                Check(scroll.ScrollVertical == 62 && list.GlobalPosition.Y == top - 62 && panel.Size == size && panel.FixedParts(other.Id)[0].GlobalPosition == header
+                      && panel.ListScroll(one.Id).ScrollVertical == 0, $"wheel scrolls the list {scroll.ScrollVertical}");
+                for (int k = 0; k < 4; k++) await Wheel(MouseButton.WheelUp, scroll.GetGlobalRect().GetCenter());
+                await Wheel(MouseButton.WheelUp, header);
+                await Frames(5);
+                Check(scroll.ScrollVertical == 0 && g.Camera.Zoom == zoom, "wheel over the panel zoomed the map");
+                foreach (var c in extra) c.QueueFree();
+                await Frames(2);
+
+                // Sürükle-bırak, gerçek fare olaylarıyla: yeşil / kırmızı kart, geçerli bırakış aktarır, geçersizi hiçbir şey yapmaz
+                void Push(InputEvent e) { using (e) tree.Root.PushInput(e, true); }
+                async System.Threading.Tasks.Task Move(Vector2 from, Vector2 to)
+                {
+                    for (int k = 1; k <= 4; k++)
+                    {
+                        Vector2 at = from.Lerp(to, k / 4f);
+                        Push(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = (to - from) / 4f, ButtonMask = MouseButtonMask.Left });
+                        await Frames(1);
+                    }
+                    await Frames(2);
+                }
+                async System.Threading.Tasks.Task<int> DragTo(int from, ItemKind kind, Control target, int to, bool drop = true)
+                {
+                    Vector2 a = panel.Row(from, kind).GetGlobalRect().Position + new Vector2(60, 14), z = target.GetGlobalRect().GetCenter();
+                    Push(new InputEventMouseButton { Pressed = true, ButtonIndex = MouseButton.Left, ButtonMask = MouseButtonMask.Left, Position = a, GlobalPosition = a });
+                    await Frames(1);
+                    await Move(a, z);
+                    int mark = panel.Dragging ? panel.DropMark(to) : 0;
+                    Check(!panel.Dragging || panel.DropMark(from) == 0, "source card marked");
+                    if (!drop) return mark;
+                    Push(new InputEventMouseButton { Pressed = false, ButtonIndex = MouseButton.Left, Position = z, GlobalPosition = z });
+                    await Frames(3);
+                    Check(!panel.Dragging && panel.DropMark(to) == 0, "drag did not end");
+                    return mark;
+                }
+                one.Items.Load(new[] { 1, 2, 0, 1 }); other.Items.Load(new[] { 0, 8, 0, 0 });
+                await ClickOn(panel.CardRoot(other.Id));   // veren karşı taraf: sürükleme vereni değiştirmez
+                await Frames(3);
+                Check(await DragTo(one.Id, ItemKind.Grenade, panel.CardRoot(other.Id), other.Id) == 1 && one.Items[ItemKind.Grenade] == 1 && other.Items[ItemKind.Grenade] == 9
+                      && panel.NoteText(other.Id) == "Veren" && g.Selection.SelectedSoldierIds.SequenceEqual(new[] { other.Id }), "drag a grenade");
+                Check(await DragTo(one.Id, ItemKind.Mine, panel.CardRoot(other.Id), other.Id) == -1 && one.Items[ItemKind.Mine] == 1 && other.Items[ItemKind.Mine] == 0, "drag without room");
+                Check(await DragTo(one.Id, ItemKind.Barricade, panel.CardRoot(other.Id), other.Id) == 0 && other.Items[ItemKind.Barricade] == 0, "dragged an empty row");
+                // Pasif → düğmesinin üstüne bırakmak da karta bırakmaktır
+                Check(await DragTo(other.Id, ItemKind.Grenade, panel.GiveButton(one.Id, ItemKind.Mine), one.Id) == 1 && one.Items[ItemKind.Grenade] == 2 && other.Items[ItemKind.Grenade] == 8, "drop on a button");
+                // Mermi: aynı araçtaki iki piyade arasında bir şarjör; farklı silaha ve araç dışına geçmez
+                var riders = b3.Jeep!.Crew.ToArray();
+                Check(riders.Length == 2 && riders.All(x => x.Role == SoldierRole.Rifleman) && one.Role != other.Role, "drag cast");
+                riders[0].Ammo = 90; riders[1].Ammo = 20; other.Ammo = 0;
+                int oneAmmo = one.Ammo = 5;
+                await Frames(3);
+                Check(await DragTo(riders[0].Id, ItemKind.Ammo, panel.CardRoot(riders[1].Id), riders[1].Id) == 1 && riders[0].Ammo == 60 && riders[1].Ammo == 50, "drag ammo");
+                Check(await DragTo(one.Id, ItemKind.Ammo, panel.CardRoot(other.Id), other.Id) == -1 && one.Ammo == oneAmmo && other.Ammo == 0, "drag wrong ammo");
+                Check(await DragTo(one.Id, ItemKind.Grenade, panel.CardRoot(riders[0].Id), riders[0].Id) == -1 && one.Items[ItemKind.Grenade] == 2, "drag too far");
+                // Kendi kartına ve panel dışına bırakmak bir şey yapmaz
+                Check(await DragTo(one.Id, ItemKind.Grenade, panel.CardRoot(one.Id), one.Id) == 0 && one.Items[ItemKind.Grenade] == 2, "drag onto itself");
+                await DragTo(one.Id, ItemKind.Grenade, g.PanelButton!, one.Id);
+                Check(one.Items[ItemKind.Grenade] == 2 && other.Items[ItemKind.Grenade] == 8 && b3.Commands.Count == 0, "drag outside");
+                // Sürüklerken panel kapanırsa sürükleme iptal olur
+                Check(await DragTo(one.Id, ItemKind.Grenade, panel.CardRoot(other.Id), other.Id, drop: false) == 1, "drag before closing");
+                await KeyTap(Godot.Key.I);
+                Check(!panel.Visible && !panel.Dragging && !tree.Root.GuiIsDragging(), "closing cancels the drag");
+                Vector2 end = panel.CardRoot(other.Id).GetGlobalRect().GetCenter();
+                Push(new InputEventMouseButton { Pressed = false, ButtonIndex = MouseButton.Left, Position = end, GlobalPosition = end });
+                await Frames(3);
+                Check(one.Items[ItemKind.Grenade] == 2 && other.Items[ItemKind.Grenade] == 8, "cancelled drag transferred");
+                one.Ammo = RoleStats.MaxAmmo(one.Role); other.Ammo = RoleStats.MaxAmmo(other.Role);
+                await KeyTap(Godot.Key.I);
+                await KeyTap(Godot.Key.I);
+                Check(!panel.Visible, "I closes the panel");
+                await KeyTap(Godot.Key.F2);
             }
 
             // v0.17 gerçek tuşlarla F9 (kayıt yok), F5 kaydet, durumu boz, F9 yükle (ayrı test dosyası)
@@ -930,7 +1107,7 @@ public partial class WorldTests : Node
         Check(a.Embark(a.Soldiers[1], jeep), "save embark");
         foreach (var s in a.Soldiers) Put(s, spot + s.SlotOffset);
         var cache = a.Loot!.Open.OrderBy(c => c.Position.DistanceSquaredTo(spot)).First(c => c.Kind == CacheKind.Ammo);
-        a.Soldiers[0].Ammo = 10;
+        a.Soldiers[0].Ammo = 0;   // tam yük: kutu tükenir
         Put(a.Soldiers[0], cache.Position);
         a.Step();
         Check(cache.Taken, "save loot pickup");
@@ -1082,19 +1259,23 @@ public partial class WorldTests : Node
         var box = Pick(CacheKind.Ammo);
         Put(s0, box.Position + new Vector2(T, 0));
         b.Step();
-        Check(box.Taken && !loot.Open.Contains(box) && s0.Ammo == 90 && s1.Ammo == 5 && loot.Remaining == total - 1
+        Check(!box.Taken && box.Amount == 11 && s0.Ammo == 90 && s1.Ammo == 5
               && b.Events.Any(e => e.Kind == BattleEventKind.LootPicked && (int)e.Direction.X == 80), "ammo pickup");
+        s0.Ammo = 50;
+        b.Step();
+        Check(box.Taken && !loot.Open.Contains(box) && s0.Ammo == 59 && loot.Remaining == total - 1, "rest of the ammo box");
+        s0.Ammo = 90;
         for (int t = 0; t < 120; t++) b.Step();
         Check(box.Taken && !loot.Open.Contains(box) && loot.Remaining == total - 1, "loot respawned");
         var full = Pick(CacheKind.Ammo);
         Put(s0, full.Position);
         b.Step();
         Check(!full.Taken && loot.Open.Contains(full), "full ammo consumed a box");
-        // Yakındaki manga üyesi de dolar
-        s0.Ammo = 1; s1.Ammo = 2;
-        Put(s1, full.Position + new Vector2(0, 2.5f * T));
+        // Mermi kişiseldir: kutu yalnızca en yakın eksik askeri doldurur, yanındaki almaz
+        s0.Ammo = 0; s1.Ammo = 2;
+        Put(s1, full.Position + new Vector2(0, 1.5f * T));
         b.Step();
-        Check(full.Taken && s0.Ammo == 90 && s1.Ammo == 90, "ammo share");
+        Check(full.Taken && s0.Ammo == 90 && s1.Ammo == 2, "ammo is personal");
 
         float stock = b.Heal.Stock;
         var kit = Pick(CacheKind.Medical);
@@ -1103,17 +1284,20 @@ public partial class WorldTests : Node
         Check(kit.Taken && Math.Abs(b.Heal.Stock - stock - LootCaches.MedicalStock) < 0.01f, "medical pickup");
 
         Check(b.GrenadeStock == Battle.StartGrenades, "start grenades");
-        foreach (int expect in new[] { 4, 6 })
-        {
-            var crate = Pick(CacheKind.Grenade);
-            Put(s0, crate.Position);
-            b.Step();
-            Check(crate.Taken && b.GrenadeStock == expect, "grenade pickup");
-        }
+        var crate = Pick(CacheKind.Grenade);
+        Put(s0, crate.Position);
+        b.Step();
+        Check(crate.Taken && s0.Items[ItemKind.Grenade] == 3 && b.GrenadeStock == 4, "grenade pickup");
         var spare = Pick(CacheKind.Grenade);
         Put(s0, spare.Position);
         b.Step();
-        Check(!spare.Taken && b.GrenadeStock == Battle.MaxGrenades, "grenade cap");
+        Check(spare.Taken && s0.Items[ItemKind.Grenade] == 5, "no per-item limit");
+        s0.Items[ItemKind.Grenade] = Inventory.Capacity;
+        spare = Pick(CacheKind.Grenade);
+        Put(s0, spare.Position);
+        b.Step();
+        Check(!spare.Taken && spare.Amount == 2 && s0.Items.Used == Inventory.Capacity, "full bag");
+        s0.Items[ItemKind.Grenade] = 0;
 
         // Araç içindeyken toplanamaz; inince toplanır
         var jeep = b.AddJeep(w.Start + new Vector2I(0, 3));

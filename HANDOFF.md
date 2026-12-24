@@ -1,6 +1,22 @@
+# Oturum devri · 24 Aralık 2026 · v0.21 Field Medicine & Inventory
+
+- **Taban ve dal:** `origin/main` `43b3460` (PR #17, v0.20 dahil) üzerinden yerel **`feat/v0.21-field-medicine-and-inventory`**. Commit ve push yapılmadı.
+- **Kapsam:** [ItemCatalog](godot/scripts/ItemCatalog.cs), [Inventory](godot/scripts/Inventory.cs), [FieldMedicine](godot/scripts/FieldMedicine.cs), [InventoryView](godot/scripts/InventoryView.cs), [GearTransfer](godot/scripts/GearTransfer.cs), [InventoryPanel](godot/scripts/InventoryPanel.cs), [ItemIcons](godot/scripts/ItemIcons.cs), [GearDrag](godot/scripts/GearDrag.cs), `HealStation.UpdateFieldHealing`, ilk yardım ikmali, kayıt sürümü 5. Testler [MedicineTests](godot/tests/MedicineTests.cs) içinde, `WorldTests` çalıştırır.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono. `dotnet build` 0 uyarı / 0 hata. 600 karelik penceresiz ana sahne temiz.
+- **SimulationTests:** 45/45.
+- **WorldTests:** penceresiz PASS.
+- **Tek seferlik karşılaştırmalar:** v0.20 koduyla yazılan kayıt yeni kodda 600 adım sürdürüldü; envanter alanları dışında v0.20 kodunun sonucuyla aynı, eşya toplamları da aynı. Üç tohumlu arena koşusu (19.671 adım) `main` ile aynı özeti verdi.
+- **Görüntü:** İki seçim biçiminde HUD, ilk yardım kutusu, düşen çanta, ambulansta tedavi yazısı, ipucu satırı ve envanter paneli (yakın, uzak, araçta, dolu çanta, ikonlar, yeşil ve kırmızı sürükleme hedefi, geçici olarak 16 satıra çıkarılmış kayan liste) karelerde kontrol edildi.
+- **Teknik varsayımlar (onay bekliyor):** çanta 10 birim, boyutlar (kit 1, bomba 1, barikat 2, mayın 2), taşmada kalma sırası (kit, bomba, barikat, mayın) ve başlangıç miktarları (toplam 4 barikat, 4 mayın; v0.20’de 3’er), kit değerleri (50 can, 2 sn, 5 sn), ambulans hızları (15 / 25 / 2 / 8), 120 kutu, tıkta bir şarjör mermi (30 / 10 / 8), mermi kutusunun bir askerlik tam yük olması, bomba beklemesinin manga geneli kalması, kit kullanırken yürüyüp ateş edilebilmesi.
+- **Sahip isteği:** Tür sınırı yoktur, her asker ortak çanta kapasitesi kullanır; sınır katıdır, eski kayıttan gelen fazlalık yere çanta olarak iner. Yakın askerler (3 karo veya aynı araç) panelden (I) aktarım yapar. Mermi kişiseldir.
+- **Davranış değişiklikleri:** Mermi kutusu artık 3 karodaki herkesi değil, yalnızca toplayanı doldurur; kalanı kutuda kalır. Açık dünyada ambulansın yanındaki tedavi 25’ten 8 can/sn’ye indi ve bozuk ambulans artık tedavi etmiyor. Q ve K için dışarıdaki bir askerin seçili olması gerekir. İsteğin H önerisi yerine K kullanıldı (H geliştirici panelinde dolu).
+- **Doğrulanmayan:** Pencereli oyunda elle oynanış ve denge, sesler, macOS.
+- **Açık soru (proje sahibine):** Ölen askerin mermisi de çantaya düşsün mü? Şimdilik askerle birlikte kaybolur.
+- **Sıradaki iş:** gerçek oyunda deneme ve denge, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · v0.20 Fortifications
 
-- **Taban ve dal:** `origin/main` `c51a7c4` (PR #16 dahil) üzerinden yerel **`feat/v0.20-fortifications`**. Commit ve push yapılmadı.
+- **Taban ve dal:** `origin/main` `c51a7c4` (PR #16 dahil) üzerinden yerel **`feat/v0.20-fortifications`**. Commit `27bd34c`, PR #17 ile birleşti.
 - **Kapsam:** [Fortifications](godot/scripts/Fortifications.cs), [FortView](godot/scripts/FortView.cs), iki yeni ikmal türü, kayıt sürümü 4. Testler [FortificationTests](godot/tests/FortificationTests.cs) içinde, `WorldTests` çalıştırır.
 - **Test ortamı:** Windows 11, Godot 4.8 stable mono. `dotnet build` 0 uyarı / 0 hata. 600 karelik penceresiz ana sahne temiz.
 - **SimulationTests:** 45/45.

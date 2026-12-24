@@ -1,5 +1,19 @@
 # Sürüm geçmişi
 
+## v0.21 · Field Medicine & Inventory (`feat/v0.21-field-medicine-and-inventory`, yayımlanmadı)
+
+- Açık dünyada bomba, barikat, mayın ve ilk yardım kiti her askerin kendi çantasında: ortak 10 birim, tür sınırı yok (kit 1, bomba 1, barikat 2, mayın 2 birim). Mermi ayrı cepte. Yalnızca seçili askerden harcanır, yalnızca toplayana girer; sığmayan kısım kutuda kalır.
+- Envanter paneli (I): her askerin silahı, mermisi ve eşyası. → düğmesi 3 karo içindeki veya aynı araçtaki askere eşya ya da uyumlu mermi (bir şarjör) aktarır; menzil dışında ve dolu alıcıda pasiftir.
+- Kartlar arası sürükle-bırak: ikonlu önizleme, geçerli hedefte yeşil, geçersizde kırmızı kart.
+- Panelde eşya, mermi ve silah ikonları; eşya listesi sabit yükseklikte kayar, tekerlek panel üstünde haritayı yakınlaştırmaz.
+- Mermi kişisel: kutu yalnızca toplayanı doldurur, kalanı kutuda kalır.
+- Ölen askerin ekipmanı yere düşer, yakına gelenler toplar.
+- İlk yardım kiti (K): 2 sn’de 50 can, 5 sn bekleme; kendini veya 1,5 karodaki en yaralı arkadaşı. Tam canda harcanmaz.
+- Ambulans içinde her yaralı 15 can/sn (yanında yeterli kişi varsa en yaralı 25), stok bitince 2. Yanında 8 can/sn (önceden 25). Bozuk ambulans tedavi etmez.
+- 120 ilk yardım kutusu (seed 42); eski 719 noktanın kimliği ve yeri aynı.
+- Kayıt `schemaVersion` 5. Sürüm 1–4’ün ortak stoğu yaşayan askerlere dağıtılır, kapasiteyi aşan kısım yere çanta olarak iner.
+- Testler: toplama, ortak kapasite, tek türden çoklu taşıma, dolu çanta, yarım kutu, harcama, aktarım (menzil, dolu alıcı, araç, uyumlu mermi, bekleyen emirle kayıt), panel, düşen ekipman, kit, ambulans hızları, 900 adım kayıt devamı, v0.20 koduyla yazılmış gerçek kayıt, arena, gerçek tuş olayları.
+
 ## v0.20 · Fortifications (`feat/v0.20-fortifications`, yayımlanmadı)
 
 - Açık dünyada portatif barikat (B, 400 can) ve kara mayını (T, 320 hasar, 2,2 karo, 1 sn kurulma). Karo önizlemesi, 3 karo erişim, başlangıçta 3’er, en çok 8’er.

@@ -30,6 +30,7 @@ Yedi yol sınıfı, kavşak işaretleri, kapı bağlantıları, 37 yapı tipi, y
 | v0.18 · Swarm & Vehicle Survival (öneri) | Görerek tetiklenen sürüler, araç yakıtı ve gövdesi, yakıt bidonu ve tamir kiti. |
 | v0.19 · Special Zombies (öneri) | Bölge tehlikesine göre Koşucu, Ağır ve Çığlıkçı. |
 | v0.20 · Fortifications (öneri) | Portatif barikat, kara mayını ve tahkimat ikmali. |
+| v0.21 · Field Medicine & Inventory (öneri) | Kişisel envanter, ilk yardım kiti ve ambulans tedavisi. |
 
 ## Uzun vadeli tasarım denemeleri
 

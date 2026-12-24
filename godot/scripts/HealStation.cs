@@ -45,6 +45,52 @@ public sealed class HealStation : Vehicle
     /// <summary>İçerideki tedavi için gereken en az mürettebat (hareket durumuna göre).</summary>
     public int CrewNeededToHeal => Moving ? MovingCrewToHeal : ParkedCrewToHeal;
 
+    // v0.21 açık dünya tedavisi (HP/sn)
+    public const float InsideHeal = 15f;           // içerideki her yaralı, stoktan
+    public const float InsideHealNoStock = 2f;     // stok bitince içeride
+    public const float OutsideHeal = 8f;           // park hâlindeyken çemberdeki yaralılar, stoktan
+
+    /// <summary>
+    /// Açık dünya: ambulans sağlamken içerideki her yaralı iyileşir, tek başına ve seyirde de. Yanında yeterli kişi varsa
+    /// (dururken 2, seyirde 3 kişi) en yaralı eski tam hızla (25) iyileşir. Stok bitince içeride yavaş bakım sürer.
+    /// Dışarıdakiler yalnızca araç dururken, daha yavaş ve stoktan iyileşir. Bozuk ambulans tedavi etmez.
+    /// </summary>
+    internal void UpdateFieldHealing(float dt, List<Soldier> soldiers)
+    {
+        Active = false;
+        CrewHealing = false;
+        Patient = null;
+        if (Broken) return;
+        foreach (var s in Crew)
+            if (s.Alive && s.Hp < s.MaxHp && (Patient == null || s.Hp < Patient.Hp || (s.Hp == Patient.Hp && s.Id < Patient.Id))) Patient = s;
+        foreach (var s in Crew)
+        {
+            if (!s.Alive || s.Hp >= s.MaxHp) continue;
+            bool attended = s == Patient && Crew.Count >= CrewNeededToHeal;
+            if (Stock > 0f) Dose(s, attended ? HealPerSecond : InsideHeal);
+            else s.Hp = Mathf.Min(s.MaxHp, s.Hp + InsideHealNoStock * dt);
+            s.HealGlow = 0.35f;
+            CrewHealing = true;
+        }
+        if (Moving) return;
+        foreach (var s in soldiers)
+        {
+            if (Stock <= 0f) return;
+            if (!s.Alive || s.Hp >= s.MaxHp || !Contains(s.Position)) continue;
+            Dose(s, OutsideHeal);
+            s.HealGlow = 0.35f;
+            Active = true;
+        }
+
+        void Dose(Soldier s, float rate)
+        {
+            float amount = Mathf.Min(rate * dt, Mathf.Min(s.MaxHp - s.Hp, Stock));
+            s.Hp = Mathf.Min(s.MaxHp, s.Hp + amount);
+            Stock = Mathf.Max(0f, Stock - amount);
+        }
+    }
+
+    /// <summary>Arena kuralları.</summary>
     public void UpdateHealing(float dt, List<Soldier> soldiers)
     {
         Active = false;

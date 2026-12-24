@@ -4,7 +4,7 @@ using static AshesOfOrder.IsoMath;
 
 namespace AshesOfOrder;
 
-/// <summary>v0.20 tahkimat sunumu: yerleştirme modu (B / T), karo önizlemesi, barikat ve mayın çizimi, HUD satırı.</summary>
+/// <summary>v0.20 tahkimat sunumu: yerleştirme modu (B / T), karo önizlemesi, barikat ve mayın çizimi.</summary>
 public partial class Main
 {
     private static readonly Color LootFort = new(0.86f, 0.72f, 0.48f), LootMine = new(0.98f, 0.36f, 0.42f);
@@ -15,18 +15,13 @@ public partial class Main
     private Label? _fortInfo;
     /// <summary>Etkin yerleştirme modu; null ise kapalı.</summary>
     internal FortKind? Placing { get; private set; }
-    internal string FortText => _fortInfo?.Text ?? "";
-    // Duraklatmada verilen, henüz işlenmemiş kurma emirleri: önizlemede dolu sayılır ve stoktan düşülür
-    private readonly List<(FortKind Kind, Vector2I Cell)> _fortOrders = new();
+    // Duraklatmada verilen, henüz işlenmemiş kurma emirleri: önizlemede dolu sayılır ve kuracak askerden düşülür
+    private readonly List<(FortKind Kind, Vector2I Cell, int Builder)> _fortOrders = new();
 
     private static string FortName(FortKind kind) => kind == FortKind.Barricade ? "Barikat" : "Mayın";
 
-    private int FortLeft(FortKind kind)
-    {
-        int n = _battle.FortStock(kind);
-        foreach (var o in _fortOrders) if (o.Kind == kind) n--;
-        return n;
-    }
+    /// <summary>Seçili askerlerin üzerinde kalan (bekleyen emirler düşülmüş).</summary>
+    private int FortLeft(FortKind kind) => SelectedCount(Battle.ItemOf(kind));
 
     private void TogglePlacing(FortKind kind)
     {
@@ -34,47 +29,39 @@ public partial class Main
         if (Placing == kind) { Placing = null; return; }
         Placing = null;
         if (_selection.SelectedSoldierIds.Count == 0) { _timeHud.Flash("Önce dışarıdaki bir askeri seç", SaveWarn); return; }
-        if (FortLeft(kind) <= 0) { _timeHud.Flash($"{FortName(kind)} kalmadı", SaveWarn); return; }
+        if (FortLeft(kind) <= 0) { _timeHud.Flash($"Seçili askerde {FortName(kind).ToLowerInvariant()} yok", SaveWarn); return; }
         Placing = kind;
     }
 
     private FortCheck CheckPlacing(FortKind kind, Vector2 at, out Vector2I cell, out Soldier? builder)
     {
-        FortCheck check = _battle.CheckFort(kind, _selection.SelectedSoldierIds, at, out cell, out builder);
+        var reserved = new List<int>();
+        foreach (var o in _fortOrders) if (o.Kind == kind) reserved.Add(o.Builder);
+        FortCheck check = _battle.CheckFort(kind, _selection.SelectedSoldierIds, at, out cell, out builder, reserved);
         if (check != FortCheck.Ok) return check;
-        if (FortLeft(kind) <= 0) return FortCheck.NoStock;
         foreach (var o in _fortOrders) if (o.Cell == cell) return FortCheck.Occupied;
         return FortCheck.Ok;
     }
 
-    /// <summary>Sol tık: geçerli karoya kurma emri verir. Mod, stok bitene veya kapatılana kadar açık kalır.</summary>
+    /// <summary>Sol tık: geçerli karoya kurma emri verir. Emir, önizlemede kuracak görünen askere gider. Mod, eşya bitene veya kapatılana kadar açık kalır.</summary>
     private void PlaceAt(Vector2 at)
     {
         if (Placing is not FortKind kind) return;
-        FortCheck check = CheckPlacing(kind, at, out Vector2I cell, out _);
+        FortCheck check = CheckPlacing(kind, at, out Vector2I cell, out Soldier? builder);
         if (check != FortCheck.Ok) { _timeHud.Flash(FortReason(check), SaveWarn); return; }
-        _battle.Queue(BattleOrder.Fortify(kind, _selection.SelectedSoldierIds, CellCenter(cell)));
-        _fortOrders.Add((kind, cell));
+        _battle.Queue(BattleOrder.Fortify(kind, new[] { builder!.Id }, CellCenter(cell)));
+        _fortOrders.Add((kind, cell, builder.Id));
         if (FortLeft(kind) <= 0) Placing = null;
     }
 
     private static string FortReason(FortCheck check) => check switch
     {
-        FortCheck.NoStock => "Stok kalmadı",
+        FortCheck.NoStock => "Seçili askerde kalmadı",
         FortCheck.NoBuilder => "Önce dışarıdaki bir askeri seç",
         FortCheck.TooFar => "Asker çok uzak (3 karo)",
         FortCheck.Occupied => "Karo dolu",
         _ => "Buraya kurulamaz",
     };
-
-    private void UpdateFortInfo()
-    {
-        if (_fortInfo == null) return;
-        if (Placing != null && _selection.SelectedSoldierIds.Count == 0) Placing = null;   // seçim kalktı veya asker bindi
-        string stock = $"Barikat {FortLeft(FortKind.Barricade)} (B)    ·    Mayın {FortLeft(FortKind.Mine)} (T)";
-        _fortInfo.Text = Placing is FortKind kind ? $"{stock}    ·    YERLEŞTİR: {(kind == FortKind.Barricade ? "BARİKAT" : "MAYIN")}  (sol tık kur, sağ tık / Esc bitir)" : stock;
-        _fortInfo.Modulate = Placing != null ? FortGood.Lightened(0.3f) : Colors.White;
-    }
 
     // ---------- Çizim ----------
 

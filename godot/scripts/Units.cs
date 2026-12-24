@@ -77,6 +77,13 @@ public sealed class Soldier : Unit
     /// <summary>Ateş edebilir mi (Serbest Ateş ve mermisi var).</summary>
     public bool CanFire => Stance == FireStance.FireAtWill && Ammo != 0;
 
+    /// <summary>Kişisel ekipman (açık dünya); ölünce yere düşer.</summary>
+    public readonly Inventory Items = new();
+    /// <summary>Süren ilk yardımdan kalan can; 0 ise tedavi yok.</summary>
+    public float TreatLeft;
+    /// <summary>Bu adıma kadar yeni kit kullanamaz.</summary>
+    public long MedkitReadyTick;
+
     public Soldier(int id, Vector2 position, Vector2 slotOffset, float maxHp, SoldierRole role) : base(position, maxHp)
     {
         Id = id;

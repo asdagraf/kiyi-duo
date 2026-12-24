@@ -1,6 +1,15 @@
 # Sürüm geçmişi
 
-## Jeep arkasında bina saydamlığı (`fix/jeep-building-transparency`, yayımlanmadı)
+## v0.20 · Fortifications (`feat/v0.20-fortifications`, yayımlanmadı)
+
+- Açık dünyada portatif barikat (B, 400 can) ve kara mayını (T, 320 hasar, 2,2 karo, 1 sn kurulma). Karo önizlemesi, 3 karo erişim, başlangıçta 3’er, en çok 8’er.
+- Barikat askeri, zombiyi ve aracı durdurur, ateş ve görüş hattını kesmez. Asker çevresinden dolaşır, yol kapalıysa önünde bekler; asker bulunan karoya barikat kurulmaz. Zombi dolaşır veya kapalı geçitte kırar; Ağır 2 kat hasar verir.
+- Mayını yalnızca zombi tetikler; seyrek katmandaki zombi de basar ve kalıcı ölür. Ağır 1,6 kat hasar alır.
+- Tahkimat ve mayın ikmali (seed 42: 39 / 20); eski 660 noktanın kimliği ve yeri aynı.
+- Kayıt `schemaVersion` 4. Sürüm 1–3 başlangıç stoğuyla yüklenir.
+- Testler: yerleştirme, asker ve zombinin dolaşması, kırma süresi, barikat üstünden ateş, araç, mayın, 160 zombili kalabalık, ikmal, 2400 adım kayıt devamı, v0.19 koduyla yazılmış gerçek kayıt, arena, gerçek tuş ve fare olayları.
+
+## Jeep arkasında bina saydamlığı (`fix/jeep-building-transparency`)
 
 - Jeep’i örten bina ve ağaçlar da ambulans ve yaya askerdeki gibi saydamlaşır. Önceden yalnızca ambulans ve dışarıdaki askerler denetleniyordu.
 - Test: 59 binanın çevresinde asker, ambulans ve Jeep aynı konumda aynı sonucu verir.

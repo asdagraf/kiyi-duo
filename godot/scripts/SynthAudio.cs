@@ -119,7 +119,10 @@ public partial class SynthAudio : Node
                 case BattleEventKind.CratePicked: Play(Sfx.Pickup); break;
                 case BattleEventKind.LootPicked: Play(Sfx.Pickup); break;
                 case BattleEventKind.GrenadeThrown: Play(Sfx.Throw); break;
-                case BattleEventKind.GrenadeExploded: Play(Sfx.Explosion); break;
+                case BattleEventKind.GrenadeExploded or BattleEventKind.MineExploded: Play(Sfx.Explosion); break;
+                case BattleEventKind.FortPlaced: Play(Sfx.Throw); break;
+                case BattleEventKind.BarricadeHit: Play(Sfx.Ram, 0.1f); break;
+                case BattleEventKind.BarricadeBroken: Play(Sfx.Ram, 1f); break;
                 case BattleEventKind.BulletHit: if (hits++ < 2) Play(Sfx.Hit); break;
                 case BattleEventKind.Ram: Play(Sfx.Ram, e.Strength); break;
                 case BattleEventKind.ZombieDied: Play(Sfx.Death); break;

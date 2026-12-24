@@ -24,7 +24,7 @@ public static class SpecialZombies
     public static ZombieStats LegacyStats(ZombieKind kind) => BaseStats.StatsFor(kind);
 
     private static readonly ZombieStats Runner = new(Hp: 30f, Speed: 132f, Dps: 10f, Size: 0.78f);      // yürüyen askerden (120) hızlı
-    private static readonly ZombieStats Brute = new(Hp: 420f, Speed: 44f, Dps: 45f, Size: 1.6f) { RifleScale = 0.5f, VehicleScale = 1.5f };
+    private static readonly ZombieStats Brute = new(Hp: 420f, Speed: 44f, Dps: 45f, Size: 1.6f) { RifleScale = 0.5f, VehicleScale = 1.5f, BarricadeScale = 2f, BlastScale = 1.6f };
     private static readonly ZombieStats Screamer = new(Hp: 45f, Speed: 66f, Dps: 8f, Size: 0.95f);
 
     public static ZombieStats Stats(ZombieKind kind) => kind switch

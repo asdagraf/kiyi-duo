@@ -4,7 +4,7 @@ using Godot;
 
 namespace AshesOfOrder;
 
-public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits, Board, Stop, AttackMove, SetStance, Lights }
+public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits, Board, Stop, AttackMove, SetStance, Lights, PlaceBarricade, PlaceMine }
 
 // Hedef komut verildiği anda dünya koordinatına çevrilir. Kamera daha sonra kayabilir.
 // MoveUnits, emir anındaki seçili asker kimliklerinin kopyasını taşır: tekrar oynatmada seçim durumuna bağlı kalmaz.
@@ -21,6 +21,9 @@ public readonly record struct BattleOrder(OrderKind Kind, Vector2 Target = defau
     /// <summary>L: seçili askerlerin feneri ve araçların farı (Value 1 açık, 0 kapalı).</summary>
     public static BattleOrder Lights(IEnumerable<int> soldiers, IEnumerable<int> vehicles, bool on) =>
         new(OrderKind.Lights, default, [.. soldiers], [.. vehicles], on ? 1 : 0);
+    /// <summary>B / T + tık: verilen askerlerden en yakını hedef karoya barikat veya mayın kurar.</summary>
+    public static BattleOrder Fortify(FortKind kind, IEnumerable<int> soldiers, Vector2 target) =>
+        new(kind == FortKind.Barricade ? OrderKind.PlaceBarricade : OrderKind.PlaceMine, target, [.. soldiers]);
     public static BattleOrder SetStance(IEnumerable<int> soldiers, FireStance stance) =>
         new(OrderKind.SetStance, default, [.. soldiers], null, (int)stance);
     public static BattleOrder MoveUnits(IEnumerable<int> ids, Vector2 target) =>
@@ -61,6 +64,8 @@ public sealed class CommandQueue
                 case OrderKind.Stop: battle.StopUnits(order.Units ?? [], order.Vehicles ?? []); break;
                 case OrderKind.AttackMove: battle.CommandUnits(order.Units ?? [], order.Target, attack: true); break;
                 case OrderKind.Lights: battle.SetLights(order.Units ?? [], order.Vehicles ?? [], order.Value != 0); break;
+                case OrderKind.PlaceBarricade: battle.PlaceFort(FortKind.Barricade, order.Units ?? [], order.Target); break;
+                case OrderKind.PlaceMine: battle.PlaceFort(FortKind.Mine, order.Units ?? [], order.Target); break;
                 case OrderKind.SetStance: battle.SetStance(order.Units ?? [], (FireStance)order.Value); break;
                 default: throw new ArgumentOutOfRangeException(nameof(order));
             }

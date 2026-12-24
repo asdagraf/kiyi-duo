@@ -1,6 +1,20 @@
+# Oturum devri · 24 Aralık 2026 · v0.20 Fortifications
+
+- **Taban ve dal:** `origin/main` `c51a7c4` (PR #16 dahil) üzerinden yerel **`feat/v0.20-fortifications`**. Commit ve push yapılmadı.
+- **Kapsam:** [Fortifications](godot/scripts/Fortifications.cs), [FortView](godot/scripts/FortView.cs), iki yeni ikmal türü, kayıt sürümü 4. Testler [FortificationTests](godot/tests/FortificationTests.cs) içinde, `WorldTests` çalıştırır.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono. `dotnet build` 0 uyarı / 0 hata. 600 karelik penceresiz ana sahne temiz.
+- **SimulationTests:** 45/45.
+- **WorldTests:** penceresiz PASS. 160 zombi ve 16 barikatta adım ortalaması 0,3 ms, en uzun ~14 ms (bütçe 16,7). Barikat: normal 28,6 sn, Ağır 4,4 sn.
+- **Tek seferlik karşılaştırmalar:** v0.19 koduyla yazılan kayıt yeni kodda 600 adım sürdürüldü, v0.19 kodunun sonucuyla birebir aynı. Üç tohumlu arena koşusu (toplam 19.671 adım) `main` ile aynı özeti verdi.
+- **Görüntü:** Geçerli ve geçersiz önizleme, hasarlı barikat, mayın, patlama, gece ve HUD karelerde kontrol edildi.
+- **Teknik varsayımlar (onay bekliyor):** bütün denge değerleri (400 can, 320 hasar, 3 / 8 stok, 39 / 20 kutu), mayın tuşunun T olması (M ses), anında kurulum ve 3 karo erişim, patlamanın yakındaki askere bomba kadar hasar vermesi, eski kayıtlara başlangıç stoğu, kurulan barikat ve mayının geri toplanamaması.
+- **Sahip kararı:** Barikat askerleri de durdurur; asker çevresinden dolaşır ve arkasından ateş eder. Testler tek asker ve mangayla yürüyüş, saldırarak ilerleme, yoldayken kurulan duvar, kapalı çember, biniş / iniş ve kalabalıkta askerin barikata girmediğini denetler.
+- **Doğrulanmayan:** Pencereli oyunda elle oynanış ve denge, seslerin kulakla kontrolü, macOS.
+- **Sıradaki iş:** gerçek oyunda deneme ve denge, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · Jeep arkasında bina saydamlığı
 
-- **Taban ve dal:** `origin/main` `1c6969a` (PR #15, v0.19 dahil) üzerinden yerel **`fix/jeep-building-transparency`**. Commit ve push yapılmadı.
+- **Taban ve dal:** `origin/main` `1c6969a` (PR #15, v0.19 dahil) üzerinden **`fix/jeep-building-transparency`**. Commit `f3b1613`, PR #16 ile birleşti.
 - **Neden:** `CountyView.Prepare` yalnızca `game.Heal` ve `game.Soldiers` konumlarını denetliyordu; Jeep’e binen asker `Soldiers` listesinden çıktığı için bina opak kalıyordu.
 - **Düzeltme:** `CountyView.Hides` bütün `Battle.Vehicles` ve dışarıdaki askerleri denetler. Boş ambulans zaten saydamlaştırıyordu; boş Jeep de aynı davranır.
 - **Test ortamı:** Windows 11, Godot 4.8 stable mono. `dotnet build` 0 uyarı / 0 hata. 600 karelik penceresiz ana sahne temiz.

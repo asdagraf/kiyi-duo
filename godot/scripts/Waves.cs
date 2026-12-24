@@ -15,6 +15,10 @@ public readonly record struct ZombieStats(float Hp, float Speed, float Dps, floa
     public float RifleScale { get; init; } = 1f;
     /// <summary>Araç gövdesine verilen ısırık hasarının çarpanı.</summary>
     public float VehicleScale { get; init; } = 1f;
+    /// <summary>Barikata verilen hasarın çarpanı.</summary>
+    public float BarricadeScale { get; init; } = 1f;
+    /// <summary>Mayından alınan hasarın çarpanı.</summary>
+    public float BlastScale { get; init; } = 1f;
 }
 
 /// <summary>

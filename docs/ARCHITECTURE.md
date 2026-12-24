@@ -34,6 +34,15 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - Hareket, gövde itmesi, çarpma hasarı, sandık alma, motor sesi ve ölü mürettebat temizliği her araç için döngüde çalışır. Zombiler dışarıda asker yokken en yakın mürettebatlı aracın sürücüsünü hedefler. Hızlar: yürüme 120, ambulans 155, Jeep 168.
 - Ambulans içi tedavi `HealStation.UpdateHealing` içindedir: `Crew.Count >= (Moving ? 3 : 2)` ve stok varsa eksik canı en fazla olan (eşitlikte küçük kimlik) tek mürettebat 25 HP/sn iyileşir. `CrewHealing` ve `Patient` sunuma gider. Dışarıdaki alan tedavisi değişmedi; arena izleri bu yüzden aynı.
 
+### Savunma ve tahkimat (v0.20)
+
+- [Fortifications](../godot/scripts/Fortifications.cs) barikat ve mayınları `Battle` içinde tutar; haritaya (`County.Blocked`) yazmaz. Bu yüzden `LineOfSight` ve `ClearSight` barikatı görmez: alçak siper buradan gelir. Hareket ve rota barikatı ayrıca denetler.
+- Asker, zombi ve araç merkezi `Passable` ile, itme ve fırlatma `Fits` ile barikat karosuna giremez. `CountyPaths.Find` barikat karosunu ek maliyetle geçilebilir sayar (zombi 240, asker ve araç 2000) ve köşesinden çapraz geçirmez. Sonlu maliyet hem “dolaş ya da kır” kararını verir hem kapalı geçitte bütün haritanın taranmasını önler.
+- `HoldAtBarricade` barikata giren zombiyi geri alır; rotası o karodan geçiyorsa `Dps × BarricadeScale` hasar yazar, yalnızca itildiyse rotayı yeniler. Asker ve araç rotası (`UnitPath`) ilk barikatın önünde kesilir; yoldayken kurulan barikatta yeniden hesaplanır, saldırarak ilerleme korunur. Barikata tıklanırsa `OffBarricade` hedefi yakındaki boş karoya alır; dizilim, biniş ve iniş noktaları barikata düşmez. Yol kapalıysa biniş iptal olur.
+- `UpdateMines` bombalardan sonra çalışır. Tetik `Battle.Zombies` ve seyrek katmandır; patlama uyuyanları uyandırıp hasar verir, seyrek ölüler `Population.Kill` ile hemen düşer. Paylaşılan rastgele akış kullanılmaz.
+- `CheckFort` önizleme ve emir için ortaktır. `PlaceBarricade` / `PlaceMine` emirleri seçili asker kimliklerini taşır. [FortView](../godot/scripts/FortView.cs) modu, önizlemeyi ve çizimi tutar; mod simülasyona girmez.
+- `CacheKind.Fort` ve `Mine` ayrı rastgele akışla listenin sonuna eklenir. Kayıt `schemaVersion` 4: `SaveForts` (stok, barikat canı, mayının etkinleşme adımı). `tests/fixtures/save_v019.json` v0.19 koduyla yazılmış gerçek kayıttır.
+
 ### Özel zombiler (v0.19)
 
 - [SpecialZombies](../godot/scripts/SpecialZombies.cs) açık dünya istatistiklerini ve payları tutar. Ağır, `ZombieKind.Tank` türünün açık dünya karşılığıdır; `Screamer` arenada hiç seçilmez. Arena `WaveDirector` değerlerini kullanır.

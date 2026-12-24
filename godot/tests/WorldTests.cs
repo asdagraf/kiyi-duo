@@ -47,6 +47,9 @@ public partial class WorldTests : Node
             SpecialKinds(baseline);
             SpecialSave(baseline);
             BuildingFade(baseline);
+            Fortifications(baseline);
+            FortLoot(baseline);
+            FortSave(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -322,6 +325,44 @@ public partial class WorldTests : Node
             Check(outside.All(x => x.Waypoints.Count == 0 && !x.AttackMove) && g.Camera.Position.DistanceTo(cam) < 1f, "S stop without camera pan");
             await KeyTap(Godot.Key.F);
             Check(outside.All(x => x.Stance == FireStance.FireAtWill), "F fire at will");
+
+            // v0.20 gerçek tuşlarla: B barikat, T mayın, geçersiz karo, Esc ve sağ tık; M hâlâ sesi kapatır
+            {
+                await Tap(MouseButton.Left, outside[0].Position + new Vector2(2.5f * T, -2.5f * T));
+                await KeyTap(Godot.Key.B);
+                Check(g.Placing == null && b3.Barricades.Count == 0, "placing without a soldier");
+                await KeyTap(Godot.Key.F2);
+                await KeyTap(Godot.Key.B);
+                Check(g.Placing == FortKind.Barricade && g.FortText.Contains("BARİKAT") && g.FortText.Contains("Barikat 3"), "B placement mode " + g.FortText);
+                Vector2 self = outside[0].Position;
+                Vector2 free = CellCenter(WorldToCell(self)) + new[] { new Vector2(2, 0), new Vector2(-2, 0), new Vector2(0, 2), new Vector2(0, -2), new Vector2(2, 1), new Vector2(-2, -1) }
+                    .Select(o => o * T).First(o => b3.CheckFort(FortKind.Barricade, new[] { outside[0].Id }, CellCenter(WorldToCell(self)) + o, out _, out _) == FortCheck.Ok);
+                await Tap(MouseButton.Left, CellCenter(WorldToCell(self)));
+                Check(b3.Barricades.Count == 0 && g.Placing != null, "invalid cell accepted");
+                await Tap(MouseButton.Left, free);
+                for (int k = 0; k < 3; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                Check(b3.Barricades.Count == 1 && g.Placing == FortKind.Barricade && g.Selection.SelectedSoldierIds.Count == outside.Count && g.FortText.Contains("Barikat 2"), "B click");
+                await KeyTap(Godot.Key.Escape);
+                Check(g.Placing == null && !g.Clock.MenuOpen, "Esc left placement mode");
+                await KeyTap(Godot.Key.T);
+                Check(g.Placing == FortKind.Mine && g.FortText.Contains("MAYIN"), "T placement mode");
+                int[] routes = outside.Select(x => x.Waypoints.Count).ToArray();
+                await Tap(MouseButton.Right, free + new Vector2(0, 2 * T));
+                Check(g.Placing == null && b3.Mines.Count == 0 && outside.Select(x => x.Waypoints.Count).SequenceEqual(routes), "right click cancels without a move order");
+                // Duraklatmada verilen emir tek sayılır, devam edince işlenir
+                await KeyTap(Godot.Key.Space);
+                await KeyTap(Godot.Key.T);
+                Vector2 spot = CellCenter(WorldToCell(outside[0].Position));
+                await Tap(MouseButton.Left, spot);
+                await Tap(MouseButton.Left, spot);
+                Check(b3.Mines.Count == 0 && b3.Commands.Count == 1 && g.FortText.Contains("Mayın 2"), "paused mine order " + g.FortText);
+                await KeyTap(Godot.Key.A);
+                Check(g.Placing == null, "A left placement mode");
+                await KeyTap(Godot.Key.Escape);
+                await KeyTap(Godot.Key.Space);
+                for (int k = 0; k < 3; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                Check(b3.Mines.Count == 1 && b3.MineStock == Battle.StartMines - 1, "mine placed after pause");
+            }
 
             // v0.17 gerçek tuşlarla F9 (kayıt yok), F5 kaydet, durumu boz, F9 yükle (ayrı test dosyası)
             Main.SavePath = "user://saves/test_scene.json";
@@ -986,7 +1027,7 @@ public partial class WorldTests : Node
         timer.Stop();
         int ammo = loot.CountOf(CacheKind.Ammo), med = loot.CountOf(CacheKind.Medical), nade = loot.CountOf(CacheKind.Grenade);
         GD.Print($"loot seed={w.Seed} count={loot.All.Count} ammo={ammo} medical={med} grenade={nade} generation={timer.ElapsedMilliseconds}ms");
-        Check(loot.All.Count is >= 200 and <= 700 && ammo > 0 && med > 0 && nade > 0 && nade < med && nade < ammo, "loot counts");
+        Check(loot.All.Count is >= 200 and <= 900 && ammo > 0 && med > 0 && nade > 0 && nade < med && nade < ammo, "loot counts");
 
         // v0.18: yakıt ve tamir sonda, eskilerin kimliği korunur; istasyon, garaj, sanayi ve yol kenarında
         int fuel = loot.CountOf(CacheKind.Fuel), repair = loot.CountOf(CacheKind.Repair), old = ammo + med + nade;
@@ -995,7 +1036,7 @@ public partial class WorldTests : Node
         Check(w.Seed != 42 || (ammo, med, nade) == (229, 183, 32), "v0.15 caches moved");
         bool AtDoor(LootCache c, Func<House, bool> type) => w.Buildings.Any(b => type(b.Type) && (WorldToCell(c.Position) - b.Door).Abs() is var d && d.X <= 3 && d.Y <= 3);
         bool AtRoad(LootCache c) => Enumerable.Range(0, 49).Any(k => { var n = WorldToCell(c.Position) + new Vector2I(k % 7 - 3, k / 7 - 3); return w.Has(n.X, n.Y) && County.IsRoad(w.Tiles[w.Index(n.X, n.Y)]); });
-        var serviced = loot.All.Skip(old).ToList();
+        var serviced = loot.All.Skip(old).Where(c => c.Kind is CacheKind.Fuel or CacheKind.Repair).ToList();
         Check(serviced.Count(c => AtDoor(c, h => h is House.Fuel or House.Garage or House.Mill or House.Depot or House.Tank) || AtRoad(c)) > serviced.Count * 0.8f
               && serviced.Count(c => c.Kind == CacheKind.Fuel && AtDoor(c, h => h == House.Fuel)) >= 10, "vehicle supply places");
 

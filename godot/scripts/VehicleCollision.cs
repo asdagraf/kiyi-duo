@@ -43,7 +43,7 @@ public sealed partial class Battle
         }
         if (contact == null) { v.BlockedTicks = Mathf.Min(v.BlockedTicks, 0); return; }
 
-        if (!Map.Walkable(v.Position) || !NoDeeper(v, before)) v.Position = before;
+        if (!Passable(v.Position) || !NoDeeper(v, before)) v.Position = before;
         float moved = v.Position.DistanceTo(before);
         v.CurrentSpeed = moved / dt;
         if (v.Waypoints.Count == 0) return;
@@ -124,13 +124,14 @@ public sealed partial class Battle
         }
         foreach (var goal in goals)
         {
-            List<Vector2I> path = Map.FindPathAround(from, goal, avoid);
+            Vector2 end = final;
+            List<Vector2I> path = UnitPath(from, goal, avoid, ref end);
             if (path.Count == 0) continue;
             var route = new List<Vector2>();
             foreach (var c in path) route.Add(CellCenter(c));
-            route.Add(final);
+            route.Add(end);
             // Kendi karosunun ve hedef karonun merkezine yalnızca kestirme aracın üstünden geçiyorsa uğranır
-            if (route.Count > 2 && Clear(route[^3], final) && Map.LineOfSight(route[^3], final)) route.RemoveAt(route.Count - 2);
+            if (route.Count > 2 && Clear(route[^3], end) && Map.LineOfSight(route[^3], end) && !BarricadeBetween(route[^3], end)) route.RemoveAt(route.Count - 2);
             if (route.Count > 1 && (Clear(v.Position, route[1]) || !Clear(v.Position, route[0]))) route.RemoveAt(0);
             while (route.Count > 1 && v.Position.DistanceTo(route[0]) < PathSkipDistance && Clear(v.Position, route[1])) route.RemoveAt(0);
             v.Waypoints.Clear();
@@ -213,16 +214,17 @@ public sealed partial class Battle
     /// </summary>
     public bool TeleportTo(Vector2I target)
     {
-        if (!Map.Walkable(target)) return false;
+        if (!Passable(CellCenter(target))) return false;
         Vector2I[] sides = { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up };
         Vector2I? van = null, car = null;
-        foreach (var o in sides) if (van == null && Map.Walkable(target + o) && Map.Walkable(target + o * 2)) van = target + o * 2;
-        foreach (var o in sides) if (van == null && Map.Walkable(target + o)) van = target + o;
+        bool Open(Vector2I c) => Map.Walkable(c) && BarricadeAt(c) == null;
+        foreach (var o in sides) if (van == null && Open(target + o) && Open(target + o * 2)) van = target + o * 2;
+        foreach (var o in sides) if (van == null && Open(target + o)) van = target + o;
         if (van is not Vector2I vanCell) return false;
         if (Jeep is Jeep jeep)
         {
             float min = MinVehicleDistance(Heal, jeep);
-            bool Free(Vector2I c) => c != target && CellCenter(c).DistanceTo(CellCenter(vanCell)) >= min;
+            bool Free(Vector2I c) => Open(c) && c != target && CellCenter(c).DistanceTo(CellCenter(vanCell)) >= min;
             foreach (var o in new[] { Vector2I.Down, Vector2I.Up, Vector2I.Left, Vector2I.Right })
                 if (car == null && Map.Walkable(target + o * 2) && Free(target + o * 2)) car = target + o * 2;
             car ??= FreeCellNear(Map, target, Free);

@@ -18,6 +18,10 @@ public enum BattleEventKind
     VehicleBroken, // araç bozuldu (Strength = araç sırası)
     Scream,        // Çığlıkçı bağırdı (Strength = çekim yarıçapı)
     VehicleEmpty,  // yakıt bitti (Strength = araç sırası)
+    FortPlaced,    // barikat veya mayın kuruldu (Strength = (float)FortKind)
+    BarricadeHit,  // zombi barikata vurdu (kısıtlı aralıkla, Strength = zombi boyutu)
+    BarricadeBroken, // barikat yıkıldı
+    MineExploded,  // mayın patladı (Strength = vurulan zombi sayısı)
 }
 
 /// <summary>Simülasyonun bir karede ürettiği olay; çizim ve ses katmanı tarafından tüketilir.</summary>

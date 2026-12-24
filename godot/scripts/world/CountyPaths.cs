@@ -28,7 +28,9 @@ internal sealed class CountyPaths(County world)
     private readonly List<int> touched = new();
     private readonly PriorityQueue<int, int> open = new();
     /// <param name="avoid">Geçici daire engeller (dünya birimi): hiçbir adım bu dairelere girmez.</param>
-    public List<Vector2I> Find(Vector2I start, Vector2I end, IReadOnlyList<PathObstacle>? avoid = null)
+    /// <param name="barricades">Ek maliyetle, yalnızca düz adımla girilen karolar; köşelerinden çapraz geçilmez.</param>
+    public List<Vector2I> Find(Vector2I start, Vector2I end, IReadOnlyList<PathObstacle>? avoid = null,
+        IReadOnlyDictionary<int, Barricade>? barricades = null, int barricadeCost = 0)
     {
         int n = world.Size;
         var path = new List<Vector2I>();
@@ -60,6 +62,8 @@ internal sealed class CountyPaths(County world)
                     if (costs[j] < 0 || world.Blocked[j]) continue;
                     bool diagonal = dx != 0 && dy != 0;
                     if (diagonal && (world.Blocked[i + dx] || world.Blocked[i + dy * n])) continue;
+                    bool wall = barricades != null && barricades.ContainsKey(j);
+                    if (diagonal && barricades != null && (wall || barricades.ContainsKey(i + dx) || barricades.ContainsKey(i + dy * n))) continue;
                     if (avoid != null && Crosses(avoid, new Vector2I(x, y), new Vector2I(a, b))) continue;
                     int step = world.Tiles[j] switch
                     {
@@ -68,7 +72,7 @@ internal sealed class CountyPaths(County world)
                         Land.Wheat or Land.Crops => 16,
                         _ => 13
                     };
-                    int score = cost + (diagonal ? step * 14 / 10 : step);
+                    int score = cost + (diagonal ? step * 14 / 10 : step) + (wall ? barricadeCost : 0);
                     if (costs[j] != 0 && costs[j] <= score) continue;
                     if (costs[j] == 0) touched.Add(j);
                     costs[j] = score;

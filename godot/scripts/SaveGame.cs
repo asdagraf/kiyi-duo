@@ -13,10 +13,10 @@ namespace AshesOfOrder;
 
 public sealed class SaveData
 {
-    public const int CurrentSchema = 3;
+    public const int CurrentSchema = 4;
     /// <summary>
     /// 1 (v0.17) araç canı ve yakıtı içermez: araçlar dolu yüklenir. 1 ve 2 (v0.18) tek tip tür dağılımıyla yazılmıştır:
-    /// dünya eski türlerle sürer (<see cref="SaveZombies.LegacyKinds"/>).
+    /// dünya eski türlerle sürer (<see cref="SaveZombies.LegacyKinds"/>). 1–3 tahkimat içermez: manga başlangıç stoğunu alır.
     /// </summary>
     public static bool Supports(int schema) => schema is >= 1 and <= CurrentSchema;
 
@@ -35,6 +35,7 @@ public sealed class SaveData
     public SaveVehicle[] Vehicles = Array.Empty<SaveVehicle>();
     public SaveGrenade[] Grenades = Array.Empty<SaveGrenade>();
     public SaveZombies Zombies = new();
+    public SaveForts? Forts;                    // şema 4 (v0.20)
     public int[] LootTaken = Array.Empty<int>();
     public SaveOrder[] Orders = Array.Empty<SaveOrder>();
     public long NextSequence;
@@ -103,6 +104,27 @@ public sealed class SaveGrenade
 {
     public float[]? From, To;
     public float Age;
+}
+
+/// <summary>Tahkimat: kalan stok, kurulu barikatlar ve mayınlar (kuruluş sırasıyla).</summary>
+public sealed class SaveForts
+{
+    public int BarricadeStock, MineStock;
+    public SaveBarricade[] Barricades = Array.Empty<SaveBarricade>();
+    public SaveMine[] Mines = Array.Empty<SaveMine>();
+}
+
+public sealed class SaveBarricade
+{
+    public int X, Y;
+    public float Hp;
+    public long HitTick;
+}
+
+public sealed class SaveMine
+{
+    public int X, Y;
+    public long ArmTick;                        // bu adımda etkinleşir
 }
 
 public sealed class SaveOrder
@@ -206,6 +228,7 @@ public sealed partial class Battle
         var jeep = battle.AddJeep(JeepCell(map, start, heal));
         battle.UseLimitedAmmo();
         battle.UseLimitedGrenades();
+        battle.UseFortifications();
         battle.UseDayNight();
         var clear = new[] { CellCenter(start), CellCenter(heal), jeep.Position };
         battle.AttachPopulation(ZombiePopulation.Generate(map, seed, clear));
@@ -293,6 +316,7 @@ public sealed partial class Battle
         foreach (var g in Grenades) grenades.Add(new SaveGrenade { From = SaveData.V(g.From), To = SaveData.V(g.To), Age = g.Age });
         data.Grenades = grenades.ToArray();
 
+        data.Forts = CaptureForts();
         data.Zombies = Population.Export(this);
         var taken = new List<int>();
         foreach (var c in Loot!.All) if (c.Taken) taken.Add(c.Id);
@@ -402,6 +426,7 @@ public sealed partial class Battle
         Grenades.Clear();
         foreach (var g in data.Grenades) Grenades.Add(new Grenade(SaveData.V(g.From), SaveData.V(g.To)) { Age = g.Age });
 
+        RestoreForts(data.SchemaVersion >= 4 ? data.Forts : null);
         data.Zombies.LegacyKinds |= data.SchemaVersion < 3;
         Population!.Import(this, data.Zombies, id => byId.TryGetValue(id, out var s) && s.Alive ? s : null);
         var taken = new HashSet<int>(data.LootTaken);

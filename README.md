@@ -1,6 +1,6 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.19 · Special Zombies**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.20 · Fortifications**
 
 ## Proje Özeti
 
@@ -15,6 +15,17 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
+
+## v0.20 ile savunma ve tahkimat (`feat/v0.20-fortifications`)
+
+Yalnızca Redwood County’de geçerlidir; arena değişmedi.
+
+- **Yerleştirme:** Dışarıdaki bir askeri seç, **B** (barikat) veya **T** (mayın, tuzak) ile modu aç, 3 karo içindeki bir karoya sol tıkla. Yeşil karo geçerli, çarpılı kırmızı karo geçersizdir. Mod stok bitene kadar açık kalır; sağ tık, Esc veya aynı tuş kapatır. M ses kısayolu olarak kaldı. Seçili askerlerden karoya en yakın olan hemen kurar.
+- **Barikat (400 can):** Bir karoyu kaplar. Asker, zombi ve araçları durdurur; asker çevresinden dolaşır, yol kapalıysa önünde bekler. Zombi çevresinden dolaşır, geçit kapalıysa veya dolanma yaklaşık 20 karodan uzunsa saldırıp kırar. Normal zombi tek başına 28,6 sn’de, Ağır (barikata 2 kat hasar) 4,4 sn’de yıkar. Alçak siperdir: askerler arkasından ateş eder, zombi görüşünü kesmez. Üzerinde asker, zombi veya araç olan karoya kurulmaz. Araçlar dolaşır, yol yoksa önünde durur.
+- **Kara mayını:** 1 sn sonra etkinleşir. Yalnızca zombi (0,6 karo) tetikler, dost asker ve araç tetiklemez. 2,2 karo yarıçapta 320 hasar (kenarda %40), Ağır’a 1,6 kat; zombileri fırlatır ve 48 karodan duyulur. Patlama yarıçapındaki askerler el bombasındaki dost ateşi kadar (18–44) hasar alır, araçlar almaz.
+- **Stok ve ikmal:** Manga 3 barikat ve 3 mayınla başlar, her birinden en çok 8 taşır. Askerî, polis ve sanayi ağırlıklı yeni kutular +2 verir (seed 42: 39 tahkimat, 20 mayın). Eski 660 nokta ve kimlikleri aynı.
+- **HUD:** Kalan barikat ve mayın sayısı, etkin yerleştirme modu; hasarlı barikatta can çubuğu, mayında kurulurken sarı, etkinken kırmızı ışık.
+- **Kayıt:** Barikatlar, mayınlar, stok ve ikmaller F5 ile kaydedilir. v0.17–v0.19 kayıtları açılır ve başlangıç stoğuyla sürer.
 
 ## v0.19 ile özel zombiler (`feat/v0.19-special-zombies`)
 
@@ -153,6 +164,7 @@ Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapıl
 | F5 / F9 | Açık dünyada hızlı kayıt / hızlı yükleme |
 | E | Açık dünya: seçili askerler en yakın boş koltuğa biner, seçili araç boşalır. Arena: ambulansa bin / in |
 | Q | İmlecin olduğu yere el bombası at (açık dünyada stoktan) |
+| B / T + sol tık | Açık dünya: seçili askerle barikat / mayın kur (sağ tık, Esc veya aynı tuş bitirir) |
 | L | Seçili askerlerin fenerini / aracın farını aç veya kapat |
 | Ok tuşları / WASD (seçim yokken) / Orta tık sürükle / Ctrl + sol tık sürükle | Kamerayı kaydır (Ctrl basılıyken kutu seçimi başlamaz; seçim varken A ve S emirdir) |
 | Fare tekerleği | Yakınlaştır / uzaklaştır (açık dünya 0,18×–2,6×, arena 0,5×–2×) |
@@ -264,6 +276,8 @@ godot/
     ├── Waves.cs            Dalga yöneticisi, zombi tipleri ve dalgaya göre ölçeklenen istatistikler
     ├── ZombiePopulation.cs  Açık dünya kalıcı nüfusu: tohumlu üretim, mekânsal ızgara, uzaklık katmanları
     ├── ZombieSenses.cs      Zombi görüşü, ses yayılımı ve Gezinme / Araştırma / Takip durum makinesi
+    ├── Fortifications.cs   Barikat ve mayın: yerleştirme, geçiş, patlama, kayıt
+    ├── FortView.cs         Yerleştirme modu, önizleme, barikat / mayın çizimi ve HUD satırı
     ├── Vehicle.cs          Araç tabanı (4 koltuk, rota, yumuşak dönüş) ve Jeep
     ├── HealStation.cs      Ambulans: Vehicle + alan tedavisi ve içeride koşullu tedavi
     ├── SupplyCrate.cs      İkmal sandığı ve tipleri (Sağlık, Mühimmat)

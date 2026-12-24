@@ -284,7 +284,7 @@ public sealed class ZombiePopulation
                 Vector2 to = z.Goal - z.Position;
                 if (to.Length() < 0.7f * T || z.MindTimer <= 0f) { z.Mind = ZombieMind.Wander; z.Target = null; continue; }
                 Vector2 step = to.Normalized() * z.Stats.Speed * Battle.InvestigateSpeedScale * dt;
-                if (_map.Walkable(z.Position + step)) { z.Position += step; z.Facing = Mathf.Atan2(to.Y, to.X); }
+                if (battle.Passable(z.Position + step)) { z.Position += step; z.Facing = Mathf.Atan2(to.Y, to.X); }
                 else z.MindTimer = Mathf.Min(z.MindTimer, 2f);
                 if ((id + tick) % RoamInterval == 0) { _pos[id] = z.Position; Rebucket(id); }
                 continue;
@@ -302,7 +302,7 @@ public sealed class ZombiePopulation
             if (!_walking[id]) continue;
             Vector2 dir = new(Mathf.Cos(_heading[id]), Mathf.Sin(_heading[id]));
             Vector2 next = z.Position + dir * z.Stats.Speed * RoamSpeedScale * dt;
-            if (_map.Walkable(next)) { z.Position = next; z.Facing = _heading[id]; }
+            if (battle.Passable(next)) { z.Position = next; z.Facing = _heading[id]; }
             else _walking[id] = false;
         }
         if (tick % TierInterval == 0) Refresh(battle);
@@ -526,17 +526,19 @@ public sealed class ZombiePopulation
         _rng.Restore(data.Draws);
     }
 
-    /// <summary>Tam simülasyonda ölen zombi kalıcı olarak silinir.</summary>
+    /// <summary>Tam simülasyonda ya da mayınla seyrek katmanda ölen zombi kalıcı olarak silinir.</summary>
     internal void Kill(Zombie z)
     {
         int id = z.PopulationId;
         if (id < 0 || _tier[id] == ZombieTier.Dead) return;
+        bool active = _tier[id] == ZombieTier.Active;
+        if (!active) Roaming.Remove(z);
         _buckets[_bucket[id]].Remove(id);
         _tier[id] = ZombieTier.Dead;
         _touched[id] = true;
         _body[id] = null;
         _hp[id] = 0f;
         Alive--;
-        ActiveCount = Math.Max(0, ActiveCount - 1);
+        if (active) ActiveCount = Math.Max(0, ActiveCount - 1);
     }
 }

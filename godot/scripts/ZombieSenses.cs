@@ -9,7 +9,7 @@ public enum ZombieMind : byte { Wander, Investigate, Chase }
 
 /// <summary>Ses olayı: kaynak ve duyulma yarıçapı (dünya birimi).</summary>
 public readonly record struct Noise(Vector2 Position, float Radius, NoiseKind Kind);
-public enum NoiseKind : byte { Rifle, Shotgun, Sniper, Grenade, Engine, Scream }
+public enum NoiseKind : byte { Rifle, Shotgun, Sniper, Grenade, Engine, Scream, Mine }
 
 /// <summary>
 /// v0.13 zombi zekâsı: görüş, ses ve üç durumlu davranış. Yalnızca açık dünyada (Map.County != null) çalışır;
@@ -227,7 +227,7 @@ public sealed partial class Battle
         if (z.MindTimer <= 0f) { StartWander(z); return; }
         float speed = z.Stats.Speed * InvestigateSpeedScale;
         Vector2 before = z.Position;
-        if (z.Position.DistanceTo(z.Goal) < 2.5f * T && Map.ClearSight(z.Position, z.Goal))
+        if (z.Position.DistanceTo(z.Goal) < 2.5f * T && Map.ClearSight(z.Position, z.Goal) && !BarricadeBetween(z.Position, z.Goal))
         {
             z.Waypoints.Clear();
             z.MoveToward(z.Goal, 0f, speed, dt);
@@ -243,6 +243,7 @@ public sealed partial class Battle
             }
             z.FollowWaypoints(speed, dt);
         }
+        HoldAtBarricade(z, before, dt);
         if (!Map.Walkable(z.Position)) z.Position = before;
     }
 
@@ -265,17 +266,17 @@ public sealed partial class Battle
             float angle = Hash(z.PopulationId, Tick, 5) * Mathf.Tau;
             float radius = Hash(z.PopulationId, Tick, 6) * WanderRadius;
             Vector2 goal = z.Home + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
-            z.Goal = Map.Walkable(goal) && Map.ClearSight(z.Position, goal) ? goal : z.Position;
+            z.Goal = Map.Walkable(goal) && Map.ClearSight(z.Position, goal) && !BarricadeBetween(z.Position, goal) ? goal : z.Position;
             z.MindTimer = 3f + 3f * Hash(z.PopulationId, Tick, 7);
         }
         Vector2 before = z.Position;
         z.MoveToward(z.Goal, 2f, z.Stats.Speed * WanderSpeedScale, dt);
-        if (!Map.Walkable(z.Position)) { z.Position = before; z.Goal = before; }
+        if (!Passable(z.Position)) { z.Position = before; z.Goal = before; }
     }
 
     private void PathTo(Zombie z, Vector2 goal)
     {
-        List<Vector2I> path = Map.FindPath(Map.WalkableCellOf(z.Position), Map.WalkableCellOf(goal));
+        List<Vector2I> path = ZombiePath(Map.WalkableCellOf(z.Position), Map.WalkableCellOf(goal));
         z.Waypoints.Clear();
         for (int i = 1; i < path.Count; i++) z.Waypoints.Add(CellCenter(path[i]));
         if (path.Count > 0) z.Waypoints.Add(goal);

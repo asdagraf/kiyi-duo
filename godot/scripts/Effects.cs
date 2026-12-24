@@ -75,7 +75,11 @@ public sealed class Effects
                 case BattleEventKind.Scream: ScreamWave(e.Position, e.Strength); break;
                 case BattleEventKind.VehicleHit: BulletImpact(e.Position, e.Direction); break;
                 case BattleEventKind.VehicleBroken: RamImpact(e.Position, Vector2.Up, 1f); break;
-                case BattleEventKind.GrenadeExploded: Explosion(e.Position); break;
+                case BattleEventKind.GrenadeExploded: Explosion(e.Position, Battle.GrenadeRadius); break;
+                case BattleEventKind.MineExploded: Explosion(e.Position, Battle.MineRadius); break;
+                case BattleEventKind.BarricadeHit: BulletImpact(e.Position, -e.Direction); break;
+                case BattleEventKind.BarricadeBroken: RamImpact(e.Position, Vector2.Up, 1f); break;
+                case BattleEventKind.FortPlaced: Rings.Add(new Ring { Position = e.Position, Life = 0.35f, Radius = 26f, Color = Dust }); break;
             }
         }
         if (Rings.Count > MaxRings) Rings.RemoveRange(0, Rings.Count - MaxRings);
@@ -116,12 +120,12 @@ public sealed class Effects
         }
     }
 
-    /// <summary>El bombası patlaması: şok dalgası, parlama halkası, kıvılcım/toz ve yanık izi.</summary>
-    public void Explosion(Vector2 at)
+    /// <summary>El bombası ve mayın patlaması: şok dalgası, parlama halkası, kıvılcım/toz ve yanık izi.</summary>
+    public void Explosion(Vector2 at, float radius)
     {
-        Rings.Add(new Ring { Position = at, Life = 0.5f, Radius = Battle.GrenadeRadius, Color = new Color(1f, 0.55f, 0.25f) });
+        Rings.Add(new Ring { Position = at, Life = 0.5f, Radius = radius, Color = new Color(1f, 0.55f, 0.25f) });
         Rings.Add(new Ring { Position = at, Life = 0.22f, Radius = 42f, Color = new Color(1f, 0.92f, 0.65f) });
-        Rings.Add(new Ring { Position = at, Life = 0.7f, Radius = Battle.GrenadeRadius * 0.8f, Color = Dust });
+        Rings.Add(new Ring { Position = at, Life = 0.7f, Radius = radius * 0.8f, Color = Dust });
         for (int i = 0; i < 28 && Sparks.Count < MaxSparks; i++)
         {
             Vector2 v = Vector2.Right.Rotated(R(0f, Mathf.Tau)) * R(80f, 240f);

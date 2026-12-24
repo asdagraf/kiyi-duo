@@ -206,7 +206,7 @@ public sealed partial class Battle
         final = w;
         if (!exact && !Map.TryNearestWalkable(w, out cell)) return false;
         if (!exact) final = CellCenter(cell);
-        return true;
+        return OffBarricade(w, ref cell, ref final);
     }
 
     /// <summary>Tek tık: engel üstüne tıklanırsa en yakın yürünebilir karo; yol yoksa mevcut yol korunur.</summary>
@@ -350,8 +350,12 @@ public sealed partial class Battle
     private bool RouteSoldier(Soldier s, Vector2I destCell, Vector2 finalPoint)
     {
         s.AttackMove = false;   // her yeni yol düz yürüyüştür; CommandUnits(attack) bayrağı sonra koyar
-        List<Vector2I> path = Map.FindPath(Map.WalkableCellOf(s.Position), destCell);
+        // Barikat varken son noktanın kendi karosuna gidilir: dizilim noktası komşu karodaysa son adım köşeden geçmez
+        if (_barricadeCells.Count > 0 && Passable(finalPoint)) destCell = WorldToCell(finalPoint);
+        Vector2 end = finalPoint;
+        List<Vector2I> path = UnitPath(Map.WalkableCellOf(s.Position), destCell, null, ref end);
         if (path.Count == 0) return false;
+        if (end != finalPoint) finalPoint = end + s.SlotOffset;   // yol kapalı: barikatın önünde dizilimle bekler
         s.Waypoints.Clear();
         for (int k = 1; k < path.Count - 1; k++) s.Waypoints.Add(CellCenter(path[k]));
         s.Waypoints.Add(finalPoint);
@@ -363,7 +367,7 @@ public sealed partial class Battle
     private Vector2 SlotTarget(Vector2 final, Vector2 offset)
     {
         Vector2 p = final + offset;
-        return Map.Walkable(p) && Map.LineOfSight(final, p) ? p : final;
+        return Passable(p) && Map.LineOfSight(final, p) ? p : final;
     }
 
     /// <summary>
@@ -508,13 +512,13 @@ public sealed partial class Battle
         for (int dy = -1; dy <= 1; dy++)
         {
             var c = new Vector2I(own.X + dx, own.Y + dy);
-            if (!Map.Walkable(c)) continue;
             Vector2 p = CellCenter(c);
+            if (!Passable(p)) continue;
             if (p.DistanceTo(v.Position) < v.Body) continue;
             spots.Add((p.DistanceTo(side), p));
         }
         spots.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.P.X != b.P.X ? a.P.X.CompareTo(b.P.X) : a.P.Y.CompareTo(b.P.Y));
-        if (spots.Count == 0) spots.Add((0f, Map.Walkable(side) ? side : v.Position));
+        if (spots.Count == 0) spots.Add((0f, Passable(side) ? side : v.Position));
         for (int i = 0; i < v.Crew.Count; i++)
         {
             Soldier s = v.Crew[i];
@@ -522,7 +526,7 @@ public sealed partial class Battle
             if (i >= spots.Count)
             {
                 Vector2 nudge = spot + Slots[i % Slots.Length];
-                if (Map.Walkable(nudge)) spot = nudge;
+                if (Passable(nudge)) spot = nudge;
             }
             s.Position = s.PreviousPosition = spot;
             s.Waypoints.Clear();
@@ -543,6 +547,8 @@ public sealed partial class Battle
         if (s.BoardTarget is not Vehicle v) return;
         Vector2I cell = Map.WalkableCellOf(v.Position);
         if (!RouteSoldier(s, cell, v.Position)) { s.BoardTarget = null; return; }
+        // Araca giden yol barikatla kapalı: önüne kadar yürür, biniş iptal olur
+        if (s.Waypoints[^1] != v.Position) { s.BoardTarget = null; return; }
         s.BoardRepath = 0.5f;
     }
 
@@ -578,11 +584,18 @@ public sealed partial class Battle
             v.BlockedTicks = 0;
             return true;
         }
-        List<Vector2I> path = Map.FindPath(Map.WalkableCellOf(v.Position), cell);
-        if (path.Count == 0) return false;
+        if (!RouteDirect(v, cell, final)) return false;
         v.LastDriveTarget = w;
         v.LastDriveTime = SurvivalTime;
         v.BlockedTicks = 0;
+        return true;
+    }
+
+    /// <summary>Diğer araçları saymayan düz A* rotası; yol yoksa mevcut rota korunur.</summary>
+    private bool RouteDirect(Vehicle v, Vector2I cell, Vector2 final)
+    {
+        List<Vector2I> path = UnitPath(Map.WalkableCellOf(v.Position), cell, null, ref final);
+        if (path.Count == 0) return false;
         v.Waypoints.Clear();
         for (int k = 1; k < path.Count - 1; k++) v.Waypoints.Add(CellCenter(path[k]));
         v.Waypoints.Add(final);
@@ -642,6 +655,7 @@ public sealed partial class Battle
             v.PreviousPosition = v.Position;
             Vector2 before = v.Position;
             if (!Immobile(v) && !YieldsNow(v)) v.UpdateMovement(dt);
+            HoldAtBarricade(v, before);
             if (OpenWorld && v.HasDriver) ResolveVehicleMove(v, before, dt);
             BurnFuel(v, before);
             foreach (var c in v.Crew) c.Position = v.Position;
@@ -657,7 +671,9 @@ public sealed partial class Battle
         {
             // Saldırarak ilerle: ateş edebileceği hedef varken yürümez; yol bitince bayrak düşer
             bool engaged = s.AttackMove && s.CanFire && PickTarget(s, s.Weapon) != null;
+            Vector2 before = s.Position;
             if (!engaged) s.FollowWaypoints(SoldierSpeed, dt);
+            HoldAtBarricade(s, before);
             if (s.Waypoints.Count == 0) s.AttackMove = false;
             if (s.HitFlash > 0) s.HitFlash = Mathf.Max(0, s.HitFlash - dt);
             if (s.FlashGap > 0) s.FlashGap = Mathf.Max(0, s.FlashGap - dt);
@@ -668,6 +684,7 @@ public sealed partial class Battle
         Separate(dt);
         UpdateFire(dt);
         UpdateGrenades(dt);
+        UpdateMines();
         RemoveDeadZombies();
         Heal.UpdateHealing(dt, Soldiers);
         if (Map.County == null) Waves.AdvanceArena(dt, this);
@@ -759,7 +776,7 @@ public sealed partial class Battle
         }
 
         Vector2 before = z.Position;
-        if (dist < 2.5f * T && Map.LineOfSight(z.Position, target.Position))
+        if (dist < 2.5f * T && Map.LineOfSight(z.Position, target.Position) && !BarricadeBetween(z.Position, target.Position))
         {
             z.Waypoints.Clear();
             z.MoveToward(target.Position, reach - 2f, z.Stats.Speed, dt);
@@ -774,6 +791,7 @@ public sealed partial class Battle
             }
             z.FollowWaypoints(z.Stats.Speed, dt);
         }
+        HoldAtBarricade(z, before, dt);
         if (!Map.Walkable(z.Position)) z.Position = before;
     }
 
@@ -781,7 +799,7 @@ public sealed partial class Battle
     {
         Vector2I from = Map.WalkableCellOf(z.Position);
         Vector2I to = Map.WalkableCellOf(target.Position);
-        List<Vector2I> path = Map.FindPath(from, to);
+        List<Vector2I> path = ZombiePath(from, to);
         z.Waypoints.Clear();
         // İlk nokta kendi karomuz. Merkeze geri yürümek arkadaki zombiyle
         // karşılıklı itişe girer. A* köşe kesmeyen ilk komşuyu zaten doğruladı.
@@ -843,9 +861,9 @@ public sealed partial class Battle
     private void SoftMove(Unit u, Vector2 step)
     {
         Vector2 p = u.Position;
-        if (Map.Walkable(p + step)) u.Position = p + step;
-        else if (Map.Walkable(p + new Vector2(step.X, 0))) u.Position = p + new Vector2(step.X, 0);
-        else if (Map.Walkable(p + new Vector2(0, step.Y))) u.Position = p + new Vector2(0, step.Y);
+        if (Fits(u, p + step)) u.Position = p + step;
+        else if (Fits(u, p + new Vector2(step.X, 0))) u.Position = p + new Vector2(step.X, 0);
+        else if (Fits(u, p + new Vector2(0, step.Y))) u.Position = p + new Vector2(0, step.Y);
     }
 
     // share: a'nın aldığı itme payı (0 = yalnızca b itilir)
@@ -858,8 +876,8 @@ public sealed partial class Battle
         float overlap = minDist - d;
         Vector2 pa = a.Position - n * overlap * share;
         Vector2 pb = b.Position + n * overlap * (1f - share);
-        if (Map.Walkable(pa)) a.Position = pa;
-        if (Map.Walkable(pb)) b.Position = pb;
+        if (Fits(a, pa)) a.Position = pa;
+        if (Fits(b, pb)) b.Position = pb;
     }
 
     private void UpdateFire(float dt)
@@ -1121,7 +1139,8 @@ public sealed partial class Battle
     /// <summary>
     /// Kalıcı ikmal: dışarıdaki yaşayan asker (araçtakiler değil) 1,75 karoya gelince otomatik alır. Kimlik sırasıyla.
     /// Mermi kutusu 3 karo içindeki askerleri sınıf kapasitesine doldurur; sağlık ambulans stoğuna 100 ekler;
-    /// bomba kutusu stoğa 2 ekler (en çok 6); yakıt bidonu ve tamir kiti 10 karodaki en muhtaç araca yarar. İşe yaramayacaksa (mermiler, bomba stoğu veya araçlar dolu) kutu yerinde kalır.
+    /// bomba kutusu stoğa 2 ekler (en çok 6); yakıt bidonu ve tamir kiti 10 karodaki en muhtaç araca yarar;
+    /// tahkimat ve mayın kutusu ilgili stoğa 2 ekler (en çok 8). İşe yaramayacaksa (mermiler, bomba stoğu veya araçlar dolu) kutu yerinde kalır.
     /// </summary>
     private void UpdateLoot()
     {
@@ -1163,6 +1182,10 @@ public sealed partial class Battle
                 return (int)LootCaches.MedicalStock;
             case CacheKind.Fuel or CacheKind.Repair:
                 return ServiceVehicle(c);
+            case CacheKind.Fort:
+                return AddFortStock(FortKind.Barricade);
+            case CacheKind.Mine:
+                return AddFortStock(FortKind.Mine);
             default:
                 if (GrenadeStock < 0 || GrenadeStock >= MaxGrenades) return 0;
                 int n = Math.Min(GrenadesPerCache, MaxGrenades - GrenadeStock);

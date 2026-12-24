@@ -126,6 +126,12 @@ public sealed class WorldMap
         return TryNearestWalkable(w, out Vector2I n) ? n : c;
     }
 
+    /// <summary>Barikatları ek maliyetli karo sayan yol: dolanmak bu maliyetten ucuzsa çevrelerinden geçer.</summary>
+    /// <param name="barricades">Açık dünyada ek maliyetle geçilebilen karolar (anahtar x + y × Size).</param>
+    public List<Vector2I> FindPath(Vector2I from, Vector2I to, IReadOnlyList<PathObstacle>? avoid,
+        IReadOnlyDictionary<int, Barricade> barricades, int barricadeCost) =>
+        _paths == null ? FindPath(from, to) : Walkable(from) && Walkable(to) ? _paths.Find(from, to, avoid, barricades, barricadeCost) : new List<Vector2I>();
+
     /// <summary>A* karo yolu (başlangıç dahil). Yol yoksa boş liste.</summary>
     public List<Vector2I> FindPath(Vector2I from, Vector2I to)
     {

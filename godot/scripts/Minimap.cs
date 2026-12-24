@@ -87,6 +87,9 @@ public partial class Minimap : Control
                 Color col = c.Kind switch { CacheKind.Ammo => AmmoDot, CacheKind.Medical => MedDot, CacheKind.Grenade => GrenadeDot, _ => Main.LootColor(c.Kind) };
                 DrawRect(new Rect2(p.X - 1f, p.Y - 1f, 2f, 2f), col with { A = 0.9f });
             }
+        // Kurulu barikat (kum rengi) ve mayın (kırmızı)
+        foreach (var b in _battle.Barricades) DrawRect(new Rect2(M(b.Position) - Vector2.One, new Vector2(2.4f, 2.4f)), Main.LootColor(CacheKind.Fort));
+        foreach (var m in _battle.Mines) DrawCircle(M(m.Position), 1.3f, Main.LootColor(CacheKind.Mine));
         // Zombiler (Tank daha büyük)
         if (_battle.Population is ZombiePopulation pop)
             foreach (Zombie z in pop.Roaming) DrawCircle(M(z.Position), 1.1f, ZombieDot with { A = 0.45f });

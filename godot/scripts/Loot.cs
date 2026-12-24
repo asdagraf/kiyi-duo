@@ -5,7 +5,7 @@ using static AshesOfOrder.IsoMath;
 
 namespace AshesOfOrder;
 
-public enum CacheKind : byte { Ammo, Medical, Grenade, Fuel, Repair }
+public enum CacheKind : byte { Ammo, Medical, Grenade, Fuel, Repair, Fort, Mine }
 
 /// <summary>Kalıcı ikmal noktası. Alınınca Taken olur ve bir daha doğmaz.</summary>
 public sealed class LootCache
@@ -26,7 +26,8 @@ public sealed class LootCache
 /// <summary>
 /// Redwood County ikmal noktaları (v0.15). Tohumdan, bina türü ve bölgeye göre kapı önlerine yerleşir:
 /// mermi polis / askerî / şehir merkezi / banliyö, sağlık hastane / klinik / eczane / şehir merkezi ağırlıklı,
-/// el bombası seyrek ve askerî ağırlıklı, yakıt ve tamir kiti (v0.18) istasyon / garaj / sanayi / yol kenarı ağırlıklı. Su, engel ve başlangıçtan ulaşılamayan karolar dışlanır.
+/// el bombası seyrek ve askerî ağırlıklı, yakıt ve tamir kiti (v0.18) istasyon / garaj / sanayi / yol kenarı ağırlıklı,
+/// barikat ve mayın (v0.20) askerî / polis / sanayi ağırlıklı. Su, engel ve başlangıçtan ulaşılamayan karolar dışlanır.
 /// Zamanla yeni ikmal oluşmaz (bkz. DECISIONS ve ROADMAP "kalıcı ikmal seferi").
 /// </summary>
 public sealed class LootCaches
@@ -120,6 +121,7 @@ public sealed class LootCaches
             }
         }
         AddVehicleSupplies(loot, w, seed, reach, used, clear, clearSq);
+        AddFortSupplies(loot, w, seed, reach, used, clear, clearSq);
         loot._open.AddRange(loot.All);
         return loot;
     }
@@ -172,6 +174,34 @@ public sealed class LootCaches
                 Add(cell, rng.NextDouble() < RoadsideFuelShare ? CacheKind.Fuel : CacheKind.Repair);
                 break;
             }
+    }
+
+    // v0.20 · Bina başına (barikat, mayın) olasılığı: askerî, polis ve sanayi ağırlıklı.
+    private static (float Fort, float Mine) FortOdds(House type) => type switch
+    {
+        House.Barracks => (0.35f, 0.5f),
+        House.Gate or House.Watch => (0.3f, 0.4f),
+        House.Police => (0.15f, 0.12f),
+        House.Mill or House.Depot => (0.15f, 0.03f),
+        House.Garage => (0.2f, 0f),
+        House.Fire => (0.05f, 0f),
+        _ => (0f, 0f),
+    };
+
+    /// <summary>Tahkimat ikmali de ayrı akışla en sona eklenir: v0.15 ve v0.18 noktalarının kimliği ve yeri değişmez.</summary>
+    private static void AddFortSupplies(LootCaches loot, County w, int seed, bool[] reach, List<Vector2I> used, IReadOnlyList<Vector2> clear, float clearSq)
+    {
+        var rng = new Random(unchecked(seed * 7919 + 0xF047));
+        foreach (var b in w.Buildings)
+        {
+            var (fort, mine) = FortOdds(b.Type);
+            foreach (var (kind, odds) in new[] { (CacheKind.Fort, fort), (CacheKind.Mine, mine) })
+            {
+                if (odds <= 0f || rng.NextDouble() >= odds || !Spot(w, reach, b.Door, b.Lot, used, clear, clearSq, rng, out Vector2I cell)) continue;
+                used.Add(cell);
+                loot.All.Add(new LootCache(loot.All.Count, CellCenter(cell), kind));
+            }
+        }
     }
 
     /// <summary>Kapının çevresinde (3 karoya kadar), lot dışında, ulaşılabilir ve diğer ikmallerden uzak bir karo.</summary>

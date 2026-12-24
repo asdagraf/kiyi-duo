@@ -46,6 +46,7 @@ public partial class WorldTests : Node
             SurvivalSave(baseline);
             SpecialKinds(baseline);
             SpecialSave(baseline);
+            BuildingFade(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -72,6 +73,36 @@ public partial class WorldTests : Node
             Check(!depths.ContainsKey(lot.Position - Vector2I.One) && !depths.ContainsKey(lot.End),
                 "rear objects and naturally closer objects keep their depth");
         }
+    }
+
+    /// <summary>Binayı örtülen birim saydamlaştırır: Jeep, ambulans ve yaya asker aynı konumda aynı sonucu verir.</summary>
+    private static void BuildingFade(County w)
+    {
+        var b = Battle.CreateOpenWorld(new WorldMap(w), w.Seed);
+        var jeep = b.Jeep!;
+        Check(b.Embark(b.Soldiers[0], b.Heal) && b.Embark(b.Soldiers[0], jeep), "fade crew");
+        int hidden = 0, open = 0;
+        foreach (var building in w.Buildings.Where((_, i) => i % 40 == 0))
+        {
+            Vector2 away = (Vector2)building.Lot.End * T + new Vector2(20 * T, 20 * T);   // binanın önü: örtülmez
+            void Clear() { foreach (var v in b.Vehicles) v.Position = away; foreach (var s in b.Soldiers) s.Position = away; }
+            Clear();
+            Check(!CountyView.Hides(b, building), $"{building.Type} faded by units in front");
+            for (int y = -4; y <= building.Lot.Size.Y + 2; y++)
+                for (int x = -4; x <= building.Lot.Size.X + 2; x++)
+                {
+                    Vector2 at = CellCenter(building.Lot.Position + new Vector2I(x, y));
+                    bool Fades(Action place) { Clear(); place(); return CountyView.Hides(b, building); }
+                    bool foot = Fades(() => b.Soldiers[0].Position = at), van = Fades(() => b.Heal.Position = at), car = Fades(() => jeep.Position = at);
+                    Check(foot == van && van == car, $"{building.Type} fade at {x},{y}: soldier={foot} ambulance={van} jeep={car}");
+                    if (car) hidden++; else open++;
+                }
+            Clear();
+            jeep.Position = CellCenter(building.Lot.Position - Vector2I.One);
+            Check(CountyView.Hides(b, building), $"{building.Type} hides jeep without fading");
+        }
+        Check(hidden > 500 && open > 500, $"fade samples {hidden}/{open}");
+        GD.Print($"PASS building fade: soldier, ambulance and jeep agree ({hidden} hidden, {open} open positions)");
     }
 
     private static void RoadFixtures()

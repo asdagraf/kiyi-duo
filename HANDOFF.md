@@ -1,6 +1,19 @@
+# Oturum devri · 24 Aralık 2026 · Jeep arkasında bina saydamlığı
+
+- **Taban ve dal:** `origin/main` `1c6969a` (PR #15, v0.19 dahil) üzerinden yerel **`fix/jeep-building-transparency`**. Commit ve push yapılmadı.
+- **Neden:** `CountyView.Prepare` yalnızca `game.Heal` ve `game.Soldiers` konumlarını denetliyordu; Jeep’e binen asker `Soldiers` listesinden çıktığı için bina opak kalıyordu.
+- **Düzeltme:** `CountyView.Hides` bütün `Battle.Vehicles` ve dışarıdaki askerleri denetler. Boş ambulans zaten saydamlaştırıyordu; boş Jeep de aynı davranır.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono. `dotnet build` 0 uyarı / 0 hata. 600 karelik penceresiz ana sahne temiz.
+- **SimulationTests:** 45/45.
+- **WorldTests:** penceresiz PASS. Yeni `building fade`: asker, ambulans ve Jeep 6.535 konumda aynı sonucu verdi.
+- **Görüntü:** Dört kişilik mürettebatla Jeep ve ambulans aynı ahırın arkasında ayrı karelerde kontrol edildi.
+- **Doğrulanmayan:** Pencereli oyunda elle sürüş, macOS.
+- **Not:** v0.20 keşif sisi denemesi proje sahibinin isteğiyle iptal edildi, dalı silindi.
+- **Sıradaki iş:** gerçek oyunda deneme, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · v0.19 Special Zombies
 
-- **Taban ve dal:** `origin/main` `905ba6e` (PR #14, v0.18 dahil) üzerinden yerel **`feat/v0.19-special-zombies`**. Commit ve push yapılmadı. Aşağıdaki v0.18 kaydı PR #14 ile birleşti.
+- **Taban ve dal:** `origin/main` `905ba6e` (PR #14, v0.18 dahil) üzerinden yerel **`feat/v0.19-special-zombies`**. Commit `c828d34`, PR #15 ile birleşti. Aşağıdaki v0.18 kaydı PR #14 ile birleşti.
 - **Kapsam:** [SpecialZombies](godot/scripts/SpecialZombies.cs) (istatistik, bölge payları, çığlık), türe özgü çizim ve işaretler, çığlık halkası ve sesi, kayıt sürümü 3. Testler [SpecialZombieTests](godot/tests/SpecialZombieTests.cs) içinde, `WorldTests` çalıştırır.
 - **Test ortamı:** Windows 11, Godot 4.8 stable mono. `dotnet build` 0 uyarı / 0 hata. 600 karelik penceresiz ana sahne temiz.
 - **SimulationTests:** 45/45.

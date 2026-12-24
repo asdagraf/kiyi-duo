@@ -286,6 +286,20 @@ internal sealed class CountyView(County w) : IDisposable
             distance >= 0 && distance < height + Mathf.Min(b.Lot.Size.X, b.Lot.Size.Y) * T / 2;
     }
 
+    /// <summary>
+    /// Yapı ya da ağaç, dışarıdaki bir askeri veya bir aracı (ambulans, Jeep) örtüyor mu; örtüyorsa saydam çizilir.
+    /// Mürettebat asker listesinde olmadığı için aracın kendisi denetlenir.
+    /// </summary>
+    internal static bool Hides(Battle game, Vector2 point, float depth, Building? building)
+    {
+        bool Behind(Vector2 pos) => depth > Depth(pos) && Covers(Iso(pos) - point, building);
+        foreach (var v in game.Vehicles) if (Behind(v.Position)) return true;
+        foreach (var s in game.Soldiers) if (Behind(s.Position)) return true;
+        return false;
+    }
+    internal static bool Hides(Battle game, Building b) => Hides(game, Anchor(b), FacadeDepth(b.Lot), b);
+    private static Vector2 Anchor(Building b) => Iso((Vector2)b.Lot.End * T) - new Vector2(0, 12);
+
     public void Prepare(CanvasItem canvas, Battle game, Rect2 view, List<(float, int, int)> order)
     {
         visible.Clear();
@@ -298,17 +312,7 @@ internal sealed class CountyView(County w) : IDisposable
         {
             var rect = new Rect2(point - sprite.Anchor, sprite.Size);
             if (!rect.Intersects(view)) return;
-            bool Behind(Vector2 pos)
-            {
-                var delta = Iso(pos) - point;
-                return depth > Depth(pos) && Covers(delta, building);
-            }
-            bool fade = false;
-            if (solid)
-            {
-                fade = Behind(game.Heal.Position);
-                foreach (var s in game.Soldiers) fade |= Behind(s.Position);
-            }
+            bool fade = solid && Hides(game, point, depth, building);
             order.Add((depth, 5, visible.Count));
             visible.Add((sprite, rect, fade));
         }
@@ -335,7 +339,7 @@ internal sealed class CountyView(County w) : IDisposable
                     var front = (Vector2)b.Lot.End * T;
                     if (!near.HasPoint(Iso(front))) continue;
                     inFrame.Add(b);
-                    Place(Sprite(100 + (int)b.Type, b.Variant, b.Mirror), Iso(front) - new Vector2(0, 12), FacadeDepth(b.Lot), true, b);
+                    Place(Sprite(100 + (int)b.Type, b.Variant, b.Mirror), Anchor(b), FacadeDepth(b.Lot), true, b);
                 }
                 foreach (var p in chunk.Props)
                 {

@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+## Jeep arkasında bina saydamlığı (`fix/jeep-building-transparency`, yayımlanmadı)
+
+- Jeep’i örten bina ve ağaçlar da ambulans ve yaya askerdeki gibi saydamlaşır. Önceden yalnızca ambulans ve dışarıdaki askerler denetleniyordu.
+- Test: 59 binanın çevresinde asker, ambulans ve Jeep aynı konumda aynı sonucu verir.
+
 ## v0.19 · Special Zombies (`feat/v0.19-special-zombies`, yayımlanmadı)
 
 - Açık dünyada Koşucu (30 can, 132 hız), Ağır (420 can, piyade zırhı, araca 1,5 kat hasar) ve yeni Çığlıkçı (45 can). Arena değerleri ayrı ve aynı kaldı.

@@ -37,6 +37,7 @@ public partial class WorldTests : Node
                 Check(!baseline.Tiles.SequenceEqual(Run(seed).Tiles), "different seed");
             Population(baseline);
             ZombieAI(baseline);
+            Loot(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -437,6 +438,112 @@ public partial class WorldTests : Node
     }
 
     // v0.13 zombi zekâsı: görüş ve bina engeli, sesle uyarılma, hedeften vazgeçme.
+    private static void Loot(County w)
+    {
+        var map = new WorldMap(w);
+        Vector2 start = CellCenter(w.Start), heal = CellCenter(w.Start + new Vector2I(2, 0));
+        var clear = new[] { start, heal };
+        var timer = Stopwatch.StartNew();
+        var loot = LootCaches.Generate(map, w.Seed, clear);
+        timer.Stop();
+        int ammo = loot.CountOf(CacheKind.Ammo), med = loot.CountOf(CacheKind.Medical), nade = loot.CountOf(CacheKind.Grenade);
+        GD.Print($"loot seed={w.Seed} count={loot.All.Count} ammo={ammo} medical={med} grenade={nade} generation={timer.ElapsedMilliseconds}ms");
+        Check(loot.All.Count is >= 200 and <= 700 && ammo > 0 && med > 0 && nade > 0 && nade < med && nade < ammo, "loot counts");
+
+        // Tohum determinizmi
+        var again = LootCaches.Generate(map, w.Seed, clear);
+        Check(again.All.Select(c => (c.Position, c.Kind)).SequenceEqual(loot.All.Select(c => (c.Position, c.Kind))), "loot seed replay");
+        var other = LootCaches.Generate(map, w.Seed + 1, clear);
+        Check(!other.All.Select(c => (c.Position, c.Kind)).SequenceEqual(loot.All.Select(c => (c.Position, c.Kind))), "loot seed ignored");
+
+        // Su, bina ve lot dışı, başlangıçtan uzak, ulaşılabilir
+        foreach (var c in loot.All)
+        {
+            Vector2I cell = WorldToCell(c.Position);
+            int i = w.Index(cell.X, cell.Y);
+            Check(map.Walkable(cell) && !w.Blocked[i] && w.Tiles[i] != Land.Water, "loot on blocked or water cell");
+            Check(!w.Buildings.Any(b => b.Lot.HasPoint(cell)), "loot inside a building lot");
+            Check(c.Position.DistanceTo(start) >= (LootCaches.StartClearanceCells - 1) * T, "loot in start clearance");
+        }
+        foreach (var c in loot.All.Where((_, k) => k % 20 == 0))
+            Check(map.FindPath(map.WalkableCellOf(start), WorldToCell(c.Position)).Count > 0, "unreachable loot");
+
+        // Bölge ağırlığı: askerî/polis kapılarının yakınında mermi, sağlık binalarının yakınında sağlık baskın
+        int Near(CacheKind kind, Func<House, bool> type) => loot.All.Count(c => c.Kind == kind &&
+            w.Buildings.Any(b => type(b.Type) && (WorldToCell(c.Position) - b.Door).Abs() is var d && d.X <= 3 && d.Y <= 3));
+        bool Armed(House h) => h is House.Police or House.Barracks or House.Gate or House.Watch;
+        bool Care(House h) => h is House.Hospital or House.Clinic or House.Pharmacy or House.Laboratory;
+        Check(Near(CacheKind.Ammo, Armed) > Near(CacheKind.Medical, Armed) && Near(CacheKind.Medical, Care) > Near(CacheKind.Ammo, Care)
+              && Near(CacheKind.Grenade, Armed) * 2 > nade, "loot ignores building types");
+
+        // Toplama
+        var b = new Battle(map, w.Start, w.Start + new Vector2I(2, 0), w.Seed);
+        b.UseLimitedAmmo();
+        b.UseLimitedGrenades();
+        b.AttachLoot(loot);
+        void Put(Soldier s, Vector2 p) { s.Position = s.PreviousPosition = p; s.Waypoints.Clear(); }
+        LootCache Pick(CacheKind kind, int skip = 0) => loot.Open.Where(c => c.Kind == kind).Skip(skip).First();
+        int total = loot.Remaining;
+        b.Step();
+        Check(loot.Remaining == total, "loot picked at start");
+
+        Soldier s0 = b.Soldiers[0], s1 = b.Soldiers[1];
+        s0.Ammo = 10; s1.Ammo = 5;
+        var box = Pick(CacheKind.Ammo);
+        Put(s0, box.Position + new Vector2(T, 0));
+        b.Step();
+        Check(box.Taken && !loot.Open.Contains(box) && s0.Ammo == 90 && s1.Ammo == 5 && loot.Remaining == total - 1
+              && b.Events.Any(e => e.Kind == BattleEventKind.LootPicked && (int)e.Direction.X == 80), "ammo pickup");
+        for (int t = 0; t < 120; t++) b.Step();
+        Check(box.Taken && !loot.Open.Contains(box) && loot.Remaining == total - 1, "loot respawned");
+        var full = Pick(CacheKind.Ammo);
+        Put(s0, full.Position);
+        b.Step();
+        Check(!full.Taken && loot.Open.Contains(full), "full ammo consumed a box");
+        // Yakındaki manga üyesi de dolar
+        s0.Ammo = 1; s1.Ammo = 2;
+        Put(s1, full.Position + new Vector2(0, 2.5f * T));
+        b.Step();
+        Check(full.Taken && s0.Ammo == 90 && s1.Ammo == 90, "ammo share");
+
+        float stock = b.Heal.Stock;
+        var kit = Pick(CacheKind.Medical);
+        Put(s0, kit.Position);
+        b.Step();
+        Check(kit.Taken && Math.Abs(b.Heal.Stock - stock - LootCaches.MedicalStock) < 0.01f, "medical pickup");
+
+        Check(b.GrenadeStock == Battle.StartGrenades, "start grenades");
+        foreach (int expect in new[] { 4, 6 })
+        {
+            var crate = Pick(CacheKind.Grenade);
+            Put(s0, crate.Position);
+            b.Step();
+            Check(crate.Taken && b.GrenadeStock == expect, "grenade pickup");
+        }
+        var spare = Pick(CacheKind.Grenade);
+        Put(s0, spare.Position);
+        b.Step();
+        Check(!spare.Taken && b.GrenadeStock == Battle.MaxGrenades, "grenade cap");
+
+        // Araç içindeyken toplanamaz; inince toplanır
+        var jeep = b.AddJeep(w.Start + new Vector2I(0, 3));
+        foreach (var s in b.Soldiers.ToArray()) Check(b.Embark(s, jeep), "embark");
+        var aid = Pick(CacheKind.Medical);
+        jeep.Position = jeep.PreviousPosition = aid.Position;
+        stock = b.Heal.Stock;
+        for (int t = 0; t < 30; t++) b.Step();
+        Check(!aid.Taken && b.Heal.Stock == stock && b.Soldiers.Count == 0, "loot picked from inside a vehicle");
+        b.Queue(BattleOrder.Board(Array.Empty<int>(), new[] { jeep.Index }));
+        b.Step();
+        b.Step();
+        Check(aid.Taken && b.Soldiers.Count == 4, "loot not picked after unloading");
+
+        // Grenade stoğu: atış 1 azaltır, 0'da atılamaz; arena sınırsız
+        var arena = new Battle(new WorldMap(), new(11, 12), new(12, 14), 42);
+        Check(arena.GrenadeStock == -1 && arena.Loot == null, "arena supplies changed");
+        GD.Print($"PASS loot: {loot.All.Count} caches, ammo/medical/grenade pickup, persistence, vehicles");
+    }
+
     private static void ZombieAI(County w)
     {
         var map = new WorldMap(w);

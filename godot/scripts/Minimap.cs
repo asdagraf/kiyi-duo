@@ -19,6 +19,7 @@ public partial class Minimap : Control
     private static readonly Color AmbRed = new(0.85f, 0.25f, 0.22f);
     private static readonly Color MedDot = new(0.45f, 0.88f, 0.48f);
     private static readonly Color AmmoDot = new(1f, 0.66f, 0.22f);
+    private static readonly Color GrenadeDot = new(1f, 0.38f, 0.16f);
     private static readonly Color ViewFrame = new(1f, 1f, 1f, 0.55f);
 
     public ImageTexture? CountyMap { get; set; }
@@ -78,6 +79,14 @@ public partial class Minimap : Control
             DrawRect(new Rect2(p.X - 2.5f, p.Y - 2.5f, 5f, 5f), c.Kind == CrateKind.Medical ? MedDot : AmmoDot);
         }
 
+        // Kalıcı ikmal: mermi amber, sağlık yeşil, bomba turuncu (küçük kare)
+        if (_battle.Loot is LootCaches loot)
+            foreach (LootCache c in loot.Open)
+            {
+                Vector2 p = M(c.Position);
+                Color col = c.Kind switch { CacheKind.Ammo => AmmoDot, CacheKind.Medical => MedDot, _ => GrenadeDot };
+                DrawRect(new Rect2(p.X - 1f, p.Y - 1f, 2f, 2f), col with { A = 0.9f });
+            }
         // Zombiler (Tank daha büyük)
         if (_battle.Population is ZombiePopulation pop)
             foreach (Zombie z in pop.Roaming) DrawCircle(M(z.Position), 1.1f, ZombieDot with { A = 0.45f });

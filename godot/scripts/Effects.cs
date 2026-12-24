@@ -68,6 +68,9 @@ public sealed class Effects
                 case BattleEventKind.Ram: RamImpact(e.Position, e.Direction, e.Strength); break;
                 case BattleEventKind.ZombieDied: AddDecal(e.Position, e.Direction, e.Strength); break;
                 case BattleEventKind.CratePicked: PickupSparkle(e.Position, (CrateKind)(int)e.Strength); break;
+                case BattleEventKind.LootPicked:
+                    PickupSparkle(e.Position, (CacheKind)(int)e.Strength == CacheKind.Medical ? CrateKind.Medical : CrateKind.Ammo);
+                    break;
                 case BattleEventKind.GrenadeExploded: Explosion(e.Position); break;
             }
         }

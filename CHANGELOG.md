@@ -1,5 +1,13 @@
 # Sürüm geçmişi
 
+## v0.15 · Loot & Resupply (`feat/v0.15-loot-and-resupply`, yayımlanmadı)
+
+- `LootCaches`: Redwood County’de tohumdan, bina türü ve bölge ağırlığıyla kalıcı mermi, sağlık ve el bombası noktaları (seed 42: 444; 229 / 183 / 32). Su, bina, lot, başlangıç çevresi ve ulaşılamayan karolar dışlanır.
+- Dışarıdaki asker 1,75 karoda otomatik toplar, araçtakiler toplayamaz. Mermi yakındaki askerleri kapasiteye doldurur, sağlık ambulans stoğuna +100, bomba +2 (açık dünya stoğu 2, en çok 6). Alınan nokta kalıcı silinir.
+- Açık dünyada el bombası stoğu (`GrenadeStock`); arena sınırsız.
+- Harita ve mini haritada renkli türler, bina arkası için halka ipucu, toplama yazısı ve HUD sayıları.
+- Testler: tohum tekrarı, yerleşim kuralları, bina türü ağırlığı, mermi / sağlık / bomba toplama, paylaşım, dolu stokta kutunun kalması, kalıcılık, araç içinden toplanamama, bomba stoğu.
+
 ## v0.14 · Tactical Squad Controls (`feat/v0.14-tactical-squad-controls`, yayımlanmadı)
 
 - Ateş kuralı: F ile Serbest Ateş / Ateşi Tut (`OrderKind.SetStance`). Ateşi Tut sessizdir ve mermi harcamaz; asker üstünde amber işaret.

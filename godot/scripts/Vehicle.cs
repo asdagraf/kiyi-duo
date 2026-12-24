@@ -20,7 +20,7 @@ public abstract class Vehicle
     public Vector2 Position;
     public Vector2 PreviousPosition;
     public float Facing;                           // dünya açısı (radyan)
-    public float CurrentSpeed { get; private set; }
+    public float CurrentSpeed { get; internal set; }
     public readonly List<Vector2> Waypoints = new();
     public readonly List<Soldier> Crew = new();
     /// <summary>Farlar (yalnızca karanlıkta ve sürücü varken etkili).</summary>

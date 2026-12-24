@@ -1,3 +1,16 @@
+# Oturum devri · 24 Aralık 2026 · v0.17 Save & Load
+
+- **Taban ve dal:** `origin/main` `df27142` (PR #11, v0.16 dahil) üzerinden yerel **`feat/v0.17-save-load`**. Commit ve push yapılmadı. Aşağıdaki v0.16 kaydı PR #11 ile birleşti.
+- **Kapsam:** Yeni [SaveGame](godot/scripts/SaveGame.cs) (`SaveData`, `CreateOpenWorld`, `Capture`, `Restore`, atomik yazma) ve [SimRandom](godot/scripts/SimRandom.cs). Nüfusa `_touched`, `Export`, `Import`; emir kuyruğuna `Export`, `Import`. Main kurulumu `CreateOpenWorld` kullanır; F5 / F9, zaman panelinde bildirim. `JeepCell` Battle’a taşındı.
+- **Biçim:** `schemaVersion` 1, tohum + delta. Başlangıçta ~2,8 KB, test çatışmasından sonra 6,7 KB (18 dokunulmuş zombi, 2 ölü, 16 gövde). Yükleme (County üretimi hariç) ~80 ms; F9 sahneyi yeniden kurduğu için County üretimi de eklenir.
+- **Teknik varsayımlar (onay bekliyor):** 4. kontrol grubunun F6’ya taşınması (arenada F5 de çalışır), F9’un sahneyi yeniden yüklemesi, yalnızca tek hızlı kayıt yuvası, kayıtta seçim / kamera / hızın tutulmaması.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono, .NET 10.0.405. `dotnet build` 0 uyarı / 0 hata.
+- **SimulationTests:** 45/45 (rastgele akış `SimRandom`’a geçti, arena değerleri aynı).
+- **WorldTests:** penceresiz PASS. Yeni `save/load`: 900 adımlık çatışma (bomba, ikmal, Jeep sürücüsü, Ateşi Tut, kapalı fener, alacakaranlık) sonrası kayıt; başlık, ölü listesi, ikmal deltası, dokunulmuş zombi sayısı; atomik yazma ve üzerine yazma; yeni dünyaya yükleyince kayıt metninin birebir aynısı; asker, araç, stok, saat ve aktif sıra; ölü zombi ve ikmalin geri gelmemesi; aynı emirlerle 1200 adım sonra iki koşunun kayıt metni aynı (öldürülen 2 → 10); sürüm ve çalışan savaşa yükleme reddi; arena kaydetmez. Sahne: gerçek tuşlarla F9 → `Kayıt yok`, F5 → `Kaydedildi`, durum bozulup F9 → `Yüklendi` ve değerler geri geldi (ayrı test dosyası, oyuncu kaydına dokunulmaz).
+- **Doğrulanmayan:** Pencereli oyunda elle F5 / F9, uzun oturumda kayıt boyutu ve rastgele akışı ilerletme süresi (saatlerce oyunda milyonlarca örnek), macOS.
+- **Açık sorular (proje sahibine):** birden fazla kayıt yuvası ve otomatik kayıt, Ironman, kayıt sürüm geçişi, F9 için onay, kamera ve seçimin kaydı, kayıt menüsü.
+- **Sıradaki iş:** gerçek oyunda kayıt / yükleme denemesi, uzun oturum ölçümü, macOS kontrolü, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · v0.16 Day-Night Cycle
 
 - **Taban ve dal:** `origin/main` `ca4b38d` (PR #10, v0.15 dahil) üzerinden yerel **`feat/v0.16-day-night-cycle`**. Commit ve push yapılmadı. Aşağıdaki v0.15 kaydı PR #10 ile birleşti.

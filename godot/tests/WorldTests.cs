@@ -38,6 +38,7 @@ public partial class WorldTests : Node
             Population(baseline);
             ZombieAI(baseline);
             Loot(baseline);
+            SaveLoad(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -283,6 +284,31 @@ public partial class WorldTests : Node
             Check(outside.All(x => x.Waypoints.Count == 0 && !x.AttackMove) && g.Camera.Position.DistanceTo(cam) < 1f, "S stop without camera pan");
             await KeyTap(Godot.Key.F);
             Check(outside.All(x => x.Stance == FireStance.FireAtWill), "F fire at will");
+
+            // v0.17 gerçek tuşlarla F9 (kayıt yok), F5 kaydet, durumu boz, F9 yükle (ayrı test dosyası)
+            Main.SavePath = "user://saves/test_scene.json";
+            string file = ProjectSettings.GlobalizePath(Main.SavePath);
+            if (System.IO.File.Exists(file)) System.IO.File.Delete(file);
+            await KeyTap(Godot.Key.F9);
+            Check(tree.CurrentScene == g && g.TimeNotice.Contains("Kayıt yok"), "F9 without save");
+            var keep = outside[0];
+            keep.Ammo = 7;
+            keep.LightOn = false;
+            await KeyTap(Godot.Key.F5);
+            Check(g.TimeNotice.Contains("Kaydedildi") && System.IO.File.Exists(file), "F5 quick save");
+            long savedTick = Battle.ParseSave(System.IO.File.ReadAllText(file)).Tick;
+            keep.Ammo = 90;
+            keep.LightOn = true;
+            await KeyTap(Godot.Key.F9);
+            for (int k = 0; k < 600 && (tree.CurrentScene == g || tree.CurrentScene is not Main { CurrentBattle: not null }); k++)
+                await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            for (int k = 0; k < 3; k++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            var loaded = (Main)tree.CurrentScene!;
+            var restored = loaded.CurrentBattle.SoldierById(keep.Id);
+            Check(loaded != g && loaded.TimeNotice.Contains("Yüklendi") && loaded.CurrentBattle.Tick >= savedTick
+                  && loaded.CurrentBattle.Tick < savedTick + 120 && restored is { Ammo: 7, LightOn: false }, "F9 quick load");
+            System.IO.File.Delete(file);
+            Main.SavePath = Battle.QuickSavePath;
         }
         GD.Print("PASS County scene, atlas, pause, teleport, seed reload");
     }
@@ -438,6 +464,110 @@ public partial class WorldTests : Node
     }
 
     // v0.13 zombi zekâsı: görüş ve bina engeli, sesle uyarılma, hedeften vazgeçme.
+    private static void SaveLoad(County w)
+    {
+        var map = new WorldMap(w);
+        var a = Battle.CreateOpenWorld(map, w.Seed);
+        a.UseDayNight(19.5f);                       // alacakaranlık kayıt sırasında da sürsün
+        var pop = a.Population!;
+        void Put(Soldier s, Vector2 p) { s.Position = s.PreviousPosition = p; s.Waypoints.Clear(); }
+
+        // Manga en yakın zombinin 3,5 karo önüne (silah menzili 4,6); bir asker Jeep'i sürer
+        Vector2 start = CellCenter(w.Start);
+        int near = Enumerable.Range(0, pop.Count).OrderBy(id => pop.PositionOf(id).DistanceSquaredTo(start)).First();
+        Vector2 zp = pop.PositionOf(near);
+        Vector2 spot = CellCenter(map.WalkableCellOf(zp + (start - zp).Normalized() * 3.5f * T));
+        var jeep = a.Jeep!;
+        Check(a.Embark(a.Soldiers[1], jeep), "save embark");
+        foreach (var s in a.Soldiers) Put(s, spot + s.SlotOffset);
+        var cache = a.Loot!.Open.OrderBy(c => c.Position.DistanceSquaredTo(spot)).First(c => c.Kind == CacheKind.Ammo);
+        a.Soldiers[0].Ammo = 10;
+        Put(a.Soldiers[0], cache.Position);
+        a.Step();
+        Check(cache.Taken, "save loot pickup");
+        Put(a.Soldiers[0], spot + a.Soldiers[0].SlotOffset);
+        a.Queue(BattleOrder.SetStance(new[] { 3 }, FireStance.HoldFire));
+        a.Queue(BattleOrder.Lights(new[] { 2 }, Array.Empty<int>(), false));
+        a.Queue(BattleOrder.DriveVehicles(new[] { jeep.Index }, jeep.Position + new Vector2(6 * T, 0)));
+        bool thrown = false;
+        for (int t = 0; t < 900 && !a.SquadDown; t++)
+        {
+            if (!thrown && t >= 60 && a.GrenadeReady)
+            {
+                a.Queue(new(OrderKind.Grenade, a.Zombies.Count > 0 ? a.Zombies[0].Position : zp));
+                thrown = true;
+            }
+            a.Step();
+        }
+        Check(!a.SquadDown && a.Kills > 0 && thrown, $"save setup kills={a.Kills} thrown={thrown}");
+        // Kayıt anında kuyrukta bekleyen emir de saklanmalı
+        a.Queue(BattleOrder.MoveUnits(a.Soldiers.Select(s => s.Id), spot + new Vector2(0, 3 * T)));
+
+        var timer = Stopwatch.StartNew();
+        string json = a.SaveJson();
+        timer.Stop();
+        var data = Battle.ParseSave(json);
+        Check(data.SchemaVersion == SaveData.CurrentSchema && data.Seed == w.Seed && data.Tick == a.Tick && data.Orders.Length == 1, "save header");
+        int[] dead = data.Zombies.Dead!;
+        Check(dead.Length == a.Kills && dead.All(id => pop.TierOf(id) == ZombieTier.Dead), "save dead list");
+        Check(data.LootTaken.SequenceEqual(new[] { cache.Id }), "save loot delta");
+        int touched = pop.TouchedCount;
+        Check(data.Zombies.Records!.Length / 6 + dead.Length == touched && touched < pop.Count / 4, $"save zombie delta {touched}");
+
+        // Atomik yazma ve geri okuma (oyuncunun hızlı kaydına dokunmaz)
+        const string path = "user://saves/test_roundtrip.json";
+        Battle.WriteAtomic(path, json);
+        Check(Battle.ReadSave(path) == json && !System.IO.File.Exists(ProjectSettings.GlobalizePath(path) + ".tmp"), "atomic save file");
+        Battle.WriteAtomic(path, json + " ");
+        Check(Battle.ReadSave(path) == json + " ", "atomic overwrite");
+        System.IO.File.Delete(ProjectSettings.GlobalizePath(path));
+
+        // Yükleme: aynı tohumdan yeni dünya + delta
+        timer.Restart();
+        var b = Battle.CreateOpenWorld(new WorldMap(w), w.Seed);
+        b.Restore(Battle.ParseSave(json));
+        timer.Stop();
+        GD.Print($"save size={json.Length / 1024f:F1}KB touched={touched} dead={dead.Length} bodies={data.Zombies.Bodies!.Length} load={timer.ElapsedMilliseconds}ms");
+        Check(b.SaveJson() == json, "save round trip");
+        Check(b.Soldiers.Count == a.Soldiers.Count && b.Soldiers.Zip(a.Soldiers).All(p => p.First.Id == p.Second.Id && p.First.Position == p.Second.Position
+              && p.First.Hp == p.Second.Hp && p.First.Ammo == p.Second.Ammo && p.First.LightOn == p.Second.LightOn && p.First.Stance == p.Second.Stance), "save soldiers");
+        Check(b.SoldierById(3)?.Stance == FireStance.HoldFire && b.SoldierById(2)?.LightOn == false && b.Jeep!.Driver?.Id == 1 && b.Jeep.Driver.Riding == b.Jeep, "save stance, light, seat");
+        Check(b.Vehicles.Zip(a.Vehicles).All(p => p.First.Position == p.Second.Position && p.First.Facing == p.Second.Facing && p.First.LightsOn == p.Second.LightsOn)
+              && b.Heal.Stock == a.Heal.Stock && b.GrenadeStock == a.GrenadeStock && b.GrenadeStock < Battle.StartGrenades, "save vehicles and stocks");
+        Check(dead.All(id => b.Population!.TierOf(id) == ZombieTier.Dead && b.Population.BodyOf(id) == null) && b.Population!.Alive == pop.Alive, "dead zombies returned");
+        Check(b.Loot!.All[cache.Id].Taken && !b.Loot.Open.Contains(b.Loot.All[cache.Id]) && b.Loot.Remaining == a.Loot.Remaining, "taken loot returned");
+        Check(b.Hour == a.Hour && b.Phase == a.Phase && b.Kills == a.Kills && b.Zombies.Select(z => z.PopulationId).SequenceEqual(a.Zombies.Select(z => z.PopulationId)), "save clock and actives");
+
+        // Kesintisiz koşuyla birebir devam: aynı emirler, 1200 adım
+        int killsAtSave = a.Kills;
+        for (int t = 0; t < 1200; t++)
+        {
+            if (t == 200)
+                foreach (var g in new[] { a, b }) g.Queue(BattleOrder.MoveUnits(g.Soldiers.Select(s => s.Id), spot));
+            if (t == 400)
+                foreach (var g in new[] { a, b }) g.Queue(BattleOrder.Board(Array.Empty<int>(), new[] { jeep.Index }));
+            a.Step();
+            b.Step();
+        }
+        Check(a.SaveJson() == b.SaveJson() && a.Kills == b.Kills && a.Tick == b.Tick, "save continuation diverged");
+        Check(a.Kills > killsAtSave || a.Zombies.Count > 0, "save continuation idle");
+
+        // Hatalı kayıtlar reddedilir, arena kaydetmez
+        var stale = Battle.ParseSave(json);
+        stale.SchemaVersion = 99;
+        Check(Throws(() => Battle.CreateOpenWorld(new WorldMap(w), w.Seed).Restore(stale)), "schema check");
+        Check(Throws(() => a.Restore(Battle.ParseSave(json))), "restore into running battle");
+        var arena = new Battle(new WorldMap(), new(11, 12), new(12, 14), 42);
+        Check(!arena.CanSave && Throws(() => arena.Capture()), "arena save");
+        GD.Print($"PASS save/load: {json.Length / 1024f:F1} KB, round trip, dead zombies, loot, 1200-step continuation (kills {killsAtSave}->{a.Kills})");
+    }
+
+    private static bool Throws(Action action)
+    {
+        try { action(); return false; }
+        catch (Exception) { return true; }
+    }
+
     private static void Loot(County w)
     {
         var map = new WorldMap(w);

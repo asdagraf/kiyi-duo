@@ -9,6 +9,10 @@ public partial class TimeHud : PanelContainer
     private readonly Label _state = new();
     private readonly Label _elapsed = new();
     private readonly Label _notice = new();
+    private string _flash = "";
+    internal string NoticeText => _notice.Visible ? _notice.Text : "";
+    private ulong _flashUntil;
+    private Color _flashColor;
     private readonly Button[] _speeds = new Button[4];
     private Button _pause = null!;
     private bool? _lastPaused;
@@ -111,7 +115,18 @@ public partial class TimeHud : PanelContainer
             : "";
         if (clock.Backlog > 0) note += $"   ·   Gecikme {clock.Backlog}";
         if (clock.DiscardedTicks > 0) note += $"   ·   Kırpılan {clock.DiscardedTicks}";
+        bool flashing = _flash.Length > 0 && Time.GetTicksMsec() < _flashUntil;
+        if (flashing) note = _flash + note;
+        _notice.AddThemeColorOverride("font_color", flashing ? _flashColor : Amber);
         _notice.Text = note.Length == 0 ? "" : note.TrimStart(' ', '·');
         _notice.Visible = note.Length != 0;
+    }
+
+    /// <summary>Kısa süreli bildirim (Kaydedildi, Yüklendi, Kayıt yok).</summary>
+    public void Flash(string text, Color color, float seconds = 2.5f)
+    {
+        _flash = text;
+        _flashColor = color;
+        _flashUntil = Time.GetTicksMsec() + (ulong)(seconds * 1000f);
     }
 }

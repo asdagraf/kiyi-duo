@@ -48,7 +48,7 @@ public sealed class WaveDirector
     private static float HpScale(int wave) => 1f + 0.10f * (wave - 1);
     private static float DpsScale(int wave) => 1f + 0.05f * (wave - 1);
 
-    public ZombieKind PickKind(Random rng)
+    public ZombieKind PickKind(SimRandom rng)
     {
         double r = rng.NextDouble();
         double tank = Wave >= 3 ? Math.Min(0.25, 0.12 + 0.02 * (Wave - 3)) : 0;

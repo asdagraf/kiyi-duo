@@ -63,6 +63,12 @@ public partial class Main : Node2D
     private bool _follow;
     private int _site;
     private static int? _newSeed;
+    /// <summary>F9: sahne kayıttaki tohumla yeniden kurulur, ardından bu kayıt uygulanır.</summary>
+    private static SaveData? _pendingLoad;
+    /// <summary>Hızlı kayıt dosyası; testler oyuncunun kaydına dokunmamak için değiştirir.</summary>
+    internal static string SavePath = Battle.QuickSavePath;
+    internal string TimeNotice => _timeHud.NoticeText;
+    private static readonly Color SaveNote = new(0.55f, 0.92f, 0.70f), SaveWarn = new(0.96f, 0.72f, 0.36f);
     internal CameraController Camera => _camera;
     internal string? HoverBuilding => _county?.Inspect(GetGlobalMousePosition());
     internal int BakedChunks => _county?.BakedChunks ?? 0;
@@ -163,23 +169,34 @@ public partial class Main : Node2D
             heal = start + new Vector2I(2, 0);
         }
         else _map = new WorldMap();
-        _battle = new Battle(_map, start, heal, seed);
+        string? loadNote = null;
         if (OpenWorld)
         {
-            var jeep = _battle.AddJeep(JeepCell(_map, start, heal));
-            _battle.UseLimitedAmmo();
-            _battle.UseLimitedGrenades();
-            _battle.UseDayNight();
+            // Ortak kurulum (Battle.CreateOpenWorld): kayıt / yükleme de aynı başlangıçtan deltayı uygular
             ulong begin = Time.GetTicksUsec();
-            var population = ZombiePopulation.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal), jeep.Position });
-            _battle.AttachPopulation(population);
-            GD.Print($"Kalıcı nüfus: {population.Count} zombi, üretim {(Time.GetTicksUsec() - begin) / 1000}ms");
-            begin = Time.GetTicksUsec();
-            var loot = LootCaches.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal), jeep.Position });
-            _battle.AttachLoot(loot);
-            GD.Print($"İkmal: {loot.All.Count} nokta (mermi {loot.CountOf(CacheKind.Ammo)}, sağlık {loot.CountOf(CacheKind.Medical)}, " +
-                     $"bomba {loot.CountOf(CacheKind.Grenade)}), üretim {(Time.GetTicksUsec() - begin) / 1000}ms");
+            _battle = Battle.CreateOpenWorld(_map, seed);
+            var population = _battle.Population!;
+            var loot = _battle.Loot!;
+            GD.Print($"Kalıcı nüfus: {population.Count} zombi, ikmal: {loot.All.Count} nokta (mermi {loot.CountOf(CacheKind.Ammo)}, " +
+                     $"sağlık {loot.CountOf(CacheKind.Medical)}, bomba {loot.CountOf(CacheKind.Grenade)}), kurulum {(Time.GetTicksUsec() - begin) / 1000}ms");
+            if (_pendingLoad is SaveData pending)
+            {
+                _pendingLoad = null;
+                try
+                {
+                    _battle.Restore(pending);
+                    loadNote = "Yüklendi";
+                    GD.Print($"Kayıt yüklendi: adım {_battle.Tick}, {pending.Clock}");
+                }
+                catch (System.Exception ex)
+                {
+                    GD.PushWarning($"Kayıt uygulanamadı: {ex.Message}");
+                    _battle = Battle.CreateOpenWorld(_map, seed);
+                    loadNote = "Kayıt okunamadı";
+                }
+            }
         }
+        else _battle = new Battle(_map, start, heal, seed);
         _selection.SelectAll(_battle);
         // Seçim varken A ve S emir tuşudur (saldırarak ilerle / dur); kamera ok tuşlarıyla kayar
         _camera.CommandKeys = () => _selection.Any;
@@ -188,25 +205,61 @@ public partial class Main : Node2D
         _step = Step;
         GD.Print($"Ashes of Order v0.13 | seed={seed} | speed={_time.Speed}x");
         _minimap.Setup(_battle, _map, this);
-        _camera.Position = Iso(CellCenter(start));
+        _camera.Position = Iso(loadNote == "Yüklendi" ? FocusPoint() : CellCenter(start));
+        if (loadNote != null) _timeHud.Flash(loadNote, loadNote == "Yüklendi" ? SaveNote : SaveWarn);
         _camera.Bounds = new Rect2(-MapSize, -150f, 2 * MapSize, MapSize + 300f);
         UpdateHud();
         _lastUsec = Time.GetTicksUsec();
     }
 
-    /// <summary>Jeep için ambulansın yanında, ambulans ve manga karosundan ayrı, çevresi açık bir karo.</summary>
-    internal static Vector2I JeepCell(WorldMap map, Vector2I start, Vector2I heal)
+    internal static Vector2I JeepCell(WorldMap map, Vector2I start, Vector2I heal) => Battle.JeepCell(map, start, heal);
+
+    /// <summary>Yüklemeden sonra kamera: ilk dışarıdaki asker, yoksa mürettebatlı araç.</summary>
+    private Vector2 FocusPoint()
     {
-        Vector2I[] offsets = { new(2, 0), new(0, 2), new(0, -2), new(2, 2), new(2, -2), new(-2, 2), new(4, 0), new(0, 3), new(-2, -2) };
-        foreach (bool strict in new[] { true, false })
-            foreach (var o in offsets)
-            {
-                Vector2I c = heal + o;
-                if (c == start || !map.Walkable(c)) continue;
-                if (strict && !(map.Walkable(c + Vector2I.Right) && map.Walkable(c + Vector2I.Left) && map.Walkable(c + Vector2I.Up) && map.Walkable(c + Vector2I.Down))) continue;
-                return c;
-            }
-        return map.WalkableCellOf(CellCenter(heal) + new Vector2(0, 2 * T));
+        if (_battle.Soldiers.Count > 0) return _battle.Soldiers[0].Position;
+        foreach (var v in _battle.Vehicles) if (v.HasDriver) return v.Position;
+        return _battle.Heal.Position;
+    }
+
+    /// <summary>F5: açık dünya durumunu user://saves/quicksave.json dosyasına atomik yazar.</summary>
+    private void QuickSave()
+    {
+        if (_battle.SquadDown || !_battle.CanSave) { _timeHud.Flash("Kaydedilemedi", SaveWarn); return; }
+        try
+        {
+            ulong begin = Time.GetTicksUsec();
+            string json = _battle.SaveJson();
+            Battle.WriteAtomic(SavePath, json);
+            GD.Print($"Kaydedildi: {json.Length / 1024f:F1} KB, adım {_battle.Tick}, {(Time.GetTicksUsec() - begin) / 1000}ms");
+            _timeHud.Flash("Kaydedildi", SaveNote);
+        }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Kayıt yazılamadı: {ex.Message}");
+            _timeHud.Flash("Kaydedilemedi", SaveWarn);
+        }
+    }
+
+    /// <summary>F9: kayıt varsa sahne kayıttaki tohumla yeniden kurulur ve durum uygulanır.</summary>
+    private void QuickLoad()
+    {
+        string? json = Battle.ReadSave(SavePath);
+        if (json == null) { _timeHud.Flash("Kayıt yok", SaveWarn); return; }
+        SaveData data;
+        try { data = Battle.ParseSave(json); }
+        catch (System.Exception ex)
+        {
+            GD.PushWarning($"Kayıt okunamadı: {ex.Message}");
+            _timeHud.Flash("Kayıt okunamadı", SaveWarn);
+            return;
+        }
+        if (data.SchemaVersion != SaveData.CurrentSchema) { _timeHud.Flash("Kayıt sürümü uyumsuz", SaveWarn); return; }
+        EndPointerOrders();
+        _pendingLoad = data;
+        _newSeed = data.Seed;
+        _restarting = true;
+        GetTree().ReloadCurrentScene();
     }
 
     private void CloseGame()
@@ -408,8 +461,14 @@ public partial class Main : Node2D
                 case Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4 when key.AltPressed:
                     _selection.AssignGroup((int)(key.PhysicalKeycode - Key.Key1));
                     break;
-                case Key.F2 or Key.F3 or Key.F4 or Key.F5:
+                case Key.F2 or Key.F3 or Key.F4:
                     _selection.RecallGroup(_battle, (int)(key.PhysicalKeycode - Key.F2));
+                    break;
+                // Açık dünyada F5 hızlı kayıt, F9 hızlı yükleme; 4. grup F6 (arenada F5 de 4. grubu çağırır)
+                case Key.F5 when OpenWorld: QuickSave(); break;
+                case Key.F9 when OpenWorld: QuickLoad(); return;
+                case Key.F5 or Key.F6:
+                    _selection.RecallGroup(_battle, 3);
                     break;
                 case Key.F when _time.CanOrder && _selection.SelectedSoldierIds.Count > 0:
                     _battle.Queue(BattleOrder.SetStance(_selection.SelectedSoldierIds, NextStance()));
@@ -610,8 +669,8 @@ public partial class Main : Node2D
             var pop = _battle.Population;
             _info.Text = $"REDWOOD COUNTY     /     Manga {_battle.SoldierCount}/4     /     Zombi {_battle.ZombiesRemaining:N0}     /     " +
                          $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}     /     İkmal {_battle.Loot?.Remaining ?? 0}";
-            _keys.Text = $"Sol tık  Seç ({SelectionInfo()})   Çift tık  Manga   Sağ tık  Git   A+tık  Saldırarak ilerle   S  Dur   F  Ateş kuralı   L  Işık   E  Bin / İn   Alt+1–4 / F2–F5  Grup\n" +
-                $"Oklar / WASD (seçimsiz) / Ctrl+sürükle  Kamera   Tekerlek  Zoom {_camera.Zoom.X:0.00}×   V  Araç takibi   C  Manga   Space  Taktik   1–4  Hız   Tab  Geliştirici   Esc  Menü";
+            _keys.Text = $"Sol tık  Seç ({SelectionInfo()})   Çift tık  Manga   Sağ tık  Git   A+tık  Saldırarak ilerle   S  Dur   F  Ateş kuralı   L  Işık   E  Bin / İn   Alt+1–4 / F2–F4, F6  Grup\n" +
+                $"Oklar / WASD (seçimsiz) / Ctrl+sürükle  Kamera   Tekerlek  Zoom {_camera.Zoom.X:0.00}×   V  Araç takibi   C  Manga   Space  Taktik   1–4  Hız   F5 / F9  Kaydet / Yükle   Tab  Geliştirici   Esc  Menü";
         }
         _timeHud.Refresh(_time, _battle);
         _pausePanel.Visible = _time.MenuOpen;

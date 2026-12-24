@@ -34,6 +34,15 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - Hareket, gövde itmesi, çarpma hasarı, sandık alma, motor sesi ve ölü mürettebat temizliği her araç için döngüde çalışır. Zombiler dışarıda asker yokken en yakın mürettebatlı aracın sürücüsünü hedefler. Hızlar: yürüme 120, ambulans 155, Jeep 168.
 - Ambulans içi tedavi `HealStation.UpdateHealing` içindedir: `Crew.Count >= (Moving ? 3 : 2)` ve stok varsa eksik canı en fazla olan (eşitlikte küçük kimlik) tek mürettebat 25 HP/sn iyileşir. `CrewHealing` ve `Patient` sunuma gider. Dışarıdaki alan tedavisi değişmedi; arena izleri bu yüzden aynı.
 
+### Kayıt ve yükleme (v0.17)
+
+- [SaveGame](../godot/scripts/SaveGame.cs) `Battle.CreateOpenWorld(map, seed)` açık dünya başlangıcını kurar (Main de bunu kullanır). `Capture` → `SaveData`, `Restore(data)` yalnızca tohumdan yeni kurulmuş ve adım atmamış savaşa uygulanır; sonra `Tick` kayıttaki değerden devam eder. JSON `System.Text.Json` ile alanlar üzerinden, camelCase ve varsayılan değerler atlanarak yazılır; float değerler en kısa geri dönüşlü biçimde korunur.
+- Belirleyici durum: askerler (dışarıdakiler liste sırasıyla, mürettebat koltuk sırasıyla, tüm zamanlayıcılar ve yol), araçlar (`CurrentSpeed` ve son sürüş hedefi dahil), manga emri iç alanları, bombalar, bekleyen emirler (adım, sıra numarası ve sonraki sıra), `DayNight` başlangıç saati.
+- [SimRandom](../godot/scripts/SimRandom.cs) çekilen örnekleri sayar; yükleme akışı tohumdan kurup o kadar ilerletir. Battle ve nüfus bunu kullanır; sunum akışları (efekt, ses) kayda girmez.
+- Nüfus: `_touched` uyanan veya ölen zombiyi işaretler. `Export` ölü kimlikleri, dokunulmuş yaşayanların kayıt dizilerini (konum, can, yön, yürüyor), seyrek ve aktif gövdeleri ve `Battle.Zombies` sırasını yazar. `Import` önce ilk katman geçişinin uyandırdıklarını uykuya döndürür, sonra deltayı uygular ve kovaları kayıt konumundan yeniden kurar.
+- Dosya: `WriteAtomic` geçici `.tmp` dosyasına yazıp `File.Move(..., overwrite)` ile değiştirir. F9 kaydı okuyup sürümü denetler, sahneyi kayıttaki tohumla yeniden yükler ve `_Ready` içinde uygular; uygulanamazsa temiz başlangıç ve uyarı.
+- Kayda girmeyen: arena dalgaları ve düşen sandıklar (arena kaydetmez), mermi izleri ve olaylar (sunum), seçim ve kamera, zaman hızı.
+
 ### Gece-gündüz döngüsü (v0.16)
 
 - [DayCycle](../godot/scripts/DayCycle.cs) `Battle` parçasıdır. `UseDayNight(saat)` yalnızca açık dünyada çağrılır. `GameSeconds = başlangıç × 3600 + Tick × adım × (86400 / 720)`; `Hour`, `Day`, `Phase` ve `Darkness` (0–1, şafak ve alacakaranlıkta SmoothStep) bundan türetilir, durum tutulmaz. Arenada `DayNight` false: saat 12, karanlık 0.

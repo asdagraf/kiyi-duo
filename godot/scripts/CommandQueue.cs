@@ -68,4 +68,20 @@ public sealed class CommandQueue
     }
 
     internal void Clear() => _orders.Clear();
+
+    /// <summary>Bekleyen emirler (adım, sıra numarası) ve sonraki sıra numarası: kayıtta aynen saklanır.</summary>
+    internal (List<(BattleOrder Order, long Tick, long Sequence)> Pending, long NextSequence) Export()
+    {
+        var list = new List<(BattleOrder, long, long)>();
+        foreach (var (order, key) in _orders.UnorderedItems) list.Add((order, key.Tick, key.Sequence));
+        list.Sort((a, b) => a.Item2 != b.Item2 ? a.Item2.CompareTo(b.Item2) : a.Item3.CompareTo(b.Item3));
+        return (list, _nextSequence);
+    }
+
+    internal void Import(IEnumerable<(BattleOrder Order, long Tick, long Sequence)> pending, long nextSequence)
+    {
+        _orders.Clear();
+        foreach (var (order, tick, sequence) in pending) _orders.Enqueue(order, (tick, sequence));
+        _nextSequence = nextSequence;
+    }
 }

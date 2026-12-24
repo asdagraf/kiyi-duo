@@ -35,6 +35,9 @@ public sealed partial class Battle
     public const float WanderRadius = 4 * T;
     public const float InvestigateTimeout = 25f;        // hedefe hiç varamazsa vazgeçme süresi
     public const float SearchTime = 3f;                 // varınca etrafa bakınma süresi
+    // Sürü (v0.18): hedefi kendi gören zombi, takibe geçerken çevresindekileri aynı noktaya çeker
+    public const float HerdRadius = 5 * T;
+    public const int HerdCooldownTicks = 360;           // 6 sn; çekilen zombi de bu süre boyunca yayamaz
     private const float ArriveDistance = 0.7f * T;
 
     /// <summary>Bu adımda üretilen sesler (sunum ve testler için; her adım temizlenir).</summary>
@@ -113,13 +116,34 @@ public sealed partial class Battle
         z.RepathTimer = 0f;
     }
 
-    /// <summary>Görülen en yakın dışarıdaki asker; yoksa ve dışarıda asker kalmamışsa görülen sürücü.</summary>
-    private Vehicle? SeenVehicle;
-
-    private Soldier? Perceive(Zombie z, out bool vanSeen)
+    /// <summary>
+    /// Sürü tetiklemesi. Yalnızca hedefi doğrudan gören zombiden çağrılır. Çekilenler araştırmaya geçer, takibe değil:
+    /// hedefi kendileri görmeden yeni sürü başlatamazlar ve bekleme süreleri dolana kadar görseler de yaymazlar.
+    /// </summary>
+    private void Herd(Zombie leader, Vector2 goal)
     {
-        vanSeen = false;
-        SeenVehicle = null;
+        if (Tick < leader.HerdReadyTick) return;
+        leader.HerdReadyTick = Tick + HerdCooldownTicks;
+        if (Population != null)
+        {
+            Population.Query(leader.Position, HerdRadius, _heard);
+            foreach (int id in _heard) Pull(Population.Wake(id));
+            return;
+        }
+        foreach (var z in Zombies)
+            if (z.Position.DistanceTo(leader.Position) <= HerdRadius) Pull(z);
+
+        void Pull(Zombie? z)
+        {
+            if (z == null || z == leader || !z.Alive || z.Mind == ZombieMind.Chase) return;
+            Alert(z, goal);
+            z.HerdReadyTick = Tick + HerdCooldownTicks;
+        }
+    }
+
+    /// <summary>Görülen en yakın dışarıdaki asker; yoksa görülen en yakın mürettebatlı aracın sürücüsü.</summary>
+    private Soldier? Perceive(Zombie z)
+    {
         Soldier? best = null;
         float bestD = float.MaxValue;
         foreach (var s in Soldiers)
@@ -129,7 +153,7 @@ public sealed partial class Battle
             if (d < bestD && Sees(z, s.Position, LightActive(s))) { bestD = d; best = s; }
         }
         if (best != null) return best;
-        // Görülen en yakın mürettebatlı araç: dışarıda asker kalmadıysa sürücüsü hedeftir
+        // Dışarıda görünen asker yoksa mürettebatlı araç hedeftir: gövde hasar alır (bkz. VehicleSurvival)
         Vehicle? van = null;
         float vanD = float.MaxValue;
         foreach (var v in Vehicles)
@@ -138,9 +162,7 @@ public sealed partial class Battle
             float d = z.Position.DistanceSquaredTo(v.Position);
             if (d < vanD && Sees(z, v.Position, LightActive(v))) { vanD = d; van = v; }
         }
-        vanSeen = van != null;
-        SeenVehicle = van;
-        return van != null && Soldiers.Count == 0 ? van.Driver : null;
+        return van?.Driver;
     }
 
     /// <summary>Açık dünya zombisinin bir adımı (fırlatma sonrası). Arenadaki agresif takip <see cref="Engage"/> ile ortak.</summary>
@@ -148,17 +170,17 @@ public sealed partial class Battle
     {
         if ((z.PopulationId + Tick) % SenseInterval == 0)
         {
-            Soldier? seen = Perceive(z, out bool vanSeen);
+            Soldier? seen = Perceive(z);
             if (seen != null)
             {
+                Vector2 at = seen.Riding?.Position ?? seen.Position;
+                if (z.Mind != ZombieMind.Chase) Herd(z, at);
                 z.Mind = ZombieMind.Chase;
                 z.Target = seen;
-                z.Goal = seen.Riding?.Position ?? seen.Position;
+                z.Goal = at;
                 z.LastSeenTick = Tick;
                 z.Searching = false;
             }
-            else if (vanSeen && z.Mind != ZombieMind.Chase)
-                Alert(z, SeenVehicle!.Position);  // dışarıda asker varken sürücü korunur: araç izlenir ama saldırılmaz
             else if (z.Mind == ZombieMind.Chase && Tick - z.LastSeenTick > ChaseMemoryTicks)
             {
                 z.Target = null;

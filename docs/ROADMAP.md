@@ -27,6 +27,7 @@ Yedi yol sınıfı, kavşak işaretleri, kapı bağlantıları, 37 yapı tipi, y
 | v0.15 · Loot & Resupply (öneri) | Tohumlu kalıcı ikmal noktaları, toplama ve sınırlı cephane / bomba ekonomisi. |
 | v0.16 · Day-Night Cycle (öneri) | Deterministik oyun saati, karanlık, fener / far ve gece zombi algısı. |
 | v0.17 · Save & Load (öneri) | Tohum + delta hızlı kayıt / yükleme, birebir deterministik devam. |
+| v0.18 · Swarm & Vehicle Survival (öneri) | Görerek tetiklenen sürüler, araç yakıtı ve gövdesi, yakıt bidonu ve tamir kiti. |
 
 ## Uzun vadeli tasarım denemeleri
 

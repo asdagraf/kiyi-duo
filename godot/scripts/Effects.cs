@@ -71,6 +71,8 @@ public sealed class Effects
                 case BattleEventKind.LootPicked:
                     PickupSparkle(e.Position, (CacheKind)(int)e.Strength == CacheKind.Medical ? CrateKind.Medical : CrateKind.Ammo);
                     break;
+                case BattleEventKind.VehicleHit: BulletImpact(e.Position, e.Direction); break;
+                case BattleEventKind.VehicleBroken: RamImpact(e.Position, Vector2.Up, 1f); break;
                 case BattleEventKind.GrenadeExploded: Explosion(e.Position); break;
             }
         }

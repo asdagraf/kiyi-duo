@@ -105,6 +105,8 @@ public sealed class Zombie : Unit
     public float MindTimer;
     public bool Searching;                       // araştırma noktasına vardı, etrafa bakınıyor
     public long LastSeenTick = -9999;
+    /// <summary>Bu adıma kadar sürü tetikleyemez (v0.18).</summary>
+    public long HerdReadyTick;
 
     public Zombie(Vector2 position, ZombieKind kind, ZombieStats stats, float lean) : base(position, stats.Hp)
     {

@@ -1,6 +1,6 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.13 · Zombie Intelligence**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.18 · Swarm & Vehicle Survival**
 
 ## Proje Özeti
 
@@ -15,6 +15,18 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
+
+## v0.18 ile sürü ve araç hayatta kalması (`feat/v0.18-swarm-and-vehicle-survival`)
+
+Yalnızca Redwood County’de geçerlidir; arena değişmedi.
+
+- **Sürü:** Askeri veya mürettebatlı aracı kendi gözüyle görüp takibe geçen zombi, 5 karo çevresindeki uyuyan ve gezinen zombileri aynı noktaya çeker. Çekilen zombi hedefi kendisi görmeden sürü başlatamaz; çeken de çekilen de 6 sn boyunca yeni sürü çekemez. Ses duymak tek başına sürü başlatmaz.
+- **Yakıt:** Jeep 40 L, ambulans 60 L depoyla başlar; dolu depo yaklaşık 900 karo yol gider. Yakıt yalnızca alınan yolla azalır, dururken azalmaz. Biten araç durur ve sürüş emri almaz.
+- **Gövde:** Jeep 300, ambulans 400 can. Zombi saldırıları ve çarpılan her zombi gövdeyi yıpratır. Sağlam gövde içindekileri korur. Can 0 olunca araç bozulur, duman çıkarır ve hareket edemez; içeride kalan sürücü hasar almaya başlar. E ile inilebilir.
+- **Zombiler artık aracı hedefler:** Görünürde dışarıda asker yoksa mürettebatlı araca saldırırlar (önceden manga dışarıdayken yalnızca izliyorlardı).
+- **Yakıt bidonu ve tamir kiti:** Benzin istasyonu, garaj, sanayi ve yol kenarı ağırlıklı kalıcı ikmal (seed 42: 119 bidon, 97 kit). Dışarıdaki asker alınca 10 karo içindeki en muhtaç araca +20 L yakıt veya +150 can verir. Araçlar doluysa (eksik, kutunun dörtte birinden azsa) ya da uzaktaysa kutu yerinde kalır.
+- **Göstergeler:** Araç üstünde can (yeşil) ve yakıt (turkuaz) çubuğu; %25 altında kırmızı yanıp söner, düşük canda duman, hareket edemeyen araçta ünlem. HUD’da her aracın can ve yakıt yüzdesi; bozulma ve yakıt bitişinde bildirim.
+- **Kayıt:** Can, yakıt, yeni ikmaller ve sürü beklemesi kaydedilir. v0.17 kayıtları açılır, araçlar dolu gelir.
 
 ## Araçlar katı engel (`fix/vehicle-collision`)
 
@@ -65,7 +77,7 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 ## v0.13 ile zombi zekâsı
 
 - **Durum makinesi (yalnız açık dünya):** Gezinme (evinin 4 karo çevresinde sakin yürüyüş ve bekleme), Araştırma (duyulan ya da son görülen konuma %75 hızla gider, varınca 3 sn bakınır, kimseyi bulamazsa gezinmeye döner, 25 sn içinde varamazsa vazgeçer), Takip (gördüğü askere tam hızla gider ve saldırır, hedef 1 sn görülmezse son görülen konumu araştırır). Arena dalga zombileri eski agresif takibi korur.
-- **Görüş:** Normal 11, Runner 13, Tank 9 karo; 140° koni, 10 Hz algı. 1,75 karo içindeki birim arkadan da fark edilir. Bina ve engeller ızgara DDA ışınıyla görüşü keser, su kesmez. Dışarıda asker varken sürülen ambulans görülürse izlenir ama sürücüye saldırılmaz.
+- **Görüş:** Normal 11, Runner 13, Tank 9 karo; 140° koni, 10 Hz algı. 1,75 karo içindeki birim arkadan da fark edilir. Bina ve engeller ızgara DDA ışınıyla görüşü keser, su kesmez. (Dışarıda asker varken sürücünün korunması v0.18’de araç gövdesiyle değişti.)
 - **Ses:** Pompalı 20, piyade 24, keskin nişancı 30, el bombası 48, hareket eden ambulans motoru 10 karo (0,5 sn’de bir). Yarıçaptaki aktif ve seyrek zombiler ızgara sorgusuyla bulunur ve kaynağa doğru araştırmaya geçer; uyuyanlar etkilenmez.
 - **Geliştirici paneli:** Takip, araştırma ve gezinme sayıları ile son adımdaki ses sayısı.
 

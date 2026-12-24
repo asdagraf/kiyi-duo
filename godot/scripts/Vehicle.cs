@@ -25,6 +25,15 @@ public abstract class Vehicle
     public readonly List<Soldier> Crew = new();
     /// <summary>Farlar (yalnızca karanlıkta ve sürücü varken etkili).</summary>
     public bool LightsOn = true;
+    /// <summary>Gövde canı ve yakıt (litre). Yalnızca açık dünyada azalır (bkz. VehicleSurvival).</summary>
+    public readonly float MaxHp, MaxFuel, FuelPerUnit;
+    public float Hp { get; internal set; }
+    public float Fuel { get; internal set; }
+    public bool Broken => Hp <= 0f;
+    public bool CanMove => !Broken && Fuel > 0f;
+    public const float LowShare = 0.25f;           // HUD ve araç üstü uyarı eşiği
+    public bool LowHp => Hp < MaxHp * LowShare;
+    public bool LowFuel => Fuel < MaxFuel * LowShare;
     public Soldier? Driver => Crew.Count > 0 ? Crew[0] : null;
     public bool HasDriver => Crew.Count > 0;
     public bool Full => Crew.Count >= Capacity;
@@ -36,7 +45,8 @@ public abstract class Vehicle
     /// <summary>Başka bir araca dayanıp ilerleyemediği adım sayısı; temas bitince sıfırlanır. Negatifse yol verme beklemesi.</summary>
     internal int BlockedTicks;
 
-    protected Vehicle(int index, Vector2 position, float speed, float turn, float length, float width, float body)
+    protected Vehicle(int index, Vector2 position, float speed, float turn, float length, float width, float body,
+        float maxHp, float maxFuel, float rangeTiles)
     {
         Index = index;
         PreviousPosition = Position = position;
@@ -45,6 +55,9 @@ public abstract class Vehicle
         Length = length;
         Width = width;
         Body = body;
+        Hp = MaxHp = maxHp;
+        Fuel = MaxFuel = maxFuel;
+        FuelPerUnit = maxFuel / (rangeTiles * T);
     }
 
     public void Stop() => Waypoints.Clear();
@@ -84,7 +97,8 @@ public sealed class Jeep : Vehicle
     public const float HalfLength = 19f;
     public const float HalfWidth = 12f;
     public const float BodyRadius = 21f;
+    public const float HullHp = 300f, TankLitres = 40f, RangeTiles = 900f;   // dolu depoyla alınan yol (karo)
 
-    public Jeep(int index, Vector2 position) : base(index, position, DriveSpeed, TurnRate, HalfLength, HalfWidth, BodyRadius) { }
+    public Jeep(int index, Vector2 position) : base(index, position, DriveSpeed, TurnRate, HalfLength, HalfWidth, BodyRadius, HullHp, TankLitres, RangeTiles) { }
     public override string Name => "Jeep";
 }

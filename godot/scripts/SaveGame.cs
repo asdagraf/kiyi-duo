@@ -13,7 +13,9 @@ namespace AshesOfOrder;
 
 public sealed class SaveData
 {
-    public const int CurrentSchema = 1;
+    public const int CurrentSchema = 2;
+    /// <summary>1 (v0.17) araç canı ve yakıtı içermez: araçlar dolu yüklenir.</summary>
+    public static bool Supports(int schema) => schema is >= 1 and <= CurrentSchema;
 
     public int SchemaVersion;
     public int Seed;
@@ -86,6 +88,7 @@ public sealed class SaveVehicle
     public float[]? Pos, Prev;
     public float Facing, Speed;
     public bool LightsOn;
+    public float Hp, Fuel;                      // şema 2 (v0.18)
     public float Stock;                         // yalnız ambulans
     public float[]? Path;
     public float[]? LastDriveTarget;
@@ -128,6 +131,7 @@ public sealed class SaveZombieBody
     public ZombieMind Mind;
     public bool Searching;
     public long LastSeen;
+    public long HerdReady;
     public float[]? Path;
 
     internal static SaveZombieBody From(Zombie z, Battle battle) => new()
@@ -148,6 +152,7 @@ public sealed class SaveZombieBody
         Mind = z.Mind,
         Searching = z.Searching,
         LastSeen = z.LastSeenTick,
+        HerdReady = z.HerdReadyTick,
         Path = SaveData.Path(z.Waypoints),
     };
 
@@ -168,6 +173,7 @@ public sealed class SaveZombieBody
         z.Mind = Mind;
         z.Searching = Searching;
         z.LastSeenTick = LastSeen;
+        z.HerdReadyTick = HerdReady;
         SaveData.Path(Path, z.Waypoints);
     }
 }
@@ -269,6 +275,8 @@ public sealed partial class Battle
                 Facing = v.Facing,
                 Speed = v.CurrentSpeed,
                 LightsOn = v.LightsOn,
+                Hp = v.Hp,
+                Fuel = v.Fuel,
                 Stock = v is HealStation h ? h.Stock : 0f,
                 Path = SaveData.Path(v.Waypoints),
                 LastDriveTarget = SaveData.V(v.LastDriveTarget),
@@ -322,7 +330,7 @@ public sealed partial class Battle
     public void Restore(SaveData data)
     {
         if (!CanSave) throw new InvalidOperationException("Yükleme yalnızca açık dünyada desteklenir.");
-        if (data.SchemaVersion != SaveData.CurrentSchema) throw new InvalidDataException($"Desteklenmeyen kayıt sürümü {data.SchemaVersion}.");
+        if (!SaveData.Supports(data.SchemaVersion)) throw new InvalidDataException($"Desteklenmeyen kayıt sürümü {data.SchemaVersion}.");
         if (data.Seed != Seed) throw new InvalidDataException("Kayıt başka bir dünya tohumuna ait.");
         if (Tick != 0) throw new InvalidOperationException("Kayıt yalnızca yeni kurulmuş savaşa uygulanır.");
 
@@ -356,6 +364,8 @@ public sealed partial class Battle
             v.Facing = d.Facing;
             v.CurrentSpeed = d.Speed;
             v.LightsOn = d.LightsOn;
+            v.Hp = data.SchemaVersion >= 2 ? d.Hp : v.MaxHp;
+            v.Fuel = data.SchemaVersion >= 2 ? d.Fuel : v.MaxFuel;
             if (v is HealStation h) h.Stock = d.Stock;
             SaveData.Path(d.Path, v.Waypoints);
             v.LastDriveTarget = SaveData.V(d.LastDriveTarget);

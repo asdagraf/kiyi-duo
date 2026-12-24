@@ -1,3 +1,18 @@
+# Oturum devri · 24 Aralık 2026 · v0.18 Swarm & Vehicle Survival
+
+- **Taban ve dal:** `origin/main` `4c88e0b` (PR #13 dahil) üzerinden yerel **`feat/v0.18-swarm-and-vehicle-survival`**. Commit ve push yapılmadı. Aşağıdaki araç çarpışması kaydı PR #13 ile birleşti.
+- **Kapsam:** Sürü tetiklemesi (`Battle.Herd`), [VehicleSurvival](godot/scripts/VehicleSurvival.cs) (yakıt, gövde, bozulma, ikmal), yakıt bidonu ve tamir kiti, araç üstü göstergeler ve HUD satırı, kayıt sürümü 2 (sürüm 1 okunur). Yeni testler [SurvivalTests](godot/tests/SurvivalTests.cs) içinde ve `WorldTests` tarafından çalıştırılır.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono. `dotnet build` 0 uyarı / 0 hata. 600 karelik penceresiz ana sahne temiz.
+- **SimulationTests:** 45/45.
+- **WorldTests:** penceresiz PASS. En kalabalık bölgede 1200 adım, adım başına ortalama 0,43 ms; aynı anda en çok 75 zombi uyarıldı, 26 karodan uzağa yayılmadı.
+- **Görüntü:** Gündüz tek sahne karesinde çubuklar, duman, ünlem, beş ikmal türü ve HUD satırı kontrol edildi.
+- **Onaylandı (proje sahibi, 24 Aralık 2026):** Jeep 300 can, 40 L; ambulans 400 can, 60 L; menzil 900 karo; bidon 20 L, kit 150 can. [Karar kaydı](docs/DECISIONS.md)
+- **Diğer teknik değerler (ayrıca sorulmadı):** sürü 5 karo / 6 sn; ikmal etkisi 10 karo; gövdeye ısırığın %35’i, çarpma başına 2–5 can; uyarı %25; ikmal sayıları (119 / 97). Kutu seçili araca değil, menzildeki en muhtaç araca gider.
+- **Davranış değişikliği:** Açık dünyada manga dışarıdayken de zombiler mürettebatlı araca saldırır; sağlam gövde sürücüyü korur, bozuk araçta sürücü hasar alır. v0.10’daki sürücü koruma kararı yalnızca arenada sürüyor.
+- **Doğrulanmayan:** Pencereli oyunda elle oynanış ve denge, göstergelerin gece görünümü, ses, macOS.
+- **Açık sorular (proje sahibine):** istek metni belge maddesinde kesildiği için devamında ek istek olup olmadığı.
+- **Sıradaki iş:** gerçek oyunda deneme, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · Araçlar katı engel
 
 - **Taban ve dal:** `origin/main` `3829753` (PR #12, v0.17 dahil) üzerinden yerel **`fix/vehicle-collision`**. Commit ve push yapılmadı; dal main’e birleşmediği için araç çarpışması ve engel işi aynı dalda. Aşağıdaki v0.17 kaydı PR #12 ile birleşti.

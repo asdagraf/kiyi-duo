@@ -2,6 +2,9 @@ namespace AshesOfOrder;
 
 public enum SoldierRole { Rifleman, Shotgunner, Sniper }
 
+/// <summary>Ateş kuralı: Serbest Ateş menzildeki zombilere otomatik ateş eder, Ateşi Tut hiç ateş etmez (ses de yok).</summary>
+public enum FireStance { FireAtWill, HoldFire }
+
 /// <summary>Bir rolün silah profili. Pellets &gt; 1 ise atış Spread genişliğinde bir koniye saçılır.</summary>
 public readonly record struct RoleStats(
     float Range, float Interval, float Damage, int Pellets, float Spread, float TracerLife)
@@ -15,6 +18,21 @@ public readonly record struct RoleStats(
         // Uzun menzil, yavaş, yüksek tekil hasar; belirgin parlak iz
         SoldierRole.Sniper => new RoleStats(Range: 420f, Interval: 2.1f, Damage: 95f, Pellets: 1, Spread: 0f, TracerLife: 0.28f),
         _ => For(SoldierRole.Rifleman),
+    };
+
+    /// <summary>Açık dünyada başlangıç mermisi (atış başına 1; pompalının 5 saçması tek atıştır).</summary>
+    public static int StartAmmo(SoldierRole role) => role switch
+    {
+        SoldierRole.Shotgunner => 32,
+        SoldierRole.Sniper => 24,
+        _ => 90,
+    };
+
+    public static string Short(SoldierRole role) => role switch
+    {
+        SoldierRole.Shotgunner => "Pm",
+        SoldierRole.Sniper => "KN",
+        _ => "P",
     };
 
     public static string Name(SoldierRole role) => role switch

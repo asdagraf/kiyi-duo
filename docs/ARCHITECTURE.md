@@ -34,6 +34,13 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - Hareket, gövde itmesi, çarpma hasarı, sandık alma, motor sesi ve ölü mürettebat temizliği her araç için döngüde çalışır. Zombiler dışarıda asker yokken en yakın mürettebatlı aracın sürücüsünü hedefler. Hızlar: yürüme 120, ambulans 155, Jeep 168.
 - Ambulans içi tedavi `HealStation.UpdateHealing` içindedir: `Crew.Count >= (Moving ? 3 : 2)` ve stok varsa eksik canı en fazla olan (eşitlikte küçük kimlik) tek mürettebat 25 HP/sn iyileşir. `CrewHealing` ve `Patient` sunuma gider. Dışarıdaki alan tedavisi değişmedi; arena izleri bu yüzden aynı.
 
+### Taktik manga kontrolleri (v0.14)
+
+- `Soldier` üç yeni durum taşır: `Stance` (FireAtWill / HoldFire), `Ammo` (-1 sınırsız) ve `AttackMove`. `CanFire = Stance == FireAtWill && Ammo != 0`. `UpdateFire` ateş edemeyen askeri atlar, bu yüzden Ateşi Tut ve boş şarjör olay, iz ve ses üretmez. Atışta `Ammo > 0` ise 1 azalır; pompalının saçmaları tek atıştır.
+- Mermi yalnız açık dünyada açılır: Main `Battle.UseLimitedAmmo()` çağırır ve `RoleStats.StartAmmo` (90 / 32 / 24) atanır. Arena askerleri -1 ile başlar; `AttackMove` false olduğu için ek hedef araması da yapılmaz, arena izleri değişmedi.
+- Emirler `CommandQueue` üzerinden gider: `SetStance(units, Value)`, `Stop(units, vehicles)` ve `AttackMove(units, target)`. `AttackMove`, `CommandUnits(..., attack: true)` ile aynı yolu ve slotları kullanır, sonra bayrağı koyar. Her yeni `RouteSoldier` bayrağı temizler. Adımda bayraklı asker `CanFire` ve `PickTarget` sonucu varsa yürümez; yolu bitince bayrak düşer.
+- Sunum: F seçili askerlerin hepsi Ateşi Tut’taysa Serbest Ateş’e, değilse Ateşi Tut’a açık değer gönderir. A bir sonraki sol / sağ tıkı saldırı hedefi yapar (Esc iptal). Çift tık `UnitSelection.DoubleClick`, gruplar `AssignGroup` / `RecallGroup` ile seçimde kalır ve simülasyona girmez. `CameraController.CommandKeys` seçim varken A ve S yoklamasını kapatır.
+
 ### Yollar, parseller ve çizim
 
 - [RoadLine](../godot/scripts/world/Roads.cs) yol eksenini, uzunluğunu, genişliğini ve sınıfını kesişen parçalarla paylaşır. Karolar geçişi tanımlar. `Stripe` yalnız pist içindir. `RoadPaint` zemin dokusu hazırlanırken dünya koordinatını eksene izdüşürür. Böylece parça değişince merkez ve çizgi aralıkları sıfırlanmaz. Birleşimlerde komşu yolların genişliği kavşak içindeki boyayı sınırlar.

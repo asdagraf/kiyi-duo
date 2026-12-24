@@ -1,5 +1,13 @@
 # Sürüm geçmişi
 
+## v0.14 · Tactical Squad Controls (`feat/v0.14-tactical-squad-controls`, yayımlanmadı)
+
+- Ateş kuralı: F ile Serbest Ateş / Ateşi Tut (`OrderKind.SetStance`). Ateşi Tut sessizdir ve mermi harcamaz; asker üstünde amber işaret.
+- Açık dünyada sınırlı mermi: piyade 90, pompalı 32, keskin nişancı 24. Atış başına 1, 0’da ateş ve ses yok, kırmızı boş şarjör uyarısı. HUD ve asker yanında kalan mermi. Arena sınırsız.
+- S ile Dur (`OrderKind.Stop`, asker ve araç), A + tık ile Saldırarak ilerle (`OrderKind.AttackMove`): ateş edebileceği hedef varken durur, temizlenince devam eder.
+- Askere çift tık tüm mangayı seçer; Alt + 1–4 kontrol grubu atar, F2–F5 çağırır. Seçim varken A/S kamerayı kaydırmaz.
+- Testler: Ateşi Tut sessizliği, mermi azalması ve 0’da durma, arena mermisinin sınırsız kalması, Dur, Saldırarak ilerle, taktik emir tekrarı, çift tık ve gruplar; WorldTests’te gerçek tuş/fare olaylarıyla aynı akış.
+
 ## Jeep ve ambulans mekanikleri (`feat/jeep-and-ambulance-mechanics`, yayımlanmadı)
 
 - Ortak `Vehicle` tabanı: 4 koltuk, mürettebat listesi (ilki sürücü), A* rotasında yumuşak dönüş. Ambulans bu tabana taşındı.

@@ -44,6 +44,8 @@ public partial class WorldTests : Node
             Herding(baseline);
             VehicleSurvival(baseline);
             SurvivalSave(baseline);
+            SpecialKinds(baseline);
+            SpecialSave(baseline);
             await Scene();
             GD.Print("PASS WorldTests");
             GetTree().Quit();
@@ -339,7 +341,7 @@ public partial class WorldTests : Node
 
         // Yerleşim: su ve engel dışı, başlangıç çevresi boş, tür karışımı var
         var perDistrict = new Dictionary<District, int>();
-        var kinds = new int[3];
+        var kinds = new int[4];
         float clearance = ZombiePopulation.SpawnClearanceCells * T;
         for (int i = 0; i < pop.Count; i++)
         {
@@ -352,7 +354,7 @@ public partial class WorldTests : Node
             perDistrict[w.Zones[k]] = perDistrict.GetValueOrDefault(w.Zones[k]) + 1;
             kinds[(int)pop.KindOf(i)]++;
         }
-        Check(kinds.All(n => n > 0) && kinds[0] > kinds[1] && kinds[1] > kinds[2], "kind mix");
+        Check(kinds.All(n => n > 0) && kinds[0] > kinds[1] && kinds[1] > kinds[2] && kinds[2] > kinds[3], "kind mix");
         var cells = w.Zones.GroupBy(z => z).ToDictionary(g => g.Key, g => g.Count());
         double Density(District d) => cells.TryGetValue(d, out int n) && n > 0 ? perDistrict.GetValueOrDefault(d) / (double)n : 0;
         GD.Print("density per 1000 tiles: " + string.Join(" ", cells.Keys.OrderBy(d => d).Select(d => $"{d}={1000 * Density(d):F1}")));

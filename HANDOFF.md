@@ -1,3 +1,16 @@
+# Oturum devri · 24 Aralık 2026 · v0.19 Special Zombies
+
+- **Taban ve dal:** `origin/main` `905ba6e` (PR #14, v0.18 dahil) üzerinden yerel **`feat/v0.19-special-zombies`**. Commit ve push yapılmadı. Aşağıdaki v0.18 kaydı PR #14 ile birleşti.
+- **Kapsam:** [SpecialZombies](godot/scripts/SpecialZombies.cs) (istatistik, bölge payları, çığlık), türe özgü çizim ve işaretler, çığlık halkası ve sesi, kayıt sürümü 3. Testler [SpecialZombieTests](godot/tests/SpecialZombieTests.cs) içinde, `WorldTests` çalıştırır.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono. `dotnet build` 0 uyarı / 0 hata. 600 karelik penceresiz ana sahne temiz.
+- **SimulationTests:** 45/45.
+- **WorldTests:** penceresiz PASS. Seed 42: 7.135 normal, 1.035 Koşucu, 619 Ağır, 204 Çığlıkçı. En kalabalık noktada aynı anda en çok 108 zombi uyarıldı (v0.18’de 75), 26 karodan uzağa yayılmadı; adım ortalaması 0,32 ms.
+- **Eski kayıt:** v0.18 koduyla yazılan kayıt yeni kodda 600 adım sürdürüldü ve v0.18 kodunun kendi sonucuyla birebir aynı çıktı (tek seferlik karşılaştırma). Dosyanın yüklenmesi kalıcı testtedir.
+- **Görüntü:** Gündüz yakın ve gece uzak karede türler, işaretler ve halka kontrol edildi.
+- **Teknik varsayımlar (onay bekliyor):** tür istatistikleri, Ağır’ın piyade zırhı (%50) ve araç çarpanı (1,5), çığlık 12 karo / 10 sn ve yineleme, görüş 10 karo, bölge payları, 96 karo sakin başlangıç, nişancının önce Çığlıkçıyı vurması, eski kayıtların eski türlerle sürmesi.
+- **Doğrulanmayan:** Pencereli oyunda elle oynanış ve denge, çığlık sesinin kulakla kontrolü, macOS.
+- **Sıradaki iş:** gerçek oyunda deneme ve denge, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · v0.18 Swarm & Vehicle Survival
 
 - **Taban ve dal:** `origin/main` `4c88e0b` (PR #13 dahil) üzerinden yerel **`feat/v0.18-swarm-and-vehicle-survival`**. Commit ve push yapılmadı. Aşağıdaki araç çarpışması kaydı PR #13 ile birleşti.

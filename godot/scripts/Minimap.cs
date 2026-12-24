@@ -91,7 +91,7 @@ public partial class Minimap : Control
         if (_battle.Population is ZombiePopulation pop)
             foreach (Zombie z in pop.Roaming) DrawCircle(M(z.Position), 1.1f, ZombieDot with { A = 0.45f });
         foreach (Zombie z in _battle.Zombies)
-            DrawCircle(M(z.Position), z.Kind == ZombieKind.Tank ? 2.6f : 1.6f, ZombieDot);
+            DrawCircle(M(z.Position), z.Kind == ZombieKind.Tank ? 2.6f : z.Kind == ZombieKind.Screamer ? 2.2f : 1.6f, z.Kind == ZombieKind.Screamer ? Main.ScreamerMark : ZombieDot);
 
         // Ambulans: yönüne dönük küçük beyaz dikdörtgen, ortası kırmızı
         HealStation h = _battle.Heal;

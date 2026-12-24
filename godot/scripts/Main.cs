@@ -29,6 +29,10 @@ public partial class Main : Node2D
         (new(0.62f, 0.44f, 0.34f), new(0.42f, 0.29f, 0.22f), new(0.72f, 0.70f, 0.56f));
     private static readonly (Color Body, Color Dark, Color Skin) TankLook =
         (new(0.32f, 0.30f, 0.38f), new(0.20f, 0.19f, 0.25f), new(0.47f, 0.50f, 0.44f));
+    private static readonly (Color Body, Color Dark, Color Skin) ScreamerLook =
+        (new(0.55f, 0.30f, 0.50f), new(0.36f, 0.19f, 0.34f), new(0.86f, 0.82f, 0.84f));
+    internal static readonly Color RunnerMark = new(1f, 0.66f, 0.22f), BruteMark = new(0.88f, 0.26f, 0.22f), ScreamerMark = new(0.90f, 0.45f, 0.95f);
+    private static readonly Color BrutePlate = new(0.46f, 0.47f, 0.50f);
     private static readonly Color HealColor = new(0.55f, 0.82f, 0.55f);
     private static readonly Color AmbBody = new(0.80f, 0.78f, 0.72f);
     private static readonly Color AmbRed = new(0.62f, 0.29f, 0.25f);
@@ -194,7 +198,7 @@ public partial class Main : Node2D
             _battle = Battle.CreateOpenWorld(_map, seed);
             var population = _battle.Population!;
             var loot = _battle.Loot!;
-            GD.Print($"Kalıcı nüfus: {population.Count} zombi, ikmal: {loot.All.Count} nokta (mermi {loot.CountOf(CacheKind.Ammo)}, " +
+            GD.Print($"Kalıcı nüfus: {population.Count} zombi (Koşucu {population.CountOf(ZombieKind.Runner)}, Ağır {population.CountOf(ZombieKind.Tank)}, Çığlıkçı {population.CountOf(ZombieKind.Screamer)}), ikmal: {loot.All.Count} nokta (mermi {loot.CountOf(CacheKind.Ammo)}, " +
                      $"sağlık {loot.CountOf(CacheKind.Medical)}, bomba {loot.CountOf(CacheKind.Grenade)}, yakıt {loot.CountOf(CacheKind.Fuel)}, tamir {loot.CountOf(CacheKind.Repair)}), kurulum {(Time.GetTicksUsec() - begin) / 1000}ms");
             if (_pendingLoad is SaveData pending)
             {
@@ -1128,7 +1132,7 @@ public partial class Main : Node2D
         {
             float t = r.Age / r.Life;
             float radius = r.Radius * (0.35f + 0.65f * (1f - (1f - t) * (1f - t)));
-            DrawIsoEllipse(Iso(r.Position), radius, r.Color with { A = 0.18f * (1f - t) }, true, 1f);
+            if (!r.Hollow) DrawIsoEllipse(Iso(r.Position), radius, r.Color with { A = 0.18f * (1f - t) }, true, 1f);
             DrawIsoEllipse(Iso(r.Position), radius, r.Color with { A = 0.7f * (1f - t) }, false, 2.5f * px);
         }
     }
@@ -1657,7 +1661,7 @@ public partial class Main : Node2D
 
     private void DrawZombie(Zombie z)
     {
-        var baseLook = z.Kind switch { ZombieKind.Runner => RunnerLook, ZombieKind.Tank => TankLook, _ => NormalLook };
+        var baseLook = z.Kind switch { ZombieKind.Runner => RunnerLook, ZombieKind.Tank => TankLook, ZombieKind.Screamer => ScreamerLook, _ => NormalLook };
         var look = (Body: Flash(baseLook.Body, z.HitFlash), Dark: Flash(baseLook.Dark, z.HitFlash), Skin: Flash(baseLook.Skin, z.HitFlash));
         float k = z.Stats.Size;
         Vector2 p = Iso(RenderPosition(z));
@@ -1677,6 +1681,7 @@ public partial class Main : Node2D
         DrawLine(top + new Vector2(-3f, 3f) * k, top + new Vector2(-3f, 4f) * k + dir * 11f * k, look.Skin, arm);
         DrawLine(top + new Vector2(3f, 3f) * k, top + new Vector2(3f, 4f) * k + dir * 11f * k, look.Skin, arm);
         DrawCircle(top + new Vector2(dir.X * 1.5f, -4f) * k, 4.6f * k, look.Skin);
+        if (OpenWorld && z.Kind != ZombieKind.Normal) DrawSpecial(z, p, top, dir, k);
 
         if (z.Hp < z.MaxHp)
         {
@@ -1684,6 +1689,56 @@ public partial class Main : Node2D
             float y = p.Y - 36f * k - 2f;
             DrawRect(new Rect2(p.X - w / 2, y, w, 3f), new Color(0.08f, 0.08f, 0.06f, 0.8f));
             DrawRect(new Rect2(p.X - w / 2, y, w * Mathf.Clamp(f, 0f, 1f), 3f), HpLow);
+        }
+    }
+
+    /// <summary>
+    /// Açık dünya özel türleri: gövde ayrıntısı ve baş üstü işaret. Koşucu turuncu çift ok, Ağır zırh plakası ve kırmızı kalkan,
+    /// Çığlıkçı kalkık kollar, açık ağız ve mor ses hunisi. İşaret uzak yakınlıkta da seçilsin diye büyür.
+    /// </summary>
+    private void DrawSpecial(Zombie z, Vector2 p, Vector2 top, Vector2 dir, float k)
+    {
+        Vector2 head = top + new Vector2(dir.X * 1.5f, -4f) * k;
+        float m = Mathf.Clamp(1.1f / _camera.Zoom.X, 1f, 3f);
+        Vector2 at = new(p.X, p.Y - 36f * k - 9f - 5f * m);
+        Vector2 M(float x, float y) => at + new Vector2(x, y) * m;
+        void Mark(Color c, params Vector2[] shape)
+        {
+            var back = new Vector2[shape.Length];
+            Vector2 mid = Vector2.Zero;
+            foreach (var v in shape) mid += v / shape.Length;
+            for (int i = 0; i < shape.Length; i++) back[i] = mid + (shape[i] - mid) * 1.45f;
+            FillPolygon(this, back, new Color(0.06f, 0.05f, 0.05f, 0.85f));
+            FillPolygon(this, shape, c);
+        }
+        switch (z.Kind)
+        {
+            case ZombieKind.Runner:
+                // Eğik turuncu bant ve çift ok
+                DrawLine(top + new Vector2(-5f, 9f) * k, top + new Vector2(5f, 3f) * k, RunnerMark, 2.2f * k);
+                Mark(RunnerMark, M(-5f, -4f), M(0f, 0f), M(-5f, 4f));
+                Mark(RunnerMark, M(1f, -4f), M(6f, 0f), M(1f, 4f));
+                break;
+            case ZombieKind.Tank:
+                // Omuz ve göğüs plakaları, miğfer
+                Color plate = Flash(BrutePlate, z.HitFlash);
+                foreach (float side in new[] { -1f, 1f })
+                    FillPolygon(this, new[] { top + new Vector2(side * 3f, -1f) * k, top + new Vector2(side * 10f, 0.5f) * k, top + new Vector2(side * 9.5f, 6f) * k, top + new Vector2(side * 4f, 4f) * k }, plate);
+                FillPolygon(this, new[] { top + new Vector2(-4.5f, 4f) * k, top + new Vector2(4.5f, 4f) * k, top + new Vector2(3.5f, 11f) * k, top + new Vector2(-3.5f, 11f) * k }, plate.Darkened(0.2f));
+                FillPolygon(this, new[] { head + new Vector2(-4.8f, -0.5f) * k, head + new Vector2(-3f, -4.6f) * k, head + new Vector2(3f, -4.6f) * k, head + new Vector2(4.8f, -0.5f) * k }, plate.Darkened(0.1f));
+                Mark(BruteMark, M(-4.5f, -4.5f), M(4.5f, -4.5f), M(4.5f, 1f), M(0f, 5.5f), M(-4.5f, 1f));
+                break;
+            case ZombieKind.Screamer:
+                // Kalkık kollar, koyu açık ağız; bağırdıktan sonra kısa süre ağız büyür
+                float shout = Mathf.Clamp((z.HerdReadyTick - _battle.Tick - Battle.ScreamCooldownTicks + 45) / 45f, 0f, 1f);
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    DrawLine(top + new Vector2(side * 4f, 3f) * k, top + new Vector2(side * 9f, -2f) * k, ScreamerLook.Skin, 2.2f * k);
+                    DrawLine(top + new Vector2(side * 9f, -2f) * k, top + new Vector2(side * 7.5f, -10f) * k, ScreamerLook.Skin, 2f * k);
+                }
+                DrawCircle(head + new Vector2(dir.X * 1.2f, 1f) * k, (1.7f + 1.5f * shout) * k, new Color(0.22f, 0.03f, 0.10f));
+                Mark(ScreamerMark, M(-5.5f, -1.6f), M(-2f, -1.6f), M(5f, -5.5f), M(5f, 5.5f), M(-2f, 1.6f), M(-5.5f, 1.6f));
+                break;
         }
     }
 

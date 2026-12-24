@@ -12,7 +12,7 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 
 ### Kalıcı zombi nüfusu (v0.12)
 
-- [ZombiePopulation](../godot/scripts/ZombiePopulation.cs) tohumdan (`seed * 7919 + 0x5EED` ile ayrı akış) üretilir. Toplam 5.000–10.000 arasında seçilir. Karo ağırlığı bölgeye göre verilir: Downtown ve Medical 6, Suburb 2,5, Village 2,2, Industry ve Military 1,8, Airport 1,2, Farm 0,45, Prairie 0,35, Lake 0,25, Forest 0,2. Yol, otopark ve kaldırım ×1,3. AVM, hastane, klinik, market ve terminal parselinin 8 karo çevresi ×3. Su ve `Blocked` karolar ile başlangıç ve ambulansın 40 karo çevresi sıfırdır. Kümülatif dizide ikili aramayla örneklenir. Tür payları %8 Tank ve %20 Runner, istatistikler dalga 1 temel değerleri. Bu sayılar teknik varsayılandır, tür dağılımı kararlarda açık konudur.
+- [ZombiePopulation](../godot/scripts/ZombiePopulation.cs) tohumdan (`seed * 7919 + 0x5EED` ile ayrı akış) üretilir. Toplam 5.000–10.000 arasında seçilir. Karo ağırlığı bölgeye göre verilir: Downtown ve Medical 6, Suburb 2,5, Village 2,2, Industry ve Military 1,8, Airport 1,2, Farm 0,45, Prairie 0,35, Lake 0,25, Forest 0,2. Yol, otopark ve kaldırım ×1,3. AVM, hastane, klinik, market ve terminal parselinin 8 karo çevresi ×3. Su ve `Blocked` karolar ile başlangıç ve ambulansın 40 karo çevresi sıfırdır. Kümülatif dizide ikili aramayla örneklenir. Tür payları v0.19’dan beri karoya göre değişir (aşağıda). Bu sayılar teknik varsayılandır, tür dağılımı kararlarda açık konudur.
 - Kayıtlar kimlik dizinli dizilerdedir (konum, can, tür, yön, katman). 16×16 karoluk kovalar (64×64) kimlik listeleri tutar. Sorgu yalnızca örtüşen kovaları tarar, sonuç kimliğe göre sıralanır.
 - Katmanlar canlı askerlere ve sürülen ambulansa en kısa uzaklıkla belirlenir. Active: 20 karoda girer, 26 karoda çıkar, en çok 160, `Battle.Zombies` içinde mevcut çatışma koduyla tam simülasyon. Roaming: 48 karoda girer, 56 karoda çıkar. Gövdesi vardır ama çatışmaya girmez, her adım doğrusal yürür, 12 adımda bir (kimliğe göre kaydırılmış) yön veya bekleme kararı verir ve kovasını günceller. Dormant: yalnızca kayıt. Geçişler 15 adımda bir (0,25 sn) kimlik ve uzaklık sırasıyla yapılır. Battle.Step, PreviousPosition kaydından sonra `Population.Step` çağırır.
 - Tam simülasyonda ölen zombi `RemoveDeadZombies` içinde nüfustan silinir. Açık dünyada doğum yoktur. Arena `Population == null` ile eski dalga yolunu kullanır.
@@ -33,6 +33,14 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - Emirler: `ToggleBoard` arenadaki eski tek sürücü akışıdır. `Board(soldiers, vehicles)` önce seçili mürettebatlı araçları boşaltır; yoksa askerleri kimlik sırasıyla en yakın boş koltuğa (yürüyenler de koltuk sayar) bindirir. `Drive`/`Steer` `Vehicles` kimlik listesi taşır, null ise ambulans.
 - Hareket, gövde itmesi, çarpma hasarı, sandık alma, motor sesi ve ölü mürettebat temizliği her araç için döngüde çalışır. Zombiler dışarıda asker yokken en yakın mürettebatlı aracın sürücüsünü hedefler. Hızlar: yürüme 120, ambulans 155, Jeep 168.
 - Ambulans içi tedavi `HealStation.UpdateHealing` içindedir: `Crew.Count >= (Moving ? 3 : 2)` ve stok varsa eksik canı en fazla olan (eşitlikte küçük kimlik) tek mürettebat 25 HP/sn iyileşir. `CrewHealing` ve `Patient` sunuma gider. Dışarıdaki alan tedavisi değişmedi; arena izleri bu yüzden aynı.
+
+### Özel zombiler (v0.19)
+
+- [SpecialZombies](../godot/scripts/SpecialZombies.cs) açık dünya istatistiklerini ve payları tutar. Ağır, `ZombieKind.Tank` türünün açık dünya karşılığıdır; `Screamer` arenada hiç seçilmez. Arena `WaveDirector` değerlerini kullanır.
+- `ZombieStats.RifleScale` (piyade hasarının geçen payı) ve `VehicleScale` (gövde ısırığı çarpanı) varsayılan 1’dir; yalnızca Ağır 0,5 ve 1,5 kullanır.
+- Pay sırası: başlangıcın 96 karosu sakin → tehlikeli bina parselinin 8 karo çevresi → bölge. Tür, önceki sürümün çektiği aynı rastgele sayıdan seçilir; bu yüzden nüfus sayısı, konumlar ve kimlikler v0.18 ile aynıdır.
+- `Battle.Scream`, `Herd`’i 12 karo ve 600 adım bekleme ile çağırır, `NoiseKind.Scream` kaydı ve `Scream` olayı üretir. Çığlıkçı yalnızca kendi beklemesine uyar: başka sürüye çekilse de hedefi görünce hemen bağırır. Yayılma, bağırmak için hedefi 10 karodan görme şartıyla sınırlıdır.
+- Kayıt `schemaVersion` 3. Türler yazılmaz, tohumdan gelir. Sürüm 1–2 kaydı `LegacyKinds` ile yüklenir: eski türler (%20 / %8) ve dalga 1 istatistikleri; yeniden kaydedilince bayrak korunur. `tests/fixtures/save_v018.json` v0.18 koduyla yazılmış gerçek kayıttır.
 
 ### Sürü ve araç hayatta kalması (v0.18)
 

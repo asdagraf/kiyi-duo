@@ -9,7 +9,7 @@ public enum ZombieMind : byte { Wander, Investigate, Chase }
 
 /// <summary>Ses olayı: kaynak ve duyulma yarıçapı (dünya birimi).</summary>
 public readonly record struct Noise(Vector2 Position, float Radius, NoiseKind Kind);
-public enum NoiseKind : byte { Rifle, Shotgun, Sniper, Grenade, Engine }
+public enum NoiseKind : byte { Rifle, Shotgun, Sniper, Grenade, Engine, Scream }
 
 /// <summary>
 /// v0.13 zombi zekâsı: görüş, ses ve üç durumlu davranış. Yalnızca açık dünyada (Map.County != null) çalışır;
@@ -19,7 +19,7 @@ public enum NoiseKind : byte { Rifle, Shotgun, Sniper, Grenade, Engine }
 public sealed partial class Battle
 {
     // Görüş (karo): gündüz açık alan. Runner daha algılı, Tank daha az.
-    public const float VisionNormal = 11 * T, VisionRunner = 13 * T, VisionTank = 9 * T;
+    public const float VisionNormal = 11 * T, VisionRunner = 13 * T, VisionTank = 9 * T, VisionScreamer = 10 * T;
     public const float CloseSense = 1.75f * T;          // arkadan da fark edilen yakınlık
     public const float VisionHalfAngle = 70f;           // derece: 140° görüş konisi
     public const int SenseInterval = 6;                 // algı 10 Hz (kimliğe göre kaydırılmış)
@@ -50,6 +50,7 @@ public sealed partial class Battle
     {
         ZombieKind.Runner => VisionRunner,
         ZombieKind.Tank => VisionTank,
+        ZombieKind.Screamer => VisionScreamer,
         _ => VisionNormal,
     };
 
@@ -120,24 +121,26 @@ public sealed partial class Battle
     /// Sürü tetiklemesi. Yalnızca hedefi doğrudan gören zombiden çağrılır. Çekilenler araştırmaya geçer, takibe değil:
     /// hedefi kendileri görmeden yeni sürü başlatamazlar ve bekleme süreleri dolana kadar görseler de yaymazlar.
     /// </summary>
-    private void Herd(Zombie leader, Vector2 goal)
+    private bool Herd(Zombie leader, Vector2 goal, float radius = HerdRadius, int cooldown = HerdCooldownTicks)
     {
-        if (Tick < leader.HerdReadyTick) return;
-        leader.HerdReadyTick = Tick + HerdCooldownTicks;
+        if (Tick < leader.HerdReadyTick) return false;
+        leader.HerdReadyTick = Tick + cooldown;
         if (Population != null)
         {
-            Population.Query(leader.Position, HerdRadius, _heard);
+            Population.Query(leader.Position, radius, _heard);
             foreach (int id in _heard) Pull(Population.Wake(id));
-            return;
+            return true;
         }
         foreach (var z in Zombies)
-            if (z.Position.DistanceTo(leader.Position) <= HerdRadius) Pull(z);
+            if (z.Position.DistanceTo(leader.Position) <= radius) Pull(z);
+        return true;
 
         void Pull(Zombie? z)
         {
             if (z == null || z == leader || !z.Alive || z.Mind == ZombieMind.Chase) return;
             Alert(z, goal);
-            z.HerdReadyTick = Tick + HerdCooldownTicks;
+            // Çığlıkçı yalnızca kendi çığlığının beklemesine uyar: çekilse de hedefi görünce hemen bağırır
+            if (z.Kind != ZombieKind.Screamer) z.HerdReadyTick = Tick + HerdCooldownTicks;
         }
     }
 
@@ -174,7 +177,8 @@ public sealed partial class Battle
             if (seen != null)
             {
                 Vector2 at = seen.Riding?.Position ?? seen.Position;
-                if (z.Mind != ZombieMind.Chase) Herd(z, at);
+                if (z.Kind == ZombieKind.Screamer) Scream(z, at);
+                else if (z.Mind != ZombieMind.Chase) Herd(z, at);
                 z.Mind = ZombieMind.Chase;
                 z.Target = seen;
                 z.Goal = at;

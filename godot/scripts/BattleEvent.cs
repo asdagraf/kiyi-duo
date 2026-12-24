@@ -16,6 +16,7 @@ public enum BattleEventKind
     LootPicked,    // kalıcı ikmal alındı (Strength = (float)CacheKind, Direction.X = eklenen miktar)
     VehicleHit,    // zombi araca vurdu (Position = araç, kısıtlı aralıkla)
     VehicleBroken, // araç bozuldu (Strength = araç sırası)
+    Scream,        // Çığlıkçı bağırdı (Strength = çekim yarıçapı)
     VehicleEmpty,  // yakıt bitti (Strength = araç sırası)
 }
 

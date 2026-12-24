@@ -1,5 +1,14 @@
 # Sürüm geçmişi
 
+## v0.19 · Special Zombies (`feat/v0.19-special-zombies`, yayımlanmadı)
+
+- Açık dünyada Koşucu (30 can, 132 hız), Ağır (420 can, piyade zırhı, araca 1,5 kat hasar) ve yeni Çığlıkçı (45 can). Arena değerleri ayrı ve aynı kaldı.
+- Çığlık: hedefi doğrudan gören Çığlıkçı 12 karo çevresini çeker, 10 sn soğuma; olay, ses, mor halka.
+- Tür payları karo tehlikesine göre: sakin başlangıç ve banliyö, yüksek şehir merkezi / sanayi / sağlık / polis-askerî. Zombi sayısı ve konumları v0.18 ile aynı.
+- Türe özgü gövde ayrıntısı ve baş üstü işaretler; mini haritada mor Çığlıkçı. Keskin nişancı önceliği: Çığlıkçı, Ağır, sonra en yüksek can.
+- Kayıt `schemaVersion` 3. Sürüm 1 ve 2 kayıtları eski türlerle sürer (`legacyKinds`).
+- Testler: dağılım, hız, zırh, araç hasarı, nişancı önceliği, çığlık yarıçapı ve soğuması, kayıt sonrası 900 adım devam, v0.18 koduyla yazılmış gerçek kayıt, arena değerleri.
+
 ## v0.18 · Swarm & Vehicle Survival (`feat/v0.18-swarm-and-vehicle-survival`, yayımlanmadı)
 
 - Sürü tetiklemesi: hedefi doğrudan görüp takibe geçen zombi 5 karo çevresini uyandırır; 6 sn bekleme, zincirleme yayılma yok.

@@ -1,6 +1,6 @@
 # Ashes of Order
 
-**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.18 · Swarm & Vehicle Survival**
+**İzometrik taktik zombi hayatta kalma oyunu** · Godot 4.8 (.NET / C#) · Sürüm **v0.19 · Special Zombies**
 
 ## Proje Özeti
 
@@ -15,6 +15,22 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 [Tasarım](docs/GAME_DESIGN.md) · [Kararlar](docs/DECISIONS.md) · [Mimari](docs/ARCHITECTURE.md) · [Yol haritası](docs/ROADMAP.md) · [Oturum devri](HANDOFF.md)
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
+
+## v0.19 ile özel zombiler (`feat/v0.19-special-zombies`)
+
+Yalnızca Redwood County’de geçerlidir; arenanın dalgaları ve değerleri değişmedi.
+
+| Tür | Can | Hız | Hasar/sn | Özellik |
+|---|---|---|---|---|
+| Normal | 60 | 72 | 14 | – |
+| **Koşucu** | 30 | 132 | 10 | Yürüyen askerden (120) hızlı. Turuncu bant ve çift ok |
+| **Ağır (Brute)** | 420 | 44 | 45 | Zırhı piyade mermisinin yarısını keser; pompalı, keskin nişancı ve bomba tam vurur. Araca 1,5 kat hasar. Gri plakalar ve kırmızı kalkan |
+| **Çığlıkçı (Screamer)** | 45 | 66 | 8 | Hedefi görünce çığlık atar. Mor gövde, kalkık kollar ve mor huni |
+
+- **Çığlık:** Çığlıkçı bir askeri veya mürettebatlı aracı kendisi görünce (10 karo) 12 karo çevresindeki zombileri, uyuyanlar dahil, hedefin üstüne çeker (normal sürü 5 karo). Hedefi gördüğü sürece 10 sn’de bir yineler. Mor halkalar ve çığlık sesi çıkar. Ses duymak bağırtmaz. Keskin nişancı menzilindeki Çığlıkçıyı önce vurur; tek mermi yeter.
+- **Bölge tehlikesi:** Başlangıcın 96 karo çevresi, banliyö, köy ve kırsal neredeyse tamamen normal zombidir (seed 42’de banliyöde özel pay %2). Şehir merkezi, sanayi, askerî bölge ile hastane, klinik, laboratuvar, polis ve kışla çevresinde pay %27–36’ya çıkar.
+- **Seed 42:** 8.993 zombi; 7.135 normal, 1.035 Koşucu, 619 Ağır, 204 Çığlıkçı.
+- **Kayıt:** Türler tohumdan gelir. v0.17 ve v0.18 kayıtları açılır; o dünya eski tür dağılımı ve değerleriyle sürer. Özel zombiler için yeni oyun başlat.
 
 ## v0.18 ile sürü ve araç hayatta kalması (`feat/v0.18-swarm-and-vehicle-survival`)
 

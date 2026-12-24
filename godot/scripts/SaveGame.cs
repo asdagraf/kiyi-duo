@@ -13,8 +13,11 @@ namespace AshesOfOrder;
 
 public sealed class SaveData
 {
-    public const int CurrentSchema = 2;
-    /// <summary>1 (v0.17) araç canı ve yakıtı içermez: araçlar dolu yüklenir.</summary>
+    public const int CurrentSchema = 3;
+    /// <summary>
+    /// 1 (v0.17) araç canı ve yakıtı içermez: araçlar dolu yüklenir. 1 ve 2 (v0.18) tek tip tür dağılımıyla yazılmıştır:
+    /// dünya eski türlerle sürer (<see cref="SaveZombies.LegacyKinds"/>).
+    /// </summary>
     public static bool Supports(int schema) => schema is >= 1 and <= CurrentSchema;
 
     public int SchemaVersion;
@@ -120,6 +123,7 @@ public sealed class SaveZombies
     public int[]? Active;
     public int ActiveCount;
     public long Draws;
+    public bool LegacyKinds;                    // şema 3 (v0.19): v0.18 türleriyle başlamış dünya
 }
 
 public sealed class SaveZombieBody
@@ -398,6 +402,7 @@ public sealed partial class Battle
         Grenades.Clear();
         foreach (var g in data.Grenades) Grenades.Add(new Grenade(SaveData.V(g.From), SaveData.V(g.To)) { Age = g.Age });
 
+        data.Zombies.LegacyKinds |= data.SchemaVersion < 3;
         Population!.Import(this, data.Zombies, id => byId.TryGetValue(id, out var s) && s.Alive ? s : null);
         var taken = new HashSet<int>(data.LootTaken);
         foreach (var c in Loot!.All) if (taken.Contains(c.Id)) Loot.Take(c);

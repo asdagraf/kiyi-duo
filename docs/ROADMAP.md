@@ -28,6 +28,7 @@ Yedi yol sınıfı, kavşak işaretleri, kapı bağlantıları, 37 yapı tipi, y
 | v0.16 · Day-Night Cycle (öneri) | Deterministik oyun saati, karanlık, fener / far ve gece zombi algısı. |
 | v0.17 · Save & Load (öneri) | Tohum + delta hızlı kayıt / yükleme, birebir deterministik devam. |
 | v0.18 · Swarm & Vehicle Survival (öneri) | Görerek tetiklenen sürüler, araç yakıtı ve gövdesi, yakıt bidonu ve tamir kiti. |
+| v0.19 · Special Zombies (öneri) | Bölge tehlikesine göre Koşucu, Ağır ve Çığlıkçı. |
 
 ## Uzun vadeli tasarım denemeleri
 

@@ -738,7 +738,7 @@ public sealed partial class Battle
             // Açık dünyada sağlam gövde mürettebatı korur; araç bozulunca sürücü hasar alır
             if (OpenWorld && target.Riding is Vehicle { Broken: false } hull)
             {
-                DamageVehicle(hull, z.Stats.Dps * VehicleBiteFactor * dt);
+                DamageVehicle(hull, z.Stats.Dps * z.Stats.VehicleScale * VehicleBiteFactor * dt);
                 if (_soldierHitSoundCooldown <= 0f)
                 {
                     _soldierHitSoundCooldown = 0.45f;
@@ -899,7 +899,7 @@ public sealed partial class Battle
     }
 
     /// <summary>
-    /// Hedef seçimi: keskin nişancı menzildeki en "değerli" hedefi (Tank önce, sonra en yüksek can) seçer;
+    /// Hedef seçimi: keskin nişancı menzildeki en "değerli" hedefi (Çığlıkçı, sonra Tank, sonra en yüksek can) seçer;
     /// diğer roller en yakın görünür zombiyi.
     /// </summary>
     private Zombie? PickTarget(Soldier s, RoleStats w)
@@ -913,7 +913,7 @@ public sealed partial class Battle
             float d2 = s.Position.DistanceSquaredTo(z.Position);
             if (d2 > range2) continue;
             float score = s.Role == SoldierRole.Sniper
-                ? (z.Kind == ZombieKind.Tank ? 100000f : 0f) + z.Hp * 10f - Mathf.Sqrt(d2) * 0.01f
+                ? (z.Kind == ZombieKind.Screamer ? 200000f : z.Kind == ZombieKind.Tank ? 100000f : 0f) + z.Hp * 10f - Mathf.Sqrt(d2) * 0.01f
                 : -d2;
             if (score <= bestScore || !Map.LineOfSight(s.Position, z.Position) || VehicleBlocks(s.Position, z.Position)) continue;
             bestScore = score;
@@ -951,7 +951,7 @@ public sealed partial class Battle
 
     private void Hit(Soldier s, Zombie z, float damage, Vector2 dir, Vector2 at, RoleStats w)
     {
-        z.Hp -= damage;
+        z.Hp -= s.Role == SoldierRole.Rifleman ? damage * z.Stats.RifleScale : damage;
         z.HitFlash = HitFlashTime;
         Tracers.Add(new Tracer { From = s.Position, To = at, Life = w.TracerLife, Role = s.Role });
         Events.Add(new BattleEvent(BattleEventKind.BulletHit, z.Position, dir, (float)s.Role));

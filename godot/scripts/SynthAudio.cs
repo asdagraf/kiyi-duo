@@ -10,7 +10,7 @@ namespace AshesOfOrder;
 /// </summary>
 public partial class SynthAudio : Node
 {
-    public enum Sfx { Shot, Hit, Ram, Death, SoldierHit, Shotgun, Sniper, Pickup, Explosion, Throw }
+    public enum Sfx { Shot, Hit, Ram, Death, SoldierHit, Shotgun, Sniper, Pickup, Explosion, Throw, Scream }
 
     private const float MixRate = 22050f;
     private const int MaxVoices = 16;
@@ -93,6 +93,7 @@ public partial class SynthAudio : Node
             Sfx.Pickup => (0.30f, 0.11f),
             Sfx.Explosion => (0.75f, 0.42f),
             Sfx.Throw => (0.16f, 0.05f),
+            Sfx.Scream => (0.70f, 0.16f),
             _ => (0.10f, 0.09f),
         };
         _voices.Add(new Voice { Kind = kind, Duration = dur, Gain = gain, Pitch = pitch });
@@ -123,6 +124,7 @@ public partial class SynthAudio : Node
                 case BattleEventKind.Ram: Play(Sfx.Ram, e.Strength); break;
                 case BattleEventKind.ZombieDied: Play(Sfx.Death); break;
                 case BattleEventKind.SoldierHit: Play(Sfx.SoldierHit); break;
+                case BattleEventKind.Scream: Play(Sfx.Scream); break;
                 case BattleEventKind.VehicleHit: Play(Sfx.Ram, 0.15f); break;
                 case BattleEventKind.VehicleBroken: Play(Sfx.Ram, 1f); break;
             }
@@ -213,6 +215,14 @@ public partial class SynthAudio : Node
             {
                 v.Noise += (white - v.Noise) * 0.3f;
                 return v.Noise * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, t / v.Duration));
+            }
+            case Sfx.Scream:
+            {
+                // Yükselip düşen, titreyen boğuk çığlık
+                float u = t / v.Duration;
+                float f = (520f + 380f * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, u * 1.3f)) + 35f * Mathf.Sin(t * 190f)) * v.Pitch;
+                v.Noise += (white - v.Noise) * 0.45f;
+                return (0.7f * Osc(ref v, f) + 0.5f * v.Noise) * Mathf.Sin(Mathf.Pi * Mathf.Min(1f, u));
             }
             case Sfx.Death:
             {

@@ -3,13 +3,18 @@ using Godot;
 
 namespace AshesOfOrder;
 
-public enum ZombieKind { Normal, Runner, Tank }
+/// <summary>Tank açık dünyada Ağır (Brute) zombidir; Screamer yalnızca açık dünyada bulunur (bkz. SpecialZombies).</summary>
+public enum ZombieKind { Normal, Runner, Tank, Screamer }
 
 /// <summary>Bir zombinin dalgaya göre ölçeklenmiş istatistikleri.</summary>
 public readonly record struct ZombieStats(float Hp, float Speed, float Dps, float Size)
 {
     /// <summary>Saldırı menzili (merkezden merkeze), boyutla büyür.</summary>
     public float Reach => 16f + 8f * Size;
+    /// <summary>Zırh: piyade tüfeği hasarının geçen payı.</summary>
+    public float RifleScale { get; init; } = 1f;
+    /// <summary>Araç gövdesine verilen ısırık hasarının çarpanı.</summary>
+    public float VehicleScale { get; init; } = 1f;
 }
 
 /// <summary>

@@ -33,6 +33,8 @@ public abstract class Vehicle
 
     internal Vector2 LastDriveTarget = new(-9999, -9999);
     internal double LastDriveTime = -1;
+    /// <summary>Başka bir araca dayanıp ilerleyemediği adım sayısı; temas bitince sıfırlanır. Negatifse yol verme beklemesi.</summary>
+    internal int BlockedTicks;
 
     protected Vehicle(int index, Vector2 position, float speed, float turn, float length, float width, float body)
     {

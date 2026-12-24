@@ -1,3 +1,15 @@
+# Oturum devri · 24 Aralık 2026 · Araçlar katı engel
+
+- **Taban ve dal:** `origin/main` `3829753` (PR #12, v0.17 dahil) üzerinden yerel **`fix/vehicle-collision`**. Commit ve push yapılmadı; dal main’e birleşmediği için araç çarpışması ve engel işi aynı dalda. Aşağıdaki v0.17 kaydı PR #12 ile birleşti.
+- **Kapsam:** Yeni [VehicleCollision](godot/scripts/VehicleCollision.cs): araç-araç teması, duran aracın çevresinden rota (`RouteAround`), yol verme, ateş / görüş hattı (`VehicleBlocks`), `TeleportTo` (Main’deki ışınlama buraya taşındı). `CountyPaths.Find` geçici daire engel alır. `JeepCell` çakışmasız yedek yer bulur. Kayda isteğe bağlı `blockedTicks` eklendi, sürüm 1 kaldı.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono, .NET 10.0.405. `dotnet build` 0 uyarı / 0 hata.
+- **SimulationTests:** 45/45.
+- **WorldTests:** penceresiz PASS. `vehicle collision`: iki yönde beş açıdan temas ve tam arkadaki hedefe dolaşma (en kısa mesafe 45,02, duraksama yok, iki koşu birebir aynı), beş yönde karşılaşma, sonradan kapanan yol, kapalı geçit, dolaşırken kayıt / yükleme, rastgele emirler, 2025 ışınlama. `vehicle cover`: piyade, pompalı ve keskin nişancı araç arkasına ateş edemez, açı değişince veya araç çekilince vurur; saçma geçmez; zombi görüşü kesilir; yandaki ve inen asker, bomba, arena.
+- **Teknik varsayımlar (onay bekliyor):** karşılaşmada ambulansın yol vermesi (en çok 1,5 sn), sürülen aracın da siper sayılması, araç arkasındaki zombinin saçma dahil tamamen korunması.
+- **Doğrulanmayan:** Pencereli oyunda elle sürüş ve ateş, macOS.
+- **Açık sorular (proje sahibine):** asker ve zombi rotalarının da araçları engel sayması (şu an gövdeden itilirler), çarpma sesi veya hasarı.
+- **Sıradaki iş:** gerçek oyunda deneme, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · v0.17 Save & Load
 
 - **Taban ve dal:** `origin/main` `df27142` (PR #11, v0.16 dahil) üzerinden yerel **`feat/v0.17-save-load`**. Commit ve push yapılmadı. Aşağıdaki v0.16 kaydı PR #11 ile birleşti.

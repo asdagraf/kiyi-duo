@@ -332,37 +332,10 @@ public partial class Main : Node2D
             if (click.ButtonIndex == MouseButton.Right && _time.CanOrder && !_time.Paused)
             {
                 var target = _map.WalkableCellOf(CellCenter(cell));
-                var van = target;
-                foreach (var offset in new[] { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up })
-                    if (_map.Walkable(target + offset) && _map.Walkable(target + offset * 2)) { van = target + offset * 2; break; }
-                if (van == target)
-                    foreach (var offset in new[] { Vector2I.Right, Vector2I.Down, Vector2I.Left, Vector2I.Up })
-                        if (_map.Walkable(target + offset)) { van = target + offset; break; }
-                if (van == target) return true;
                 if (_battle.Boarding != null) _battle.ToggleBoard();
+                if (!_battle.TeleportTo(target)) return true;
                 _pointer.ClearMarkers();
                 _grenadeOrder = null;
-                _battle.Commands.Clear();
-                _battle.Heal.Stop();
-                _battle.Heal.Position = _battle.Heal.PreviousPosition = CellCenter(van);
-                foreach (var crew in _battle.Heal.Crew) crew.Position = crew.PreviousPosition = CellCenter(van);
-                if (_battle.Jeep is Jeep jeep)
-                {
-                    jeep.Stop();
-                    foreach (var offset in new[] { Vector2I.Down, Vector2I.Up, Vector2I.Left, Vector2I.Right })
-                    {
-                        var c = target + offset * 2;
-                        if (c == van || !_map.Walkable(c)) continue;
-                        jeep.Position = jeep.PreviousPosition = CellCenter(c);
-                        foreach (var crew in jeep.Crew) crew.Position = crew.PreviousPosition = CellCenter(c);
-                        break;
-                    }
-                }
-                foreach (var soldier in _battle.Soldiers)
-                {
-                    soldier.Waypoints.Clear();
-                    soldier.Position = soldier.PreviousPosition = CellCenter(target) + soldier.SlotOffset;
-                }
             }
             _atlas.Expanded = false;
         }

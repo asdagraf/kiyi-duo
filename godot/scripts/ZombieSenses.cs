@@ -69,7 +69,7 @@ public sealed partial class Battle
     }
 
     /// <summary>
-    /// Zombi bu noktayı görüyor mu: yakınlıkta her yön, uzakta koni ve menzil; binalar görüşü keser.
+    /// Zombi bu noktayı görüyor mu: yakınlıkta her yön, uzakta koni ve menzil; binalar ve araçlar görüşü keser.
     /// Menzil gece kısalır, ışığı açık hedefte (lit) gündüzden biraz uzar (bkz. <see cref="VisionScale"/>).
     /// </summary>
     public bool Sees(Zombie z, Vector2 p, bool lit = false)
@@ -82,7 +82,7 @@ public sealed partial class Battle
             Vector2 facing = new(Mathf.Cos(z.Facing), Mathf.Sin(z.Facing));
             if (facing.Dot(delta / d) < Mathf.Cos(Mathf.DegToRad(VisionHalfAngle))) return false;
         }
-        return Map.ClearSight(z.Position, p);
+        return Map.ClearSight(z.Position, p) && !VehicleBlocks(z.Position, p);
     }
 
     /// <summary>Ses yayar: yarıçaptaki aktif ve seyrek zombiler kaynağa doğru araştırmaya geçer.</summary>

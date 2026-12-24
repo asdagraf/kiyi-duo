@@ -1,5 +1,12 @@
 # Sürüm geçmişi
 
+## Araçlar katı engel (`fix/vehicle-collision`, yayımlanmadı)
+
+- Açık dünyada Jeep ve ambulans birbirinin içinden geçmez (en az 45 birim) ve önünü kapatan aracın çevresinden dolaşıp hedefe varır. Hedef diğer aracın içindeyse ya da geçit kapalıysa durur. Karşılaşan iki araçtan ambulans yol verir.
+- Araç gövdesi ateş hattını, saçmaları ve zombi görüşünü bina gibi keser. El bombası üstten geçer.
+- Başlangıçta ve geliştirici ışınlamasında araçlar ayrı yerleşir; uygun yer yoksa ışınlama yapılmaz.
+- Testler: iki yönde beş açıdan temas ve dolaşma, karşılaşma, sonradan kapanan yol, kapalı geçit, dolaşırken kayıt / yükleme, birebir tekrar, ışınlama; üç silahla araç arkasına ateş, açı değiştirme, saçma, görüş, inen asker, bomba, arena.
+
 ## v0.17 · Save & Load (`feat/v0.17-save-load`, yayımlanmadı)
 
 - Açık dünyada F5 hızlı kayıt ve F9 hızlı yükleme; `user://saves/quicksave.json`, geçici dosya + taşıma ile atomik, `schemaVersion` 1.

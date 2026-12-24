@@ -13,6 +13,7 @@ public enum BattleEventKind
     CratePicked,   // ikmal sandığı toplandı (Strength = (float)CrateKind)
     GrenadeThrown, // el bombası atıldı (Position = atan asker, Direction = hedef yönü)
     GrenadeExploded, // el bombası patladı (Position = patlama merkezi, Strength = vurulan zombi sayısı)
+    LootPicked,    // kalıcı ikmal alındı (Strength = (float)CacheKind, Direction.X = eklenen miktar)
 }
 
 /// <summary>Simülasyonun bir karede ürettiği olay; çizim ve ses katmanı tarafından tüketilir.</summary>

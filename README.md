@@ -16,6 +16,13 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
 
+## v0.15 ile yağma ve ikmal (`feat/v0.15-loot-and-resupply`)
+
+- **Kalıcı ikmal noktaları:** Redwood County açılırken tohumdan, bina türü ve bölgeye göre kapı önlerine ikmal yerleşir (seed 42: 444 nokta; 229 mermi, 183 sağlık, 32 el bombası). Mermi polis, kışla ve askerî kapılarda, sağlık hastane, klinik ve eczanede, ikisi de şehir merkezi ve banliyöde yoğunlaşır. Su, bina ve lot alanları, başlangıcın 10 karo çevresi ve başlangıçtan ulaşılamayan karolar dışarıda kalır. Noktalar arası en az 4 karo vardır.
+- **Toplama:** Dışarıdaki bir asker 1,75 karoya gelince otomatik alır; araç içindeyken alınamaz, inmek gerekir. Mermi kutusu 3 karo içindeki askerleri sınıf kapasitesine (90 / 32 / 24) doldurur, sağlık ambulans stoğuna +100 ekler, bomba kutusu el bombası stoğuna +2 ekler (açık dünya 2 bombayla başlar, en çok 6). İşe yaramayacak kutu (mermiler dolu, bomba stoğu dolu) yerinde kalır. Alınan kutu kalıcı olarak silinir, zamanla yeni ikmal oluşmaz.
+- **Görünüm:** Mermi zeytin yeşili sandık ve pirinç fişek (amber halka), sağlık beyaz çanta ve yeşil artı, bomba koyu sandık ve turuncu bant. Bina arkasında kalan kutunun halkası soluk olarak üstte görünür. Mini haritada aynı renklerde noktalar, HUD’da kalan ikmal ve bomba sayısı. Alınca `+80 Mermi`, `+100 Tedavi`, `+2 Bomba` yazısı yükselir.
+- Arena dalgaları, düşen sandıklar ve sınırsız bomba değişmedi.
+
 ## v0.14 ile taktik manga kontrolleri (`feat/v0.14-tactical-squad-controls`)
 
 - **Ateş kuralı (F):** Seçili askerler Serbest Ateş (varsayılan) ile Ateşi Tut arasında geçer. Ateşi Tut’taki asker zombiyi görse de ateş etmez, silah sesi çıkmaz ve mermi harcanmaz. Can çubuğunun solunda amber çarpılı çember görünür.
@@ -95,7 +102,7 @@ Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapıl
 | Askere çift sol tık | Dışarıdaki tüm mangayı seç |
 | Alt + 1–4 / F2–F5 | Kontrol grubunu ata / çağır |
 | E | Açık dünya: seçili askerler en yakın boş koltuğa biner, seçili araç boşalır. Arena: ambulansa bin / in |
-| Q | İmlecin olduğu yere el bombası at |
+| Q | İmlecin olduğu yere el bombası at (açık dünyada stoktan) |
 | Ok tuşları / WASD (seçim yokken) / Orta tık sürükle / Ctrl + sol tık sürükle | Kamerayı kaydır (Ctrl basılıyken kutu seçimi başlamaz; seçim varken A ve S emirdir) |
 | Fare tekerleği | Yakınlaştır / uzaklaştır (açık dünya 0,18×–2,6×, arena 0,5×–2×) |
 | M | Sesi aç / kapat |

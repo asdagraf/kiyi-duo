@@ -57,6 +57,7 @@ public partial class SimulationTests : Node
         Run("attack move", AttackMove);
         Run("squad command replay", () => Check(TacticalTrace().SequenceEqual(TacticalTrace()), "tactical replay"));
         Run("double click and control groups", SelectionShortcuts);
+        Run("grenade stock", GrenadeStock);
         try
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -626,6 +627,25 @@ public partial class SimulationTests : Node
         Check(sel.RecallGroup(b, 0) && sel.SelectedSoldierIds.SequenceEqual(new[] { 0 }) && sel.IsSelected(b.Heal), "group with rider");
         b.SoldierById(1)!.Hp = 0;
         Check(!sel.RecallGroup(b, 1), "dead group recalled");
+    }
+
+    private void GrenadeStock()
+    {
+        var arena = NewBattle();
+        Check(arena.GrenadeStock == -1 && arena.Loot == null, "arena grenades limited");
+        var b = NewBattle();
+        b.UseLimitedGrenades();
+        Vector2 target = b.SquadCenter() + new Vector2(3 * T, 0);
+        int thrown = 0;
+        for (int t = 0; t < 3 * 60 * (int)Battle.GrenadeCooldown && thrown < 3; t++)
+        {
+            if (b.GrenadeReady) b.Queue(new(OrderKind.Grenade, target));
+            b.Step();
+            b.Zombies.Clear();
+            thrown += b.Events.Count(e => e.Kind == BattleEventKind.GrenadeThrown);
+        }
+        for (int t = 0; t < 60 * (int)Battle.GrenadeCooldown + 60; t++) { b.Step(); b.Zombies.Clear(); }
+        Check(thrown == Battle.StartGrenades && b.GrenadeStock == 0 && !b.GrenadeReady && b.GrenadeCooldownLeft <= 0f, $"grenade stock thrown={thrown}");
     }
 
     private static Vector2 Feet(Soldier s) => IsoMath.Iso(s.Position);

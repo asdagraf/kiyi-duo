@@ -24,6 +24,7 @@ Yedi yol sınıfı, kavşak işaretleri, kapı bağlantıları, 37 yapı tipi, y
 | v0.12 · Persistent Zombie Population | Coğrafyaya göre dağılan 5.000–10.000 kalıcı zombi, mekânsal bölümleme (spatial partitioning), uzaklığa göre simülasyon ve performans optimizasyonu. |
 | v0.13 · Zombie Intelligence | Görüş, ses, algılama ve sürü davranışları. |
 | v0.14 · RTS Selection & Command System | Bireysel asker ve manga seçimi, kontrolü ve emirler. |
+| v0.15 · Loot & Resupply (öneri) | Tohumlu kalıcı ikmal noktaları, toplama ve sınırlı cephane / bomba ekonomisi. |
 
 ## Uzun vadeli tasarım denemeleri
 

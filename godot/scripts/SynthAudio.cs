@@ -116,6 +116,7 @@ public partial class SynthAudio : Node
                     });
                     break;
                 case BattleEventKind.CratePicked: Play(Sfx.Pickup); break;
+                case BattleEventKind.LootPicked: Play(Sfx.Pickup); break;
                 case BattleEventKind.GrenadeThrown: Play(Sfx.Throw); break;
                 case BattleEventKind.GrenadeExploded: Play(Sfx.Explosion); break;
                 case BattleEventKind.BulletHit: if (hits++ < 2) Play(Sfx.Hit); break;

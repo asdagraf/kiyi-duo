@@ -1,3 +1,15 @@
+# Oturum devri · 24 Aralık 2026 · v0.15 Loot & Resupply
+
+- **Taban ve dal:** `origin/main` `95a4f77` (PR #9, v0.14 dahil) üzerinden yerel **`feat/v0.15-loot-and-resupply`**. Commit ve push yapılmadı. Aşağıdaki v0.14 kaydı PR #9 ile birleşti.
+- **Kapsam:** Yeni [Loot](godot/scripts/Loot.cs) (`LootCaches`, `LootCache`, `CacheKind`). Battle `AttachLoot`, `UpdateLoot`, `ApplyLoot`, açık dünyada `GrenadeStock`. Main nüfustan sonra ikmali üretip bağlar, noktaları ve halka ipuçlarını çizer, toplama yazısı gösterir; HUD’da kalan ikmal ve bomba sayısı, mini haritada renkli noktalar. ROADMAP’te v0.15 tanımlı değildi; “kalıcı ikmal seferi” ilkesine (zamanla stok oluşmaz) uyuldu.
+- **Değerler (teknik varsayım, onay bekliyor):** seed 42’de 444 nokta (229 mermi, 183 sağlık, 32 bomba). Toplama 1,75 karo, mermi paylaşımı 3 karo ve kapasiteye kadar, sağlık +100 ambulans stoğu, bomba +2 (başlangıç 2, en çok 6). Dolu stokta kutu kalır.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono, .NET 10.0.405. `dotnet build` 0 uyarı / 0 hata.
+- **SimulationTests:** 44/44. Yeni: arena bombası sınırsız ve `Loot` yok; sınırlı stokta tam 2 bomba atılıp `GrenadeReady` kapanıyor.
+- **WorldTests:** penceresiz PASS. Yeni bölüm: sayı aralığı ve tür sırası, aynı tohumda birebir, farklı tohumda farklı, her nokta yürünür / su ve engel dışı / lot dışı / başlangıçtan uzak, 23 örnekte yol bulunması, askerî kapılarda mermi ve sağlık binalarında sağlık baskınlığı, başlangıçta toplama olmaması, mermi toplama (+80) ve 120 adım sonra geri gelmemesi, dolu mermide kutunun kalması, 3 karo içindeki askerin de dolması, sağlık +100, bomba 2→4→6 ve 6’da kutunun kalması, dört asker Jeep’teyken toplanamaması ve inince toplanması.
+- **Görsel:** County’de kareler: üç tür, halka ipuçları, toplama yazısı, HUD ve mini harita. Bina arkasında kalan gerçek bir kutu görüldü, ipucu halkası bunun için eklendi. Gerçek oyunda toplama elle denenmedi, macOS doğrulanmadı.
+- **Açık sorular (proje sahibine):** nokta sayısı ve tür oranları, mermi kutusunun tam doldurması yerine sınırlı mermi taşıması, sağlığın doğrudan askeri iyileştirmesi, kısa etkileşim (tuş) ile toplama, ikmalin mini haritada baştan görünmesi (keşif / sis), kayıt / yükleme ile kalıcılık.
+- **Sıradaki iş:** gerçek oyunda ikmal seferi denemesi ve denge, macOS kontrolü, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · v0.14 Tactical Squad Controls
 
 - **Taban ve dal:** `origin/main` `d755eff` (PR #8, Jeep dahil) üzerinden yerel **`feat/v0.14-tactical-squad-controls`**. Commit ve push yapılmadı. Aşağıdaki Jeep kaydı PR #8 ile birleşti.

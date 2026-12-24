@@ -98,6 +98,12 @@ public partial class Main : Node2D
     internal Battle CurrentBattle => _battle;
     private System.Func<bool> _step = null!;
     private Vector2? _grenadeOrder;
+    // İkmal alınınca yükselen kısa yazı (sunum durumu; simülasyona girmez)
+    private readonly List<(Vector2 Position, string Text, Color Color, float Age)> _popups = new();
+    private const float PopupLife = 1.6f;
+    private static readonly Color LootAmmo = new(0.93f, 0.70f, 0.28f);
+    private static readonly Color LootMedical = new(0.45f, 0.86f, 0.50f);
+    private static readonly Color LootGrenade = new(0.96f, 0.47f, 0.22f);
     private bool _attackArmed;                 // A basıldı: sıradaki sol / sağ tık saldırarak ilerle hedefidir
     private Vector2? _attackMarker;
     private float _attackMarkerLeft;
@@ -162,10 +168,16 @@ public partial class Main : Node2D
         {
             var jeep = _battle.AddJeep(JeepCell(_map, start, heal));
             _battle.UseLimitedAmmo();
+            _battle.UseLimitedGrenades();
             ulong begin = Time.GetTicksUsec();
             var population = ZombiePopulation.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal), jeep.Position });
             _battle.AttachPopulation(population);
             GD.Print($"Kalıcı nüfus: {population.Count} zombi, üretim {(Time.GetTicksUsec() - begin) / 1000}ms");
+            begin = Time.GetTicksUsec();
+            var loot = LootCaches.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal), jeep.Position });
+            _battle.AttachLoot(loot);
+            GD.Print($"İkmal: {loot.All.Count} nokta (mermi {loot.CountOf(CacheKind.Ammo)}, sağlık {loot.CountOf(CacheKind.Medical)}, " +
+                     $"bomba {loot.CountOf(CacheKind.Grenade)}), üretim {(Time.GetTicksUsec() - begin) / 1000}ms");
         }
         _selection.SelectAll(_battle);
         // Seçim varken A ve S emir tuşudur (saldırarak ilerle / dur); kamera ok tuşlarıyla kayar
@@ -519,6 +531,12 @@ public partial class Main : Node2D
             _fx.Update(dt);
             _clock += dt;
             if (_markerTime < 1f) _markerTime += dt;
+            for (int i = _popups.Count - 1; i >= 0; i--)
+            {
+                var pop = _popups[i];
+                if ((pop.Age += dt) >= PopupLife) _popups.RemoveAt(i);
+                else _popups[i] = pop;
+            }
             if (_attackMarkerLeft > 0f && (_attackMarkerLeft -= dt) <= 0f) _attackMarker = null;
         }
         _selection.Prune(_battle);
@@ -545,6 +563,18 @@ public partial class Main : Node2D
         _peakAge += 1d / SimulationClock.Hz;
         if (ms > StepPeakMs || _peakAge > 2d) { StepPeakMs = ms; _peakAge = 0d; }
         _fx.Consume(_battle.Events);
+        foreach (var e in _battle.Events)
+        {
+            if (e.Kind != BattleEventKind.LootPicked) continue;
+            int n = (int)e.Direction.X;
+            var (text, color) = (CacheKind)(int)e.Strength switch
+            {
+                CacheKind.Ammo => ($"+{n} Mermi", LootAmmo),
+                CacheKind.Medical => ($"+{n} Tedavi", LootMedical),
+                _ => ($"+{n} Bomba", LootGrenade),
+            };
+            _popups.Add((e.Position, text, color, 0f));
+        }
         _audio.Consume(_battle.Events);
         return running;
     }
@@ -565,7 +595,7 @@ public partial class Main : Node2D
         {
             var pop = _battle.Population;
             _info.Text = $"REDWOOD COUNTY     /     Manga {_battle.SoldierCount}/4     /     Zombi {_battle.ZombiesRemaining:N0}     /     " +
-                         $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}";
+                         $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}     /     İkmal {_battle.Loot?.Remaining ?? 0}";
             _keys.Text = $"Sol tık  Seç ({SelectionInfo()})   Çift tık  Manga   Sağ tık  Git   A+tık  Saldırarak ilerle   S  Dur   F  Ateş kuralı   E  Bin / İn   Alt+1–4 / F2–F5  Grup\n" +
                 $"Oklar / WASD (seçimsiz) / Ctrl+sürükle  Kamera   Tekerlek  Zoom {_camera.Zoom.X:0.00}×   V  Araç takibi   C  Manga   Space  Taktik   1–4  Hız   Tab  Geliştirici   Esc  Menü";
         }
@@ -615,6 +645,9 @@ public partial class Main : Node2D
     }
 
     private string GrenadeInfo() =>
+        _battle.GrenadeStock == 0 ? "Bomba: Kalmadı" :
+        _battle.GrenadeStock > 0 && _battle.Soldiers.Count > 0 && _battle.GrenadeCooldownLeft <= 0f ? $"Bomba {_battle.GrenadeStock}: Hazır (Q)" :
+        _battle.GrenadeStock > 0 && _battle.Soldiers.Count > 0 ? $"Bomba {_battle.GrenadeStock}: {Mathf.CeilToInt(_battle.GrenadeCooldownLeft)} sn" :
         _battle.Soldiers.Count == 0 ? "Bomba: Atıcı yok" :
         _battle.GrenadeCooldownLeft > 0f ? $"Bomba: {Mathf.CeilToInt(_battle.GrenadeCooldownLeft)} sn" : "Bomba: Hazır (Q)";
 
@@ -669,6 +702,9 @@ public partial class Main : Node2D
         _drawList.Add((LayerDepth(VehiclePosition), 3, 0));
         if (_battle.Jeep is Jeep jp) _drawList.Add((LayerDepth(VehicleRender(jp)), 7, 0));
         for (int i = 0; i < _battle.Crates.Count; i++) _drawList.Add((Depth(_battle.Crates[i].Position), 4, i));
+        if (_battle.Loot is LootCaches caches)
+            for (int i = 0; i < caches.Open.Count; i++)
+                if (cull.HasPoint(Iso(caches.Open[i].Position))) _drawList.Add((Depth(caches.Open[i].Position), 8, i));
         _drawList.Sort((a, b) => a.Depth.CompareTo(b.Depth));
         foreach (var item in _drawList)
         {
@@ -682,6 +718,7 @@ public partial class Main : Node2D
                 case 3: DrawAmbulance(); DrawCrewPips(_battle.Heal); break;
                 case 7: DrawJeep(_battle.Jeep!); break;
                 case 4: DrawCrate(_battle.Crates[item.Index], px); break;
+                case 8: DrawLoot(_battle.Loot!.Open[item.Index], px); break;
             }
         }
 
@@ -701,7 +738,87 @@ public partial class Main : Node2D
         }
         if (_grenadeOrder is Vector2 aim && _battle.PreviewGrenade(aim) is Vector2 landing)
             DrawIsoEllipse(Iso(landing), Battle.GrenadeRadius, GrenadeWarn, false, 2 * px);
+        DrawLootHints(px);
+        DrawPopups();
         DrawSelectionBox(px);
+    }
+
+    /// <summary>Bina arkasında kalan ikmal de bulunabilsin: görünümdeki her ikmalin halkası en üstte soluk çizilir.</summary>
+    private void DrawLootHints(float px)
+    {
+        if (_battle.Loot is not LootCaches caches) return;
+        var cull = (GetCanvasTransform().AffineInverse() * GetViewportRect()).Grow(32);
+        foreach (var c in caches.Open)
+        {
+            Vector2 g = Iso(c.Position);
+            if (!cull.HasPoint(g)) continue;
+            Color ring = c.Kind switch { CacheKind.Ammo => LootAmmo, CacheKind.Medical => LootMedical, _ => LootGrenade };
+            DrawIsoEllipse(g, 14f, ring with { A = 0.35f }, false, 1.2f * px);
+            DrawCircle(g - new Vector2(0, 20f), 2.2f, ring with { A = 0.55f });
+        }
+    }
+
+        private void DrawPopups()
+    {
+        Font font = ThemeDB.FallbackFont;
+        foreach (var (pos, text, color, age) in _popups)
+        {
+            float t = age / PopupLife;
+            Vector2 at = Iso(pos) + new Vector2(-24f, -34f - 26f * t);
+            float a = t < 0.7f ? 1f : 1f - (t - 0.7f) / 0.3f;
+            DrawString(font, at + new Vector2(1, 1), text, HorizontalAlignment.Left, -1, 14, new Color(0, 0, 0, 0.7f * a));
+            DrawString(font, at, text, HorizontalAlignment.Left, -1, 14, color with { A = a });
+        }
+    }
+
+    /// <summary>
+    /// Kalıcı ikmal: mermi zeytin yeşili sandık + pirinç fişek, sağlık beyaz çanta + yeşil haç, bomba koyu sandık +
+    /// turuncu bant ve yuvarlak bomba. Yerde renkli halka türü uzaktan da belli eder. Dolgular FillPolygon ile.
+    /// </summary>
+    private void DrawLoot(LootCache c, float px)
+    {
+        Color ring = c.Kind switch { CacheKind.Ammo => LootAmmo, CacheKind.Medical => LootMedical, _ => LootGrenade };
+        Color body = c.Kind switch
+        {
+            CacheKind.Ammo => new Color(0.36f, 0.40f, 0.24f),
+            CacheKind.Medical => new Color(0.90f, 0.91f, 0.87f),
+            _ => new Color(0.24f, 0.28f, 0.20f),
+        };
+        Vector2 g = Iso(c.Position);
+        float pulse = 0.5f + 0.5f * Mathf.Sin(_clock * 3f + c.Id);
+        DrawIsoEllipse(g, 14f, ring with { A = 0.14f + 0.10f * pulse }, true, 1f);
+        DrawIsoEllipse(g, 14f, ring with { A = 0.7f }, false, 1.4f * px);
+        DrawIsoEllipse(g, 8f, Shadow, true, 1f);
+
+        float hx = c.Kind == CacheKind.Medical ? 6f : 8f, hy = c.Kind == CacheKind.Medical ? 5f : 6f, h = c.Kind == CacheKind.Medical ? 9f : 8f;
+        var up = new Vector2(0, h);
+        Vector2 a = Iso(c.Position.X - hx, c.Position.Y - hy), b = Iso(c.Position.X + hx, c.Position.Y - hy);
+        Vector2 cc = Iso(c.Position.X + hx, c.Position.Y + hy), d = Iso(c.Position.X - hx, c.Position.Y + hy);
+        FillPolygon(this, new[] { d, cc, cc - up, d - up }, body.Darkened(0.14f));
+        FillPolygon(this, new[] { b, cc, cc - up, b - up }, body.Darkened(0.32f));
+        FillPolygon(this, new[] { a - up, b - up, cc - up, d - up }, body.Lightened(0.05f));
+        Vector2 top = Iso(c.Position) - up;
+        switch (c.Kind)
+        {
+            case CacheKind.Ammo:
+                // Pirinç fişekler
+                for (int k = -1; k <= 1; k++)
+                {
+                    Vector2 q = top + new Vector2(k * 3.2f, 0f);
+                    FillPolygon(this, new[] { q + new Vector2(-1.1f, 2f), q + new Vector2(1.1f, 2f), q + new Vector2(1.1f, -2.5f), q + new Vector2(0f, -4f), q + new Vector2(-1.1f, -2.5f) }, LootAmmo);
+                }
+                break;
+            case CacheKind.Medical:
+                FillPolygon(this, new[] { top + new Vector2(-1.4f, -4f), top + new Vector2(1.4f, -4f), top + new Vector2(1.4f, 4f), top + new Vector2(-1.4f, 4f) }, MedGreen);
+                FillPolygon(this, new[] { top + new Vector2(-4.5f, -1.2f), top + new Vector2(4.5f, -1.2f), top + new Vector2(4.5f, 1.2f), top + new Vector2(-4.5f, 1.2f) }, MedGreen);
+                break;
+            default:
+                FillPolygon(this, new[] { d - up * 0.45f, cc - up * 0.45f, cc - up * 0.7f, d - up * 0.7f }, LootGrenade);
+                DrawCircle(top + new Vector2(0f, -1.5f), 3.2f, new Color(0.30f, 0.36f, 0.22f));
+                DrawRect(new Rect2(top.X - 1f, top.Y - 6.5f, 2f, 2.4f), new Color(0.6f, 0.6f, 0.55f));
+                break;
+        }
+        DrawPolyline(new[] { a - up, b - up, cc - up, d - up, a - up }, Edge, -1f);
     }
 
     private void DrawArenaGround()

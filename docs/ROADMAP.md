@@ -25,6 +25,7 @@ Yedi yol sınıfı, kavşak işaretleri, kapı bağlantıları, 37 yapı tipi, y
 | v0.13 · Zombie Intelligence | Görüş, ses, algılama ve sürü davranışları. |
 | v0.14 · RTS Selection & Command System | Bireysel asker ve manga seçimi, kontrolü ve emirler. |
 | v0.15 · Loot & Resupply (öneri) | Tohumlu kalıcı ikmal noktaları, toplama ve sınırlı cephane / bomba ekonomisi. |
+| v0.16 · Day-Night Cycle (öneri) | Deterministik oyun saati, karanlık, fener / far ve gece zombi algısı. |
 
 ## Uzun vadeli tasarım denemeleri
 

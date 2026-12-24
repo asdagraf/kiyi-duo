@@ -68,14 +68,17 @@ public sealed partial class Battle
         }
     }
 
-    /// <summary>Zombi bu noktayı görüyor mu: yakınlıkta her yön, uzakta koni ve menzil; binalar görüşü keser.</summary>
-    public bool Sees(Zombie z, Vector2 p)
+    /// <summary>
+    /// Zombi bu noktayı görüyor mu: yakınlıkta her yön, uzakta koni ve menzil; binalar görüşü keser.
+    /// Menzil gece kısalır, ışığı açık hedefte (lit) gündüzden biraz uzar (bkz. <see cref="VisionScale"/>).
+    /// </summary>
+    public bool Sees(Zombie z, Vector2 p, bool lit = false)
     {
         Vector2 delta = p - z.Position;
         float d = delta.Length();
         if (d > CloseSense)
         {
-            if (d > VisionRange(z.Kind)) return false;
+            if (d > VisionRange(z.Kind) * VisionScale(lit)) return false;
             Vector2 facing = new(Mathf.Cos(z.Facing), Mathf.Sin(z.Facing));
             if (facing.Dot(delta / d) < Mathf.Cos(Mathf.DegToRad(VisionHalfAngle))) return false;
         }
@@ -123,7 +126,7 @@ public sealed partial class Battle
         {
             if (!s.Alive) continue;
             float d = z.Position.DistanceSquaredTo(s.Position);
-            if (d < bestD && Sees(z, s.Position)) { bestD = d; best = s; }
+            if (d < bestD && Sees(z, s.Position, LightActive(s))) { bestD = d; best = s; }
         }
         if (best != null) return best;
         // Görülen en yakın mürettebatlı araç: dışarıda asker kalmadıysa sürücüsü hedeftir
@@ -133,7 +136,7 @@ public sealed partial class Battle
         {
             if (v.Driver is not { Alive: true }) continue;
             float d = z.Position.DistanceSquaredTo(v.Position);
-            if (d < vanD && Sees(z, v.Position)) { vanD = d; van = v; }
+            if (d < vanD && Sees(z, v.Position, LightActive(v))) { vanD = d; van = v; }
         }
         vanSeen = van != null;
         SeenVehicle = van;

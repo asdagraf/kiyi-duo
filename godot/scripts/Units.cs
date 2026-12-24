@@ -72,6 +72,8 @@ public sealed class Soldier : Unit
     public bool LimitedAmmo => Ammo >= 0;
     /// <summary>Saldırarak ilerle: yolda ateş edebileceği hedef varsa durup çatışır, temizlenince yürümeye devam eder.</summary>
     public bool AttackMove;
+    /// <summary>El feneri (yalnızca karanlıkta etkili): görüşü aydınlatır ama zombilere uzaktan belli eder.</summary>
+    public bool LightOn = true;
     /// <summary>Ateş edebilir mi (Serbest Ateş ve mermisi var).</summary>
     public bool CanFire => Stance == FireStance.FireAtWill && Ammo != 0;
 

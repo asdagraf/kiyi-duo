@@ -1,3 +1,15 @@
+# Oturum devri · 24 Aralık 2026 · v0.16 Day-Night Cycle
+
+- **Taban ve dal:** `origin/main` `ca4b38d` (PR #10, v0.15 dahil) üzerinden yerel **`feat/v0.16-day-night-cycle`**. Commit ve push yapılmadı. Aşağıdaki v0.15 kaydı PR #10 ile birleşti.
+- **Kapsam:** Yeni [DayCycle](godot/scripts/DayCycle.cs) (saat, evre, karanlık, görüş çarpanı, ışık durumu). `Soldier.LightOn`, `Vehicle.LightsOn`, `OrderKind.Lights` ve L tuşu, `Sees` gece çarpanı, Main karanlık katmanı ve fener / far konileri, TimeHud gün ve saat. Main açık dünyada `UseDayNight()` çağırır.
+- **Değerler (teknik varsayım, onay bekliyor):** gün 720 sn (GAME_DESIGN’daki 12 dakika önerisi; istekteki 8–10 dakika yerine buna uyuldu), başlangıç 07:00, evre sınırları 05 / 07 / 18 / 20, gece görüşü ×0,60, ışıklı hedef ×1,15, karartma alfası 0,62, fener 4,5 karo, far 9 karo, ışıklar başlangıçta açık.
+- **Test ortamı:** Windows 11, Godot 4.8 stable mono, .NET 10.0.405. `dotnet build` 0 uyarı / 0 hata.
+- **SimulationTests:** 45/45. Yeni `day night clock`: arena sabit gündüz ve ışık etkisiz, 1800 adım = 1 oyun saati ve iki savaşta aynı sonuç, evre sınırları, gün dönümü, alacakaranlığın tekdüze kararması, L emri.
+- **WorldTests:** penceresiz PASS. Yeni: gece ışıksız menzil (6 karo görülür, 7,5 görülmez), ışıklı 12,4 görülür / 13,2 görülmez, koni ışıkla genişlemez, şafak geçişi, 9 karodaki ışıksız asker kovalanmaz ama feneri açılınca kovalanır, gündüz menzili değişmedi, sürücüsüz Jeep farı sönük, L ile far kapanır.
+- **Görsel:** 22:30 County karesi: karartma, fener ve far konileri, panelde `Gün 1 · 22:30 · Gece`. L tuşu gerçek girdiyle ve gerçek oyunda elle denenmedi, macOS doğrulanmadı.
+- **Açık sorular (proje sahibine):** gün uzunluğu, gece oranları, ışığın varsayılan durumu, binaların / sokak lambalarının ışığı, gece zombi hızı veya yoğunluğu, gecenin ikmal ve ses algısına etkisi, uyku / dinlenme.
+- **Sıradaki iş:** gerçek oyunda gece sızma denemesi ve denge, L’nin sahne girdisi testi, macOS kontrolü, ardından commit ve PR.
+
 # Oturum devri · 24 Aralık 2026 · v0.15 Loot & Resupply
 
 - **Taban ve dal:** `origin/main` `95a4f77` (PR #9, v0.14 dahil) üzerinden yerel **`feat/v0.15-loot-and-resupply`**. Commit ve push yapılmadı. Aşağıdaki v0.14 kaydı PR #9 ile birleşti.

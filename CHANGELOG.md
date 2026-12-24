@@ -1,5 +1,14 @@
 # Sürüm geçmişi
 
+## v0.16 · Day-Night Cycle (`feat/v0.16-day-night-cycle`, yayımlanmadı)
+
+- Açık dünyada adımdan türeyen deterministik oyun saati: 07:00 başlangıç, 1× hızda 12 dakikalık gün, Şafak / Gündüz / Alacakaranlık / Gece evreleri, panelde gün ve saat.
+- Yumuşak geçişli lacivert karanlık katmanı; asker feneri ve sürücülü araç farı konileri.
+- `L` ile seçili askerlerin feneri ve araç farı (`BattleOrder.Lights`).
+- Zombi görüşü karanlıkta %60, ışığı açık hedefte %115.
+- Arena sabit gündüz.
+- Testler: saat tekrarı ve hızı, evreler, gün dönümü, alacakaranlık geçişi, gece ve ışıklı menzil, gece sızma / fenerle fark edilme, L emri, sürücüsüz farın sönmesi, arenanın etkilenmemesi.
+
 ## v0.15 · Loot & Resupply (`feat/v0.15-loot-and-resupply`, yayımlanmadı)
 
 - `LootCaches`: Redwood County’de tohumdan, bina türü ve bölge ağırlığıyla kalıcı mermi, sağlık ve el bombası noktaları (seed 42: 444; 229 / 183 / 32). Su, bina, lot, başlangıç çevresi ve ulaşılamayan karolar dışlanır.

@@ -16,6 +16,15 @@ Ashes of Order, merkezi otoritenin çöktüğü bir bölgede küçük bir mangay
 
 > Repo kökündeki `index.html` ve `game/`, v0.1–v0.2 tarayıcı (JavaScript) prototipidir; arşiv amaçlı duruyor, aktif geliştirme `godot/` altındadır. Uzun vadeli oyun tasarımı belgesinin önceki tam hâli git geçmişindedir: `git show dd06504:README.md`
 
+## v0.16 ile gece-gündüz döngüsü (`feat/v0.16-day-night-cycle`)
+
+- **Oyun saati:** Redwood County 07:00’de başlar. Bir gün 1× hızda 12 gerçek dakika sürer (GAME_DESIGN zaman modeli önerisi); saat yalnızca simülasyon adımından hesaplanır, hız çarpanı ve kare hızından bağımsızdır. Evreler: Şafak 05–07, Gündüz 07–18, Alacakaranlık 18–20, Gece 20–05. Zaman panelinde `Gün 1 · 07:30 · Gündüz`.
+- **Karanlık:** Alacakaranlık ve şafakta yumuşak geçişle lacivert yarı saydam katman gelir; tam gecede bile siluetler seçilir.
+- **Fener ve far:** Dışarıdaki askerlerin baktığı yöne dar fener konisi (4,5 karo), sürücüsü olan Jeep ve ambulansın önüne geniş far konisi (9 karo). Işıklar varsayılan olarak açıktır ve yalnızca karanlıkta etkilidir.
+- **L:** Seçili askerlerin fenerini ve seçili aracın farını aç / kapat (seçimde yanan ışık varsa hepsi kapanır, yoksa açılır).
+- **Zombi algısı:** Karanlıkta ışıksız hedefin görülme menzili gündüzün %60’ına iner (normal zombi 11 → 6,6 karo), ışığı açık hedef %115’ten (12,65 karo) görülür. Işık yolu aydınlatır ama birimi ele verir. Yakınlık algısı (1,75 karo) ve sesler değişmez.
+- Arena sabit gündüzdür; görseller, dalgalar ve testler değişmedi.
+
 ## v0.15 ile yağma ve ikmal (`feat/v0.15-loot-and-resupply`)
 
 - **Kalıcı ikmal noktaları:** Redwood County açılırken tohumdan, bina türü ve bölgeye göre kapı önlerine ikmal yerleşir (seed 42: 444 nokta; 229 mermi, 183 sağlık, 32 el bombası). Mermi polis, kışla ve askerî kapılarda, sağlık hastane, klinik ve eczanede, ikisi de şehir merkezi ve banliyöde yoğunlaşır. Su, bina ve lot alanları, başlangıcın 10 karo çevresi ve başlangıçtan ulaşılamayan karolar dışarıda kalır. Noktalar arası en az 4 karo vardır.
@@ -103,6 +112,7 @@ Yedi yol sınıfı kendi yüzey, şerit ve kenar işaretlerini kullanır. Kapıl
 | Alt + 1–4 / F2–F5 | Kontrol grubunu ata / çağır |
 | E | Açık dünya: seçili askerler en yakın boş koltuğa biner, seçili araç boşalır. Arena: ambulansa bin / in |
 | Q | İmlecin olduğu yere el bombası at (açık dünyada stoktan) |
+| L | Seçili askerlerin fenerini / aracın farını aç veya kapat |
 | Ok tuşları / WASD (seçim yokken) / Orta tık sürükle / Ctrl + sol tık sürükle | Kamerayı kaydır (Ctrl basılıyken kutu seçimi başlamaz; seçim varken A ve S emirdir) |
 | Fare tekerleği | Yakınlaştır / uzaklaştır (açık dünya 0,18×–2,6×, arena 0,5×–2×) |
 | M | Sesi aç / kapat |

@@ -538,6 +538,14 @@ public partial class WorldTests : Node
         b.Step();
         Check(aid.Taken && b.Soldiers.Count == 4, "loot not picked after unloading");
 
+        // v0.16: farlar yalnızca sürücü varken ve karanlıkta etkili; L araç farını kapatır
+        b.UseDayNight(21f);
+        Check(!b.LightActive(jeep) && b.Soldiers.All(s => b.LightActive(s)), "lights at night");
+        Check(b.Embark(b.Soldiers[0], jeep) && b.LightActive(jeep) && !b.LightActive(jeep.Driver!), "headlights need a driver");
+        b.Queue(BattleOrder.Lights(Array.Empty<int>(), new[] { jeep.Index }, false));
+        b.Step();
+        Check(!jeep.LightsOn && !b.LightActive(jeep), "vehicle lights toggle");
+
         // Grenade stoğu: atış 1 azaltır, 0'da atılamaz; arena sınırsız
         var arena = new Battle(new WorldMap(), new(11, 12), new(12, 14), 42);
         Check(arena.GrenadeStock == -1 && arena.Loot == null, "arena supplies changed");
@@ -583,6 +591,37 @@ public partial class WorldTests : Node
         Check(g.Sees(runner, At(12.5f)) && !g.Sees(runner, At(13.5f)), "runner vision range");
         var tank = Add(g, At(0), ZombieKind.Tank, 0f, 3);
         Check(!g.Sees(tank, At(10)), "tank vision range");
+
+        // v0.16 gece: ışıksız hedef ~%60 menzilde görülür, ışığı açık hedef gündüzden biraz uzakta
+        var night = NewGame();
+        night.UseDayNight(22f);
+        var owl = Add(night, At(0), ZombieKind.Normal, 0f, 4);
+        Check(night.Phase == DayPhase.Night && night.Darkness == 1f, "night phase");
+        Check(night.Sees(owl, At(6)) && !night.Sees(owl, At(7.5f)) && !night.Sees(owl, At(10.5f)), "night vision range");
+        Check(night.Sees(owl, At(12.4f), lit: true) && !night.Sees(owl, At(13.2f), lit: true), "lit night vision range");
+        Check(!night.Sees(owl, At(-6), lit: true), "light ignores the vision cone");
+        var dawn = NewGame();
+        dawn.UseDayNight(6f);
+        Check(dawn.Phase == DayPhase.Dawn && dawn.Darkness is > 0f and < 1f && dawn.VisionScale(false) is > Battle.NightVisionScale and < 1f, "dawn twilight");
+
+        // Gece algısı: 9 karodaki ışıksız asker görülmez, feneri açınca kovalanır (L emri kuyruktan)
+        Battle Sneak(bool lit)
+        {
+            var b = NewGame();
+            b.UseDayNight(23f);
+            for (int k = 0; k < b.Soldiers.Count; k++) { var s = b.Soldiers[k]; s.Position = s.PreviousPosition = At(k == 0 ? 9 : -20 - k); s.Waypoints.Clear(); }
+            b.Queue(BattleOrder.Lights(b.Soldiers.Select(s => s.Id), Array.Empty<int>(), false));
+            if (lit) b.Queue(BattleOrder.Lights(new[] { b.Soldiers[0].Id }, Array.Empty<int>(), true));
+            Add(b, At(0), ZombieKind.Normal, 0f, 7);
+            for (int t = 0; t < Battle.SenseInterval * 2; t++) b.Step();
+            return b;
+        }
+        var dark = Sneak(false);
+        Check(dark.Soldiers.All(s => !s.LightOn) && dark.Zombies[0].Mind != ZombieMind.Chase, "unlit soldier seen at night");
+        var torch = Sneak(true);
+        Check(torch.Soldiers[0].LightOn && torch.Zombies[0].Mind == ZombieMind.Chase, "lit soldier not seen at night");
+        var noon = NewGame();
+        Check(!noon.DayNight && noon.Darkness == 0f && noon.Sees(Add(noon, At(0), ZombieKind.Normal, 0f, 8), At(10.5f)), "day vision changed");
 
         // Bina ayak izi görüşü keser
         int blocked = 0;

@@ -34,6 +34,13 @@ Godot 4.8 .NET, C#, net10.0, Forward+, 1280×720. Aktif giriş [County.tscn](../
 - Hareket, gövde itmesi, çarpma hasarı, sandık alma, motor sesi ve ölü mürettebat temizliği her araç için döngüde çalışır. Zombiler dışarıda asker yokken en yakın mürettebatlı aracın sürücüsünü hedefler. Hızlar: yürüme 120, ambulans 155, Jeep 168.
 - Ambulans içi tedavi `HealStation.UpdateHealing` içindedir: `Crew.Count >= (Moving ? 3 : 2)` ve stok varsa eksik canı en fazla olan (eşitlikte küçük kimlik) tek mürettebat 25 HP/sn iyileşir. `CrewHealing` ve `Patient` sunuma gider. Dışarıdaki alan tedavisi değişmedi; arena izleri bu yüzden aynı.
 
+### Gece-gündüz döngüsü (v0.16)
+
+- [DayCycle](../godot/scripts/DayCycle.cs) `Battle` parçasıdır. `UseDayNight(saat)` yalnızca açık dünyada çağrılır. `GameSeconds = başlangıç × 3600 + Tick × adım × (86400 / 720)`; `Hour`, `Day`, `Phase` ve `Darkness` (0–1, şafak ve alacakaranlıkta SmoothStep) bundan türetilir, durum tutulmaz. Arenada `DayNight` false: saat 12, karanlık 0.
+- `Soldier.LightOn` ve `Vehicle.LightsOn` varsayılan açıktır. `LightActive` karanlık > 0, dışarıdaki canlı asker veya sürücülü araç şartı arar. `OrderKind.Lights` (L) seçili kimliklerin ışığını ayarlar.
+- `Sees(z, p, lit)` menzili `VisionScale(lit)` ile çarpar: ışıksız hedef `Lerp(1, 0,6, karanlık)`, ışığı açık hedef bunun ve `Lerp(1, 1,15, karanlık)` büyüğü. Yakınlık algısı ve koni değişmez. `Perceive` askerlerde ve araçlarda `LightActive` geçirir.
+- Sunum: `DrawNight` varlıklardan sonra, mermi izlerinden önce görünümü `NightTint` ile karartır, ardından koni çizer (`DrawBeam`: dünya uzayında tepe ve 7 noktalı yay, izometriğe çevrilip tepeye göre yerel koordinatta köşe renkli `DrawPolygon`). HUD’un zaman etiketi açık dünyada `Gün N · SS:DD · Evre` gösterir.
+
 ### Yağma ve ikmal (v0.15)
 
 - [Loot](../godot/scripts/Loot.cs) `LootCaches.Generate(map, seed, clear)` bina listesini sırayla gezer. Her bina türünün (mermi, sağlık, bomba) olasılığı vardır, kapının bölgesi bunu çarpar (şehir merkezi 1,4, banliyö mermi 1,3, askerî 1,4, tarım / orman 0,7). 1’in üstü ikinci deneme demektir. Her deneme rastgele sayı tüketir, böylece sıra tohumla sabit kalır. Yer kapının 3 karo çevresindeki halkalardan seçilir: lot dışı, engel ve su değil, başlangıçtan 4 yönlü taşmayla ulaşılabilir, başlangıç noktalarına 10 karodan uzak, diğer noktalara en az 4 karo. Üretim ~35 ms.

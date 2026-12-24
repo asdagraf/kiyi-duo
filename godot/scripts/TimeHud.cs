@@ -89,7 +89,14 @@ public partial class TimeHud : PanelContainer
             _state.AddThemeColorOverride("font_color", clock.Paused ? Amber : Mint);
             _lastPaused = clock.Paused;
         }
-        _elapsed.Text = TimeSpan.FromSeconds(battle.SurvivalTime).ToString(@"hh\:mm\:ss");
+        if (battle.DayNight)
+        {
+            // Açık dünya: oyun saati ve evresi (ör. Gün 1 · 07:30 · Gündüz)
+            float h = battle.Hour;
+            int hh = (int)h, mm = (int)((h - hh) * 60f);
+            _elapsed.Text = $"Gün {battle.Day} · {hh:00}:{mm:00} · {Battle.PhaseName(battle.Phase)}";
+        }
+        else _elapsed.Text = TimeSpan.FromSeconds(battle.SurvivalTime).ToString(@"hh\:mm\:ss");
         _pause.Text = clock.TacticalPause ? "Devam" : "Duraklat";
         _pause.SetPressedNoSignal(clock.TacticalPause);
         _pause.Disabled = !clock.CanOrder;

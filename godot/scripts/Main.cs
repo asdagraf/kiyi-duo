@@ -169,6 +169,7 @@ public partial class Main : Node2D
             var jeep = _battle.AddJeep(JeepCell(_map, start, heal));
             _battle.UseLimitedAmmo();
             _battle.UseLimitedGrenades();
+            _battle.UseDayNight();
             ulong begin = Time.GetTicksUsec();
             var population = ZombiePopulation.Generate(_map, seed, new[] { CellCenter(start), CellCenter(heal), jeep.Position });
             _battle.AttachPopulation(population);
@@ -420,6 +421,10 @@ public partial class Main : Node2D
                 case Key.A when _time.CanOrder && _selection.Any:
                     _attackArmed = true;
                     break;
+                // L: seçili askerlerin feneri / araçların farı; seçimde yanan ışık varsa hepsi kapanır, yoksa açılır
+                case Key.L when _time.CanOrder && _selection.Any:
+                    _battle.Queue(BattleOrder.Lights(_selection.SelectedSoldierIds, _selection.SelectedVehicleIds, !AnySelectedLightOn()));
+                    break;
                 case Key.Key1: _time.SetSpeed(1); break;
                 case Key.Key2: _time.SetSpeed(2); break;
                 case Key.Key3: _time.SetSpeed(4); break;
@@ -477,6 +482,15 @@ public partial class Main : Node2D
         if (!_map.InsideMap(w)) return;
         if (_pointer.Begin(_battle, _map.ClampToMap(w), _time.TacticalPause, _selection)) _markerTime = 0f;
         GetViewport().SetInputAsHandled();
+    }
+
+    private bool AnySelectedLightOn()
+    {
+        foreach (int id in _selection.SelectedSoldierIds)
+            if (_battle.SoldierById(id) is { LightOn: true }) return true;
+        foreach (var v in _battle.Vehicles)
+            if (_selection.IsSelected(v) && v.LightsOn) return true;
+        return false;
     }
 
     /// <summary>Seçili askerlerin hepsi Ateşi Tut'taysa Serbest Ateş'e, değilse Ateşi Tut'a geçilir.</summary>
@@ -596,7 +610,7 @@ public partial class Main : Node2D
             var pop = _battle.Population;
             _info.Text = $"REDWOOD COUNTY     /     Manga {_battle.SoldierCount}/4     /     Zombi {_battle.ZombiesRemaining:N0}     /     " +
                          $"Aktif {pop?.ActiveCount ?? 0}     /     Öldürülen {_battle.Kills}     /     İkmal {_battle.Loot?.Remaining ?? 0}";
-            _keys.Text = $"Sol tık  Seç ({SelectionInfo()})   Çift tık  Manga   Sağ tık  Git   A+tık  Saldırarak ilerle   S  Dur   F  Ateş kuralı   E  Bin / İn   Alt+1–4 / F2–F5  Grup\n" +
+            _keys.Text = $"Sol tık  Seç ({SelectionInfo()})   Çift tık  Manga   Sağ tık  Git   A+tık  Saldırarak ilerle   S  Dur   F  Ateş kuralı   L  Işık   E  Bin / İn   Alt+1–4 / F2–F5  Grup\n" +
                 $"Oklar / WASD (seçimsiz) / Ctrl+sürükle  Kamera   Tekerlek  Zoom {_camera.Zoom.X:0.00}×   V  Araç takibi   C  Manga   Space  Taktik   1–4  Hız   Tab  Geliştirici   Esc  Menü";
         }
         _timeHud.Refresh(_time, _battle);
@@ -722,6 +736,7 @@ public partial class Main : Node2D
             }
         }
 
+        DrawNight();
         if (!_battle.SquadDown) DrawTracers(px);
         DrawGrenades();
         DrawSparks(px);
@@ -741,6 +756,56 @@ public partial class Main : Node2D
         DrawLootHints(px);
         DrawPopups();
         DrawSelectionBox(px);
+    }
+
+    private static readonly Color NightTint = new(0.03f, 0.05f, 0.13f);
+    private static readonly Color BeamColor = new(1f, 0.95f, 0.76f);
+    private const float NightAlpha = 0.62f;                  // tam gecede karartma (siluetler seçilebilir kalır)
+    private const float TorchLength = 4.5f * T, TorchHalfAngle = 0.32f;
+    private const float HeadlightLength = 9f * T, HeadlightHalfAngle = 0.5f;
+
+    /// <summary>
+    /// Akşam ve gece: görünümü lacivert yarı saydam katmanla karartır, sonra açık fener ve farları sıcak, uca doğru
+    /// sönen konilerle çizer. Arenada karanlık 0 olduğu için hiçbir şey çizilmez.
+    /// </summary>
+    private void DrawNight()
+    {
+        float dark = _battle.Darkness;
+        if (dark <= 0f) return;
+        Rect2 view = (GetCanvasTransform().AffineInverse() * GetViewportRect()).Grow(64);
+        DrawRect(view, NightTint with { A = NightAlpha * dark });
+        foreach (var s in _battle.Soldiers)
+            if (_battle.LightActive(s)) DrawBeam(RenderPosition(s), s.Facing, TorchLength, TorchHalfAngle, 0.30f * dark, view);
+        foreach (var v in _battle.Vehicles)
+        {
+            if (!_battle.LightActive(v)) continue;
+            Vector2 p = VehicleRender(v);
+            Vector2 fwd = new(Mathf.Cos(v.Facing), Mathf.Sin(v.Facing));
+            DrawBeam(p + fwd * v.Length, v.Facing, HeadlightLength, HeadlightHalfAngle, 0.36f * dark, view);
+        }
+    }
+
+    /// <summary>Dünya uzayında koni (tepe + 7 noktalı yay), izometriğe çevrilip tepe parlak, uç saydam çizilir.</summary>
+    private void DrawBeam(Vector2 apex, float facing, float length, float halfAngle, float alpha, Rect2 view)
+    {
+        Vector2 a = Iso(apex);
+        if (!view.Grow(length * 1.5f).HasPoint(a)) return;
+        const int arc = 7;
+        var pts = new Vector2[arc + 1];
+        var cols = new Color[arc + 1];
+        pts[0] = Vector2.Zero;
+        cols[0] = BeamColor with { A = alpha };
+        for (int i = 0; i < arc; i++)
+        {
+            float ang = facing - halfAngle + 2f * halfAngle * i / (arc - 1);
+            pts[i + 1] = Iso(apex + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * length) - a;
+            cols[i + 1] = BeamColor with { A = 0f };
+        }
+        // Büyük kanvas koordinatlarında üçgenleme hatası olmasın diye tepeye göre yerel koordinat (FillPolygon ile aynı yaklaşım)
+        DrawSetTransform(a, 0f, Vector2.One);
+        DrawPolygon(pts, cols);
+        DrawCircle(Vector2.Zero, 3.5f, BeamColor with { A = alpha * 1.6f });
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
     }
 
     /// <summary>Bina arkasında kalan ikmal de bulunabilsin: görünümdeki her ikmalin halkası en üstte soluk çizilir.</summary>

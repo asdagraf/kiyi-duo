@@ -23,6 +23,8 @@ public abstract class Vehicle
     public float CurrentSpeed { get; private set; }
     public readonly List<Vector2> Waypoints = new();
     public readonly List<Soldier> Crew = new();
+    /// <summary>Farlar (yalnızca karanlıkta ve sürücü varken etkili).</summary>
+    public bool LightsOn = true;
     public Soldier? Driver => Crew.Count > 0 ? Crew[0] : null;
     public bool HasDriver => Crew.Count > 0;
     public bool Full => Crew.Count >= Capacity;

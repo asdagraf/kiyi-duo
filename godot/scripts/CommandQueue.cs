@@ -4,7 +4,7 @@ using Godot;
 
 namespace AshesOfOrder;
 
-public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits, Board, Stop, AttackMove, SetStance }
+public enum OrderKind { Move, Drag, EndDrag, ToggleBoard, Drive, Steer, Grenade, MoveUnits, Board, Stop, AttackMove, SetStance, Lights }
 
 // Hedef komut verildiği anda dünya koordinatına çevrilir. Kamera daha sonra kayabilir.
 // MoveUnits, emir anındaki seçili asker kimliklerinin kopyasını taşır: tekrar oynatmada seçim durumuna bağlı kalmaz.
@@ -18,6 +18,9 @@ public readonly record struct BattleOrder(OrderKind Kind, Vector2 Target = defau
     /// <summary>A + tık: seçili askerler hedefe yürür, ateş edebilecekleri hedef varken durup çatışır.</summary>
     public static BattleOrder AttackMove(IEnumerable<int> soldiers, Vector2 target) =>
         new(OrderKind.AttackMove, target, [.. soldiers]);
+    /// <summary>L: seçili askerlerin feneri ve araçların farı (Value 1 açık, 0 kapalı).</summary>
+    public static BattleOrder Lights(IEnumerable<int> soldiers, IEnumerable<int> vehicles, bool on) =>
+        new(OrderKind.Lights, default, [.. soldiers], [.. vehicles], on ? 1 : 0);
     public static BattleOrder SetStance(IEnumerable<int> soldiers, FireStance stance) =>
         new(OrderKind.SetStance, default, [.. soldiers], null, (int)stance);
     public static BattleOrder MoveUnits(IEnumerable<int> ids, Vector2 target) =>
@@ -57,6 +60,7 @@ public sealed class CommandQueue
                 case OrderKind.MoveUnits: battle.CommandUnits(order.Units ?? [], order.Target); break;
                 case OrderKind.Stop: battle.StopUnits(order.Units ?? [], order.Vehicles ?? []); break;
                 case OrderKind.AttackMove: battle.CommandUnits(order.Units ?? [], order.Target, attack: true); break;
+                case OrderKind.Lights: battle.SetLights(order.Units ?? [], order.Vehicles ?? [], order.Value != 0); break;
                 case OrderKind.SetStance: battle.SetStance(order.Units ?? [], (FireStance)order.Value); break;
                 default: throw new ArgumentOutOfRangeException(nameof(order));
             }

@@ -58,6 +58,7 @@ public partial class SimulationTests : Node
         Run("squad command replay", () => Check(TacticalTrace().SequenceEqual(TacticalTrace()), "tactical replay"));
         Run("double click and control groups", SelectionShortcuts);
         Run("grenade stock", GrenadeStock);
+        Run("day night clock", DayNightClock);
         try
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -627,6 +628,44 @@ public partial class SimulationTests : Node
         Check(sel.RecallGroup(b, 0) && sel.SelectedSoldierIds.SequenceEqual(new[] { 0 }) && sel.IsSelected(b.Heal), "group with rider");
         b.SoldierById(1)!.Hp = 0;
         Check(!sel.RecallGroup(b, 1), "dead group recalled");
+    }
+
+    private void DayNightClock()
+    {
+        // Arena: döngü kapalı, sabit gündüz ve ışık algıyı değiştirmez
+        var arena = NewBattle();
+        for (int t = 0; t < 600; t++) arena.Step();
+        Check(!arena.DayNight && arena.Phase == DayPhase.Day && arena.Darkness == 0f && arena.Hour == 12f && arena.Day == 1, "arena clock");
+        Check(arena.VisionScale(false) == 1f && arena.VisionScale(true) == 1f && !arena.LightActive(arena.Soldiers[0]), "arena vision");
+
+        // Saat yalnızca adımdan türer: 1 oyun saati = 720 sn / 24 = 30 gerçek sn = 1800 adım
+        var a = NewBattle(); var b = NewBattle();
+        a.UseDayNight(); b.UseDayNight();
+        Check(a.Hour == Battle.DefaultStartHour && a.Phase == DayPhase.Day && a.Day == 1, "start 07:00");
+        int hourTicks = (int)Math.Round(Battle.DayLengthSeconds / 24 * SimulationClock.Hz);
+        for (int t = 0; t < hourTicks; t++) { a.Step(); b.Step(); a.Zombies.Clear(); b.Zombies.Clear(); }
+        Check(Math.Abs(a.Hour - 8f) < 1e-3f && a.Hour == b.Hour && a.Darkness == b.Darkness, $"clock replay {a.Hour}");
+
+        // Evreler ve gün dönümü (başlangıç saatiyle)
+        DayPhase PhaseAt(float h) { var c = NewBattle(); c.UseDayNight(h); return c.Phase; }
+        Check(PhaseAt(4.9f) == DayPhase.Night && PhaseAt(5.5f) == DayPhase.Dawn && PhaseAt(12f) == DayPhase.Day
+              && PhaseAt(19f) == DayPhase.Dusk && PhaseAt(21f) == DayPhase.Night, "phases");
+        var late = NewBattle();
+        late.UseDayNight(23.5f);
+        float prev = late.Darkness;
+        for (int t = 0; t < hourTicks; t++) { late.Step(); late.Zombies.Clear(); }
+        Check(late.Day == 2 && Math.Abs(late.Hour - 0.5f) < 1e-3f && late.Darkness == 1f && prev == 1f, "day rollover");
+        var dusk = NewBattle();
+        dusk.UseDayNight(18f);
+        float last = -1f; bool rising = true;
+        for (int t = 0; t < hourTicks * 2; t += 30) { for (int k = 0; k < 30; k++) { dusk.Step(); dusk.Zombies.Clear(); } rising &= dusk.Darkness >= last; last = dusk.Darkness; }
+        Check(rising && Math.Abs(last - 1f) < 1e-3f, "dusk fades in");
+
+        // L: seçili askerin feneri kapanır, diğerleri açık kalır
+        var l = NewBattle();
+        l.Queue(BattleOrder.Lights(new[] { l.Soldiers[1].Id }, Array.Empty<int>(), false));
+        l.Step();
+        Check(!l.Soldiers[1].LightOn && l.Soldiers[0].LightOn && l.Soldiers[2].LightOn, "lights order");
     }
 
     private void GrenadeStock()
